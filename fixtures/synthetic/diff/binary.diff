@@ -1,0 +1,17 @@
+diff --git a/img/logo.png b/img/logo.png
+index 3c4d5e6..7f8a9b0 100644
+Binary files a/img/logo.png and b/img/logo.png differ
+diff --git a/assets/blob.bin b/assets/blob.bin
+new file mode 100644
+index 0000000..8a9b0c1
+GIT binary patch
+literal 12
+TcmZQzWMXDvWn*Mx;bH&+00RI2
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/old.bin b/assets/old.bin
+deleted file mode 100644
+index 9b0c1d2..0000000
+Binary files a/assets/old.bin and /dev/null differ

@@ -1,0 +1,23 @@
+diff --git "a/docs/with space/caf\303\251.md" "b/docs/with space/caf\303\251.md"
+index 5b6c7d8..9e0f1a2 100644
+--- "a/docs/with space/caf\303\251.md"	
++++ "b/docs/with space/caf\303\251.md"	
+@@ -1 +1 @@
+-old text
++new text
+diff --git a/docs/plain space.md b/docs/plain space.md
+index 6c7d8e9..0f1a2b3 100644
+--- a/docs/plain space.md	
++++ b/docs/plain space.md	
+@@ -2,0 +3,1 @@
++appended
+diff --git "a/data/\346\227\245\346\234\254.txt" "b/data/na\303\257ve name.txt"
+similarity index 100%
+rename from "data/\346\227\245\346\234\254.txt"
+rename to "data/na\303\257ve name.txt"
+diff --git "a/bin/r\303\251sum\303\251 tool" "b/bin/r\303\251sum\303\251 tool"
+old mode 100644
+new mode 100755
+diff --git a/odd b/name.txt b/odd b/name.txt
+old mode 100644
+new mode 100755

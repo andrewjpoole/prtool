@@ -1,0 +1,21 @@
+diff --git a/src/one.txt b/src/one.txt
+index 8e9f0a1..2b3c4d5 100644
+--- a/src/one.txt
++++ b/src/one.txt
+@@ -3 +3 @@ function context is ignored
+-x
++y
+diff --git a/src/single.txt b/src/single.txt
+new file mode 100644
+index 0000000..3c4d5e6
+--- /dev/null
++++ b/src/single.txt
+@@ -0,0 +1 @@
++only line
+diff --git a/src/gone.txt b/src/gone.txt
+deleted file mode 100644
+index 4d5e6f7..0000000
+--- a/src/gone.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-only line
