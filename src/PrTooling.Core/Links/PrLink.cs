@@ -9,13 +9,23 @@ namespace PrTooling.Core.Links;
 /// A <c>pr://</c> anchor URI (README §7.1):
 /// <code>
 /// pr-uri   = "pr://" owner "/" repo "/" number "@" headSha "/" enc-path [ "?side=base" ] [ "#" range ]
-/// range    = "L" start [ "-L" end ]     ; decimal, no leading zeros, >= 1
-/// enc-path = segment *( "/" segment )   ; each segment percent-encoded
+/// range       = "L" start [ "-L" end ]          ; start, end: decimal, no leading zeros, >= 1
+/// enc-path    = segment *( "/" segment )
+/// segment     = 1*( unreserved / pct-encoded )
+/// unreserved  = ALPHA / DIGIT / "-" / "." / "_" / "~"
+/// pct-encoded = "%" HEXDIG HEXDIG             ; HEXDIG: 0-9 A-F a-f
 /// </code>
+/// Unreserved bytes are literal; every other byte of the UTF-8 path is <c>%XX</c>. Parsing accepts
+/// upper- or lowercase hex; <see cref="Format()"/> writes uppercase. <c>/</c> only separates
+/// segments: <c>%2F</c> is rejected. The only query is <c>?side=base</c>; no query means head, and an
+/// explicit <c>?side=head</c> is rejected, so each side has one spelling.
 /// <see cref="HeadSha"/> is always the PR head, even for base-side anchors. The parsed
 /// <see cref="Anchor"/> never has a <see cref="Anchor.Symbol"/>, and <see cref="Format()"/> ignores it.
 /// Parsing checks the grammar and the schema patterns of each part. It does not check
-/// <c>start &lt;= end</c>: that is INV-ANC-1, which the validator reports.
+/// <c>start &lt;= end</c>: a reversed range in a link is INV-LNK-1 (README §9.3), which the validator
+/// reports. Known gap: an empty last segment (a trailing '/') parses, because the path follows the
+/// schema <c>$defs/path</c> rule (<see cref="RepoPath"/>); the grammar's <c>1*</c> segment would
+/// reject it. That stays as is until the trailing-'/' question is decided.
 /// </summary>
 public sealed record PrLink : Link
 {

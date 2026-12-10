@@ -33,6 +33,99 @@ public sealed class SchemaVersionTests
         Assert.Equal(supported, error is null);
     }
 
+    // README §9.2 stage 1 and Elrond advisory A1: stage 1 applies only to ^[0-9]+\.[0-9]+$, and MAJOR
+    // and MINOR compare as integers of any size. A supported value with leading zeros passes stage 1
+    // and is left to INV-SCHEMA; an unsupported one is INV-VER-1 however it is spelled.
+    [Theory]
+    [InlineData("1.0", SchemaVersionStatus.Supported)]
+    [InlineData("1.1", SchemaVersionStatus.Unsupported)]
+    [InlineData("1.10", SchemaVersionStatus.Unsupported)]
+    [InlineData("1.99999999999999999999", SchemaVersionStatus.Unsupported)]
+    [InlineData("2.0", SchemaVersionStatus.Unsupported)]
+    [InlineData("0.0", SchemaVersionStatus.Unsupported)]
+    [InlineData("0.9", SchemaVersionStatus.Unsupported)]
+    [InlineData("10.0", SchemaVersionStatus.Unsupported)]
+    [InlineData("99999999999.0", SchemaVersionStatus.Unsupported)]
+    [InlineData("99999999999999999999.0", SchemaVersionStatus.Unsupported)]
+    [InlineData("02.0", SchemaVersionStatus.Unsupported)]
+    [InlineData("1.01", SchemaVersionStatus.Unsupported)]
+    [InlineData("00.0", SchemaVersionStatus.Unsupported)]
+    [InlineData("01.0", SchemaVersionStatus.Invalid)]
+    [InlineData("1.00", SchemaVersionStatus.Invalid)]
+    [InlineData("001.000", SchemaVersionStatus.Invalid)]
+    [InlineData("1", SchemaVersionStatus.Invalid)]
+    [InlineData("", SchemaVersionStatus.Invalid)]
+    [InlineData("v1.0", SchemaVersionStatus.Invalid)]
+    [InlineData("1.", SchemaVersionStatus.Invalid)]
+    [InlineData(".0", SchemaVersionStatus.Invalid)]
+    [InlineData("1.0.0", SchemaVersionStatus.Invalid)]
+    [InlineData("2.0.0", SchemaVersionStatus.Invalid)]
+    [InlineData(" 1.0", SchemaVersionStatus.Invalid)]
+    [InlineData("2.0 ", SchemaVersionStatus.Invalid)]
+    [InlineData("1.-1", SchemaVersionStatus.Invalid)]
+    [InlineData("+2.0", SchemaVersionStatus.Invalid)]
+    [InlineData("\uFF12.0", SchemaVersionStatus.Invalid)]
+    [InlineData(null, SchemaVersionStatus.Invalid)]
+    public void Classify_follows_the_stage_1_gate(string? version, SchemaVersionStatus expected)
+    {
+        Assert.Equal(expected, SchemaVersionPolicy.Classify(version));
+        Assert.Equal(expected == SchemaVersionStatus.Supported, SchemaVersionPolicy.IsSupported(version, out _));
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("")]
+    [InlineData("v1.0")]
+    [InlineData("01.0")]
+    [InlineData("1.00")]
+    [InlineData("2.0.0")]
+    public void Reader_reports_a_non_major_minor_version_as_a_schema_error_not_inv_ver_1(string version)
+    {
+        JsonNode story = StrictReadingTests.Example("prstory.example.json");
+        story["schemaVersion"] = version;
+        JsonNode state = StrictReadingTests.Example("reviewstate.example.json");
+        state["schemaVersion"] = version;
+
+        JsonException storyError = Assert.ThrowsAny<JsonException>(() => PrToolJson.ReadPrStory(story.ToJsonString()));
+        JsonException stateError = Assert.ThrowsAny<JsonException>(() => PrToolJson.ReadReviewState(state.ToJsonString()));
+
+        Assert.IsNotType<SchemaVersionException>(storyError);
+        Assert.IsNotType<SchemaVersionException>(stateError);
+        Assert.Contains("INV-SCHEMA", storyError.Message, StringComparison.Ordinal);
+        Assert.Contains("INV-SCHEMA", stateError.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_non_major_minor_version_does_not_preempt_an_unknown_property_error()
+    {
+        // Stage 1 is silent, so strict deserialisation reports the unknown property first.
+        JsonNode doc = StrictReadingTests.Example("prstory.example.json");
+        doc["unexpectedField"] = true;
+        doc["schemaVersion"] = "2";
+
+        JsonException ex = Assert.ThrowsAny<JsonException>(() => PrToolJson.ReadPrStory(doc.ToJsonString()));
+        Assert.IsNotType<SchemaVersionException>(ex);
+        Assert.Contains("unexpectedField", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("1.0")]
+    [InlineData("true")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("[\"2.0\"]")]
+    public void Reader_reports_a_non_string_version_as_a_plain_json_error(string versionJson)
+    {
+        JsonNode story = StrictReadingTests.Example("prstory.example.json");
+        story["schemaVersion"] = JsonNode.Parse(versionJson);
+        JsonNode state = StrictReadingTests.Example("reviewstate.example.json");
+        state["schemaVersion"] = JsonNode.Parse(versionJson);
+
+        Assert.IsNotType<SchemaVersionException>(Assert.ThrowsAny<JsonException>(() => PrToolJson.ReadPrStory(story.ToJsonString())));
+        Assert.IsNotType<SchemaVersionException>(Assert.ThrowsAny<JsonException>(() => PrToolJson.ReadReviewState(state.ToJsonString())));
+    }
+
     [Fact]
     public void Current_version_is_1_0()
     {
@@ -54,7 +147,7 @@ public sealed class SchemaVersionTests
     [InlineData("1.1")]
     [InlineData("2.0")]
     [InlineData("0.0")]
-    [InlineData("one")]
+    [InlineData("99999999999999999999.0")]
     public void PrStory_reader_rejects_unsupported_versions_with_the_inv_ver_1_code(string version)
     {
         JsonNode doc = StrictReadingTests.Example("prstory.example.json");
@@ -67,6 +160,7 @@ public sealed class SchemaVersionTests
     [Theory]
     [InlineData("1.1")]
     [InlineData("2.0")]
+    [InlineData("99999999999999999999.0")]
     public void ReviewState_reader_rejects_unsupported_versions_with_the_inv_ver_1_code(string version)
     {
         JsonNode doc = StrictReadingTests.Example("reviewstate.example.json");

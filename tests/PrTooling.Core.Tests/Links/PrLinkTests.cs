@@ -87,7 +87,7 @@ public sealed class PrLinkTests
     }
 
     [Fact]
-    public void Reversed_range_parses_and_is_left_for_inv_anc_1()
+    public void Reversed_range_parses_and_is_left_for_inv_lnk_1()
     {
         PrLink link = PrLink.Parse(Prefix + "a.cs#L9-L5");
 

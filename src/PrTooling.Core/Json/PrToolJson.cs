@@ -61,9 +61,15 @@ public static class PrToolJson
         T document = JsonSerializer.Deserialize(utf8Json, typeInfo)
             ?? throw new JsonException($"A {typeof(T).Name} document must be a JSON object, not null.");
 
-        if (!SchemaVersionPolicy.IsSupported(version(document), out string? error))
+        string schemaVersion = version(document);
+        switch (SchemaVersionPolicy.Classify(schemaVersion))
         {
-            throw new SchemaVersionException(error);
+            case SchemaVersionStatus.Supported:
+                break;
+            case SchemaVersionStatus.Unsupported:
+                throw new SchemaVersionException(SchemaVersionPolicy.UnsupportedMessage(schemaVersion));
+            default:
+                throw new JsonException(SchemaVersionPolicy.InvalidMessage);
         }
 
         return document;
@@ -86,9 +92,9 @@ public static class PrToolJson
         utf8Json.StartsWith("﻿"u8) ? utf8Json[3..] : utf8Json;
 
     /// <summary>
-    /// Finds a top-level string <c>schemaVersion</c> and applies INV-VER-1 before strict
-    /// deserialisation. Anything else (malformed JSON, a missing or non-string version) is left for
-    /// the deserialiser to report.
+    /// Finds a top-level string <c>schemaVersion</c> and applies INV-VER-1 (README §9.2 stage 1) before
+    /// strict deserialisation. Anything else (malformed JSON, a missing, non-string or non-MAJOR.MINOR
+    /// version) is left for the deserialiser and the post-read schemaVersion check to report.
     /// </summary>
     private static void CheckVersionFirst(ReadOnlySpan<byte> utf8Json)
     {
@@ -110,10 +116,13 @@ public static class PrToolJson
 
                 if (isVersion)
                 {
+                    // Stage 1 speaks only for MAJOR.MINOR-shaped strings that are too new or not
+                    // major 1. Everything else is a schema error, reported after deserialisation.
                     if (reader.TokenType == JsonTokenType.String &&
-                        !SchemaVersionPolicy.IsSupported(reader.GetString(), out string? error))
+                        reader.GetString() is { } schemaVersion &&
+                        SchemaVersionPolicy.Classify(schemaVersion) == SchemaVersionStatus.Unsupported)
                     {
-                        throw new SchemaVersionException(error);
+                        throw new SchemaVersionException(SchemaVersionPolicy.UnsupportedMessage(schemaVersion));
                     }
 
                     return;
