@@ -237,7 +237,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (d) No email address appears in the author-visible JSON files (`pr.json`, `commits.json`) or in the manifest (tested with an email-detector pass). This matches redaction-spec E1: `author-visible/diff.patch` and `author-visible/files/**` are stored raw and are scan-only, so an email in code is reported (WI-07s), not removed. Email fields are never written (WI-14 (a) allowlist), and email text in the PR title and body and in commit messages is replaced by WI-07s (allowlist rule 5).
   - (e) File permissions are tested on macOS and Linux.
   - (f) The post-review rule is tested on synthetic timelines: no reviews; a review between commits; a rebased commit with an old author date and a new committer date; a commit timestamped exactly at `T` (eval-only); timestamps in different UTC offsets that are the same instant.
-  - (g) The manifest's `diffSource` is written for both methods and validates against `snapshot-manifest.v1.schema.json`.
+  - (g) The manifest's `diffSource` is written for both methods and validates against `snapshot-manifest.v1.schema.json`. The manifest writes `bodyEditedAfterReview` as `null` when unknown (always in M0, F-1), and `snapshot-manifest.v1.schema.json` permits `null` for it.
   - (h) Every written snapshot JSON file contains only fields on the WI-14 (a) field allowlist.
   - (i) Faramir signs off.
 
@@ -299,6 +299,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - Print a summary of MEDIUM, LOW and INFO counts.
   - Write `security-findings.json`.
   - **Email replacement, snapshot field allowlist rule 5 (WI-14 (a); redaction-spec E1):** before writing, replace every EMAIL-detector (§3.6, WI-R2) match with `[[REDACTED:EMAIL:<id>]]` in the author-visible text (`pr.json` title and body, `commits.json` `commit.message`) and in `eval-only/post-review-commits.json` `commit.message`. It reuses this scan's records, so each placeholder id equals its finding's `placeholderId` (§2 HMAC id, from the key provider below). Replacement is within a line, so line numbers in findings hold. This is the one replacement WI-07s makes; everything else stays scan-only, including `diff.patch`, `files/**` and eval-only review and comment bodies.
+  - **Side mapping (WI-04 (iii)):** at its boundary, WI-07s maps `PrTooling.Redaction.DiffSide` to Core's `Side` (schema `$defs/side`) explicitly, because Redaction is BCL-only and references no other project (ADR-0001 §4).
   - **Exit code 10** when any CRITICAL or HIGH finding exists. The snapshot is still written.
   - There is no flag that disables scanning.
   - **The file-backed `IRedactionKeyProvider`** in `PrTooling.Cli` (redaction-spec §1.6, §2; threat model T-PII-4). WI-07s is its first consumer (placeholder ids in findings); WI-09 reuses it.
@@ -345,6 +346,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
 ### WI-R2: Redaction detectors §3.3–3.6 (Galadriel, Lane C)
 - **Deliverables:** the connection-string, keyword-assignment, high-entropy and PII/financial/identifier detectors (Luhn, mod-97, NI prefixes, the `CUSTOM_TERM` denylist passed in as data), plus their allowlists.
   - Every new category is added to `RedactionCategories.All`; the WI-R1 test that enforces this must stay green.
+  - If not already wired at merge integration: set `KnownPublicValues.DefaultSha256 = KnownPublicValueHashes.Sha256`, and replace `EngineTests.Built_in_known_public_set_is_empty_until_wi14_delivers_it` with a positive test asserting the built-in set is exactly the four WI-14 hashes (`KnownPublicValues.DefaultSha256.SetEquals(KnownPublicValueHashes.Sha256)`).
   - The §3.7 known-public set (WI-14 (b)) is matched on a detector span's exact value. Confirm that some detector emits a span equal to exactly `devstoreaccount1` and exactly `UseDevelopmentStorage=true`; otherwise those two entries can never fire. Either show the detector and a test, or record which detector change makes them reachable.
 - **Depends on:** WI-R1.
 - **Acceptance:** redaction-spec §8 cases 7, 10–13, 18, 20–28 and 35 pass; case 28 covers all four §3.7 known-public values, including `devstoreaccount1` and `UseDevelopmentStorage=true` in their usual connection-string context, each kept and recorded as INFO `KNOWN_PUBLIC`; and Faramir signs off.
