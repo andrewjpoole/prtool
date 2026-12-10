@@ -23,9 +23,9 @@ namespace PrTooling.Core.Links;
 /// <see cref="Anchor"/> never has a <see cref="Anchor.Symbol"/>, and <see cref="Format()"/> ignores it.
 /// Parsing checks the grammar and the schema patterns of each part. It does not check
 /// <c>start &lt;= end</c>: a reversed range in a link is INV-LNK-1 (README §9.3), which the validator
-/// reports. Known gap: an empty last segment (a trailing '/') parses, because the path follows the
-/// schema <c>$defs/path</c> rule (<see cref="RepoPath"/>); the grammar's <c>1*</c> segment would
-/// reject it. That stays as is until the trailing-'/' question is decided.
+/// reports. The path must also satisfy the schema <c>$defs/path</c> rule (<see cref="RepoPath"/>), and
+/// the grammar's <c>1*</c> segment is stricter on one point: an empty last segment (a trailing '/') is
+/// rejected by parsing and by the constructor, so <see cref="Format()"/> never emits one (INV-LNK-1).
 /// </summary>
 public sealed record PrLink : Link
 {
@@ -270,6 +270,11 @@ public sealed record PrLink : Link
             return "A pr:// link needs a file path after the head SHA.";
         }
 
+        if (encoded[^1] == '/')
+        {
+            return "A pr:// path cannot end in '/' (empty segment).";
+        }
+
         var bytes = new List<byte>(encoded.Length);
         for (int i = 0; i < encoded.Length; i++)
         {
@@ -364,6 +369,11 @@ public sealed record PrLink : Link
         if (!RepoPath.IsValid(anchor.Path))
         {
             return "The anchor path is not a valid repository path (schema $defs/path).";
+        }
+
+        if (anchor.Path.EndsWith('/'))
+        {
+            return "A pr:// anchor path cannot end in '/' (empty segment).";
         }
 
         if (anchor.Path.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF') && !IsWellFormedUtf16(anchor.Path))

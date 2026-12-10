@@ -6,7 +6,7 @@ namespace PrTooling.Core.Tests.Model;
 /// <summary>
 /// WI-03 (Elrond W3-R1): pins each clause of the schema <c>$defs/path</c> rule that RepoPath states:
 /// the 4096 code-point bound, counting by code points rather than UTF-16 units, the leading-'/'
-/// rejection, and the current acceptance of a trailing '/'.
+/// rejection, and the current acceptance of a trailing '/' by RepoPath (but not by a pr:// link, README §7.1).
 /// </summary>
 public sealed class RepoPathTests
 {
@@ -90,10 +90,33 @@ public sealed class RepoPathTests
     [Fact]
     public void Trailing_slash_is_accepted_as_the_schema_pattern_allows()
     {
-        // Pins current schema behaviour; if the schema forbids a trailing '/', this test changes with it.
+        // Pins current schema $defs/path behaviour; if the schema forbids a trailing '/', this test changes with it.
         Assert.True(RepoPath.IsValid("a/"));
-        Assert.True(PrLink.TryParse(Prefix + "a/", out PrLink? link, out _));
-        Assert.Equal("a/", link.Anchor.Path);
+        Assert.True(RepoPath.IsValid("a/b/"));
+    }
+
+    [Theory]
+    [InlineData("a/")]
+    [InlineData("a/b/")]
+    [InlineData("a/?side=base")]
+    [InlineData("a/#L1")]
+    [InlineData("a/?side=base#L1-L2")]
+    public void Trailing_slash_is_rejected_in_a_pr_link(string suffix)
+    {
+        // README §7.1: segment = 1*(...), so an empty last segment does not parse (INV-LNK-1),
+        // even though the schema $defs/path pattern currently accepts it.
+        Assert.False(PrLink.TryParse(Prefix + suffix, out _, out string? error));
+        Assert.False(string.IsNullOrEmpty(error));
+    }
+
+    [Theory]
+    [InlineData("a/")]
+    [InlineData("a/b/")]
+    public void Trailing_slash_anchor_is_refused_by_the_pr_link_constructor(string path)
+    {
+        // §7.1: formatters MUST emit the grammar, so no PrLink (and no Format output) can carry an empty last segment.
+        Assert.Throws<ArgumentException>(() => new PrLink("example-org", "example-repo", 42, Sha, new Anchor { Path = path, Side = Side.Head }));
+        Assert.Throws<ArgumentException>(() => new PrLink("example-org", "example-repo", 42, Sha, new Anchor { Path = path, Side = Side.Base, StartLine = 1, EndLine = 1 }));
     }
 
     [Fact]
