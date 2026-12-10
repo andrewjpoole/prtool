@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- M0 placeholder (WI-01). Evaluation-only snapshot types (ADR-0001 §2). Leak guard: nothing author-facing may reference this. -->
+  <ItemGroup>
+    <ProjectReference Include="..\PrTooling.Core\PrTooling.Core.csproj" />
+    <ProjectReference Include="..\PrTooling.Store\PrTooling.Store.csproj" />
+  </ItemGroup>
+</Project>

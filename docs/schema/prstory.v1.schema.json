@@ -1,0 +1,366 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:prtool:schema:prstory:1",
+  "title": "PrStory v1",
+  "description": "Producer-agnostic review metadata for one pull request at one head SHA. Rules this schema cannot express are in docs/schema/README.md and are enforced by the PrStory validator. Schema file is per MAJOR version and is updated in place for additive MINOR versions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "prRef",
+    "diffFingerprint",
+    "producer",
+    "changes",
+    "groups",
+    "ungroupedChangeIds",
+    "comments",
+    "tours"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional pointer to this schema, for editor support. Ignored by the validator."
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$",
+      "description": "MAJOR.MINOR. MAJOR is fixed at 1 for this schema file. See README 'Versioning'."
+    },
+    "prRef": { "$ref": "#/$defs/prRef" },
+    "diffFingerprint": {
+      "type": "string",
+      "pattern": "^dfp1-[0-9a-f]{64}$",
+      "description": "Shape fingerprint of the unified diff this story was built against (README 'Diff fingerprint'): file entries, hunk positions and line-kind sequence, never line content. Together with prRef it binds HunkRefs and line numbers to one diff."
+    },
+    "producer": { "$ref": "#/$defs/producer" },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp (RFC 3339) when the story was produced."
+    },
+    "changes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/change" },
+      "description": "Atomic units of change. Together they cover every changed line of the diff exactly once (README INV-COV-*)."
+    },
+    "groups": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/group" },
+      "description": "Chapters. Hierarchical via parentId."
+    },
+    "ungroupedChangeIds": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/id" },
+      "description": "Explicit bucket for changes the producer did not place in any group. Disjoint from all group membership. May be empty."
+    },
+    "comments": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/comment" }
+    },
+    "tours": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/tour" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+      "description": "Identifier, unique within its collection (changes, groups, comments, tours). URI-safe without encoding."
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+      "description": "Full lowercase git object id (SHA-1 or SHA-256 repositories)."
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^(?!/)(?!.*//)(?!(.*/)?\\.{1,2}(/|$))[^\\\\\\u0000-\\u001f\\u007f]+$",
+      "description": "Repository-relative path, '/' separated, no leading '/', no empty, '.' or '..' segments, no backslash and no control characters (incl. TAB, LF, NUL). Exactly as in the diff header after unquoting and removing the a/ or b/ prefix."
+    },
+    "side": {
+      "type": "string",
+      "enum": ["base", "head"],
+      "description": "base = file at prRef.baseSha (old side of the diff); head = file at prRef.headSha (new side)."
+    },
+    "lineNumber": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "1-based line number in the file on the given side."
+    },
+    "prRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "repo", "number", "baseSha", "headSha"],
+      "properties": {
+        "owner": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+        },
+        "repo": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,100}$"
+        },
+        "number": { "type": "integer", "minimum": 1 },
+        "baseSha": {
+          "$ref": "#/$defs/sha",
+          "description": "The commit the diff is computed FROM: the merge base of the base branch and headSha (what GitHub's PR diff shows), not the base branch tip."
+        },
+        "headSha": {
+          "$ref": "#/$defs/sha",
+          "description": "The PR head commit the diff is computed TO. ReviewState is keyed by this."
+        }
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "side"],
+      "description": "A location in the PR, implicitly relative to the document's prRef. Without startLine/endLine it addresses the whole file. Textual form: pr:// URI (README 'pr:// URI').",
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "side": { "$ref": "#/$defs/side" },
+        "startLine": { "$ref": "#/$defs/lineNumber" },
+        "endLine": {
+          "$ref": "#/$defs/lineNumber",
+          "description": "Inclusive. Must be >= startLine (README INV-ANC-1)."
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Advisory symbol name (e.g. fully qualified method). Not used for resolution and not part of the URI."
+        }
+      },
+      "dependentRequired": {
+        "startLine": ["endLine"],
+        "endLine": ["startLine"]
+      }
+    },
+    "lineRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["side", "startLine", "endLine"],
+      "properties": {
+        "side": { "$ref": "#/$defs/side" },
+        "startLine": { "$ref": "#/$defs/lineNumber" },
+        "endLine": { "$ref": "#/$defs/lineNumber" }
+      }
+    },
+    "hunkRef": {
+      "type": "string",
+      "pattern": "^[hf]1-[0-9a-f]{16}$",
+      "description": "h1-* addresses a hunk, f1-* a file-level diff unit (file entry with no changed lines). Positional, never derived from line content (README 'HunkRef')."
+    },
+    "changeKind": {
+      "type": "string",
+      "enum": ["add", "delete", "modify", "move", "rename"]
+    },
+    "changeClass": {
+      "type": "string",
+      "enum": ["significant", "supporting", "trivial"],
+      "description": "Absent means unclassified; consumers MUST treat unclassified as significant (never hide it)."
+    },
+    "tag": {
+      "type": "string",
+      "anyOf": [
+        {
+          "enum": [
+            "rename",
+            "move",
+            "format",
+            "generated",
+            "lockfile",
+            "test-only",
+            "config",
+            "infra",
+            "docs",
+            "mechanical-refactor",
+            "imports-only",
+            "whitespace-only"
+          ]
+        },
+        {
+          "pattern": "^x-[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Experimental tag. Promote to the enum in a MINOR version once it proves useful."
+        }
+      ]
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "hunkRef", "kind", "anchor", "tags"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "hunkRef": { "$ref": "#/$defs/hunkRef" },
+        "selection": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/lineRange" },
+          "description": "Optional. Absent = the change covers every changed line of the hunk. Present = it covers exactly the hunk's changed lines that fall inside these ranges (README INV-COV-*). Not allowed with f1-* refs."
+        },
+        "kind": { "$ref": "#/$defs/changeKind" },
+        "class": { "$ref": "#/$defs/changeClass" },
+        "tags": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/tag" }
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "One-line justification for class/tags."
+        },
+        "anchor": {
+          "$ref": "#/$defs/anchor",
+          "description": "Primary navigation target for this change. Must sit inside the referenced hunk on its side (README INV-ANC-3)."
+        },
+        "moveCounterpartId": {
+          "$ref": "#/$defs/id",
+          "description": "For kind=move: the change on the other end of the move. Must be symmetric."
+        }
+      },
+      "if": { "required": ["moveCounterpartId"] },
+      "then": { "properties": { "kind": { "const": "move" } } }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "order", "changeIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 4000 },
+        "rationale": { "type": "string", "maxLength": 4000 },
+        "order": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Position among siblings (same parentId). Unique among siblings."
+        },
+        "parentId": {
+          "$ref": "#/$defs/id",
+          "description": "Absent = top-level group."
+        },
+        "changeIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" },
+          "description": "Direct members. May be empty only if the group has child groups."
+        }
+      }
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["human", "agent"] },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+          "description": "Human: GitHub login. Agent: agent or tool name. No email addresses (PII minimisation)."
+        }
+      }
+    },
+    "link": {
+      "type": "string",
+      "pattern": "^(pr://[^\\s]+|comment://[A-Za-z][A-Za-z0-9_-]{0,63}|group://[A-Za-z][A-Za-z0-9_-]{0,63})$",
+      "description": "pr:// anchor URI, comment://<commentId> or group://<groupId>. Grammar and resolution in README."
+    },
+    "comment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "author", "bodyMarkdown", "links"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "author": { "$ref": "#/$defs/actor" },
+        "bodyMarkdown": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "anchor": { "$ref": "#/$defs/anchor" },
+        "links": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/link" },
+          "description": "Declared links. Every link URI found in bodyMarkdown must be listed here (README INV-LNK-2)."
+        },
+        "inReplyToId": { "$ref": "#/$defs/id" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "tourStep": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["commentId"],
+          "properties": { "commentId": { "$ref": "#/$defs/id" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["groupId"],
+          "properties": { "groupId": { "$ref": "#/$defs/id" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["anchor"],
+          "properties": { "anchor": { "$ref": "#/$defs/anchor" } }
+        }
+      ]
+    },
+    "tour": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "steps"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/tourStep" }
+        }
+      }
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["author", "retroAuthor", "tool"],
+          "description": "author = the agent that wrote the change; retroAuthor = experiment stand-in working from a merged PR; tool = deterministic producer with no LLM (e.g. `prtool story baseline`, heuristics)."
+        },
+        "model": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "promptVersion": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+\\.[0-9]+\\.[0-9]+$",
+          "description": "<prompt-name>/<semver>, e.g. retro-author/0.1.0."
+        },
+        "toolVersion": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "redactionPolicyVersion": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+          "description": "Version of the redaction policy (docs/security/redaction-spec.md) applied to every input sent to the model that produced this story. Required for retroAuthor."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "retroAuthor" } } },
+          "then": { "required": ["model", "promptVersion", "redactionPolicyVersion"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "tool" } } },
+          "then": {
+            "required": ["toolVersion"],
+            "not": { "anyOf": [{ "required": ["model"] }, { "required": ["promptVersion"] }, { "required": ["redactionPolicyVersion"] }] }
+          }
+        }
+      ]
+    }
+  }
+}

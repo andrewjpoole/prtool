@@ -1,0 +1,96 @@
+{
+  "assignment_cast_snapshots": {
+    "cli-cast-r2-2026-12-09T14:34:36.611Z": {
+      "created_at": "2026-12-09T14:34:36.611Z",
+      "agents": [
+        "gandalf"
+      ],
+      "universe": "cli-cast"
+    },
+    "cli-cast-r3-2026-12-09T14:34:37.403Z": {
+      "created_at": "2026-12-09T14:34:37.403Z",
+      "agents": [
+        "gimli"
+      ],
+      "universe": "cli-cast"
+    },
+    "cli-cast-r4-2026-12-09T14:34:38.189Z": {
+      "created_at": "2026-12-09T14:34:38.189Z",
+      "agents": [
+        "galadriel"
+      ],
+      "universe": "cli-cast"
+    },
+    "cli-cast-r5-2026-12-09T14:34:38.966Z": {
+      "created_at": "2026-12-09T14:34:38.966Z",
+      "agents": [
+        "legolas"
+      ],
+      "universe": "cli-cast"
+    },
+    "cli-cast-r6-2026-12-09T14:34:39.722Z": {
+      "created_at": "2026-12-09T14:34:39.722Z",
+      "agents": [
+        "samwise"
+      ],
+      "universe": "cli-cast"
+    },
+    "cli-cast-r7-2026-12-09T14:34:40.413Z": {
+      "created_at": "2026-12-09T14:34:40.413Z",
+      "agents": [
+        "elrond"
+      ],
+      "universe": "cli-cast"
+    },
+    "cli-cast-r8-2026-12-09T14:34:41.100Z": {
+      "created_at": "2026-12-09T14:34:41.100Z",
+      "agents": [
+        "faramir"
+      ],
+      "universe": "cli-cast"
+    },
+    "cli-cast-r9-2026-12-09T14:34:41.796Z": {
+      "created_at": "2026-12-09T14:34:41.796Z",
+      "agents": [
+        "bilbo"
+      ],
+      "universe": "cli-cast"
+    }
+  },
+  "universe_usage_history": [
+    {
+      "universe": "cli-cast",
+      "used_at": "2026-12-09T14:34:36.611Z"
+    },
+    {
+      "universe": "cli-cast",
+      "used_at": "2026-12-09T14:34:37.403Z"
+    },
+    {
+      "universe": "cli-cast",
+      "used_at": "2026-12-09T14:34:38.189Z"
+    },
+    {
+      "universe": "cli-cast",
+      "used_at": "2026-12-09T14:34:38.966Z"
+    },
+    {
+      "universe": "cli-cast",
+      "used_at": "2026-12-09T14:34:39.722Z"
+    },
+    {
+      "universe": "cli-cast",
+      "used_at": "2026-12-09T14:34:40.413Z"
+    },
+    {
+      "universe": "cli-cast",
+      "used_at": "2026-12-09T14:34:41.100Z"
+    },
+    {
+      "universe": "cli-cast",
+      "used_at": "2026-12-09T14:34:41.796Z"
+    }
+  ],
+  "transaction_id": "724512fa-5e06-4bed-be44-c9d8fc9b65c0",
+  "registry_revision": 9
+}

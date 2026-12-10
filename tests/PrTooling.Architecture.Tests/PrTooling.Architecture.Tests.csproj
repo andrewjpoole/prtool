@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    ADR-0001 §4 dependency rules and WI-01 repository rules. Every project under src/ must be
+    referenced here so its assembly can be loaded (enforced by a test). Never weaken these
+    tests without review (WI-16).
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PrTooling.Core\PrTooling.Core.csproj" />
+    <ProjectReference Include="..\..\src\PrTooling.Redaction\PrTooling.Redaction.csproj" />
+    <ProjectReference Include="..\..\src\PrTooling.GitHub\PrTooling.GitHub.csproj" />
+    <ProjectReference Include="..\..\src\PrTooling.Store\PrTooling.Store.csproj" />
+    <ProjectReference Include="..\..\src\PrTooling.Store.Evaluation\PrTooling.Store.Evaluation.csproj" />
+    <ProjectReference Include="..\..\src\PrTooling.Llm\PrTooling.Llm.csproj" />
+    <ProjectReference Include="..\..\src\PrTooling.Cli\PrTooling.Cli.csproj" />
+  </ItemGroup>
+</Project>

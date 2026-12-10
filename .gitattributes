@@ -1,0 +1,13 @@
+# Squad: merge and line-ending rules for team state files
+.squad/decisions.md merge=union
+.squad/agents/*/history.md merge=union
+.squad/log/** merge=union
+.squad/orchestration-log/** merge=union
+.squad/rai/audit-trail.md merge=union
+.squad/fact-checker/audit-trail.md merge=union
+.squad/casting/*.json text eol=lf
+
+# Diffs and patches: store byte-for-byte (no EOL normalisation), so HunkRefs,
+# fingerprints and CRLF fixtures stay faithful (M0-plan WI-01, WI-02).
+*.diff -text
+*.patch -text

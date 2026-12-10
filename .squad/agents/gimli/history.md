@@ -1,0 +1,33 @@
+# Gimli — History
+
+## Core Context
+
+- **Role:** Backend Developer
+- **Joined:** 2026-12-09
+
+## Learnings
+
+<!-- Append new learnings below -->
+
+### 2026-12-09: M0 design set, cleared Elrond's re-review RR1-RR5 (assigned successor; Gandalf, Faramir and Bilbo locked out)
+- Final outcome (uncommitted, on top of baseline 5087091 and Bilbo's revision): the git fallback in WI-07 is now an empty bare repo plus `git fetch --depth=1 --filter=blob:none <allowlisted url> <mergeBaseSha> <headSha>`. The merge base comes from the gh compare call. The two commit objects carry emails, stay in .prtool/git (0700) and are purged (threat-model §1.1 items 2/3/7, T-CR-7, T-PII-2). The wrapper never clones and sets `-c core.hooksPath=<empty dir>`. The expected file count is `changed_files` from `gh api .../pulls/{n}`.
+- I own the file-backed IRedactionKeyProvider in PrTooling.Cli, delivered with WI-07s (acceptance (d)). WI-09 depends on WI-07s.
+- WI-01 gained a CI fixtures path check (T-PII-1), `fetch-depth: 0` for gitleaks, a wider CODEOWNERS with a placeholder owner (`@OWNER-PENDING-USER-TO-NAME`), and Faramir sign-off.
+- Recorded decision: "prtool reads only its own process environment" (amends the Egress guardrails clause about reading another tool's config).
+- Build-phase item for me: verify that git accepts `--filter` on a bare URL fetch. If it does not, register the allowlisted URL as the promisor remote at init (see the WI-07 note).
+- Learning: the retro A2/A3 rules (a single-author consistency pass and test-to-WI traceability) caught three extra gaps in my own pass: llm ping needs a key, the email exception has to appear in item 3 as well as item 2, and the WI-07 reject list had drifted from its acceptance list.
+
+### 2026-12-09: M0 WI-01 scaffold and CI delivered on branch m0/wi-01-scaffold (uncommitted: the commit was denied by the permission check)
+- Outcome: SDK pinned in global.json at 10.0.401 with latestPatch, and the MTP test runner. The solution is PrTooling.slnx with 7 src and 7 test projects. CPM with transitive pinning, lock files, NuGet audit, nuget.config with source mapping. The architecture tests encode ADR-0001 §4 plus the WI-01 repository rules. ci.yml is in place, with a fixtures path check and its temp-repo test, a CODEOWNERS placeholder, and an OTel skeleton in Cli (no exporter by default; OTLP accepted on loopback only). Step 0: R3-1..R3-3 folded into M0-plan and redaction-spec §1.6/§2.
+- Open: the gitleaks checksums in eng/gitleaks.pin are empty, pending a user-approved download, so install fails closed. The action SHAs come from memory and must be verified against their tags before the first push.
+- Learning: Microsoft code coverage rewrites the assembly copies in the test output and injects System.IO types. Metadata purity scans must read src/<P>/bin/<cfg>/<tfm>/<P>.dll, not Assembly.Location.
+- Learning: the compiler drops unused ProjectReferences from assembly metadata, so GetReferencedAssemblies alone misses placeholder-stage violations. Check the project files as well.
+- Learning: a "bad reference" demo has to avoid cycles. Core->Llm fails in MSBuild restore before any test runs. Use a non-cyclic forbidden edge such as GitHub->Llm.
+- Learning: System.CommandLine throws if you GetValue an option that failed validation. Read option values only when parseResult.Errors is empty.
+
+### 2026-12-09: WI-01 A3/A4 closed: gitleaks 8.30.1 pinned, actions moved to current majors, secret scan green
+- Outcome: eng/gitleaks.pin is at 8.30.1 with all four SHA-256 values, which the coordinator verified from the official checksums file. ci.yml pins checkout v7.0.1, setup-dotnet v6.1.0 and upload-artifact v7.0.2 by SHA. `eng/gitleaks.sh history` reports nothing over the 3 commits.
+- Bug (mine, from WI-01): eng/gitleaks.sh defined `install()`, so its `install -m 0755 ...` line called the function again. It re-downloaded the release about once a second (356 times in 5 minutes) until the coordinator killed it. Fix: renamed it to `do_install`, called `command install`, and replaced the RETURN trap with an EXIT trap, so the work dir is also removed on the exit-2 paths. Guard: ShellScriptTests (Architecture.Tests) fails if any eng/*.sh function name is a known command, a builtin, or an executable in the standard bin dirs. I confirmed it fails against the old script.
+- The gitleaks false positive: the Squad secret-handling SKILL.md (3 copies) lists private-key header strings in a table. The allowlist is scoped to the private-key rule AND those paths AND a match regex with no lowercase or digits. A scratch-repo test showed a real key at the same path is still reported. Faramir's sign-off is still pending (inbox note).
+- Learning: never give a shell function the name of a command it calls. Run downloads in the foreground with a timeout, because a backgrounded loop hides runaway behaviour.
+- Learning: a RETURN trap does not fire on `exit`, and it stays armed after the function returns. Use EXIT for temp-dir cleanup in scripts that exit on failure.

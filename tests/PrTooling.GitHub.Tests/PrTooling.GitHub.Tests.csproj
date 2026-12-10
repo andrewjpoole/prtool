@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PrTooling.GitHub\PrTooling.GitHub.csproj" />
+  </ItemGroup>
+</Project>

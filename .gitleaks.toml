@@ -1,0 +1,24 @@
+# gitleaks configuration (ADR-0001 §8, M0-plan WI-01).
+# Default rules only. No allowlist entry may be added without Faramir's sign-off
+# recorded in .squad/decisions.
+title = "evolved-pr-tooling"
+
+[extend]
+useDefault = true
+
+# False positive, found by the first history scan (gitleaks 8.30.1, 2026-12-09): the Squad-managed
+# secret-handling skill documents private-key *header strings* in a markdown table
+# (`-----BEGIN PRIVATE KEY-----`, `-----BEGIN RSA PRIVATE KEY-----`, and its own detection regex).
+# The private-key rule matches across the table cells; there is no key body.
+# Scope: the private-key rule only, these three paths only (AND), and only a match made of upper-case
+# letters, spaces and table/regex punctuation. A real key body (base64: lower-case and digits) can
+# never match the regex, so a key pasted into these files is still reported.
+# Signed off by Faramir (WI-15, 2026-12-09), recorded in .squad/decisions: "WI-15 security sign-off for
+# M0 WI-01 (commits 1e028c0, c316df2)". Any widening of paths, rules or regex needs a new sign-off (ADR-0001 §8).
+[[allowlists]]
+description = "secret-handling skill: documented private-key header examples, no key material"
+targetRules = ["private-key"]
+condition = "AND"
+paths = ['''^(?:\.claude|\.github|\.squad/templates)/skills/secret-handling/SKILL\.md$''']
+regexTarget = "match"
+regexes = ['''^-----BEGIN [A-Z ]*PRIVATE KEY-----[A-Z `,|\[\]+-]*PRIVATE KEY-----$''']

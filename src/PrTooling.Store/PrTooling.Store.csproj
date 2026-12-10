@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- M0 placeholder (WI-01). Author-visible snapshot store (ADR-0001 §2). -->
+  <ItemGroup>
+    <ProjectReference Include="..\PrTooling.Core\PrTooling.Core.csproj" />
+    <ProjectReference Include="..\PrTooling.Redaction\PrTooling.Redaction.csproj" />
+  </ItemGroup>
+</Project>

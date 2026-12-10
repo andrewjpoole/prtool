@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "subjects": [
+    {
+      "subject": "m0-design",
+      "paths": [
+        "docs/**",
+        ".gitignore"
+      ],
+      "state": "author-locked",
+      "lockedAuthors": [
+        "gandalf",
+        "bilbo",
+        "gimli"
+      ],
+      "reviewer": "elrond",
+      "reason": "3rd review: R3-1 git lazy-fetch reads, R3-2 WI-08 deps and llm ping key, R3-3 test 40 mapping",
+      "overrides": [
+        {
+          "author": "gimli",
+          "by": "user",
+          "reason": "User override 2026-12-09: M0 design set approved; R3-1..R3-3 become build-phase acceptance items (WI-07, WI-08, WI-R3/WI-01/WI-R1)",
+          "at": "2026-12-09T17:25:58.019Z"
+        }
+      ],
+      "updatedAt": "2026-12-09T17:25:58.019Z"
+    },
+    {
+      "subject": "m0-security",
+      "paths": [
+        "docs/**",
+        ".gitignore"
+      ],
+      "state": "author-locked",
+      "lockedAuthors": [
+        "faramir",
+        "bilbo",
+        "gimli"
+      ],
+      "reviewer": "elrond",
+      "reason": "3rd review: R3-1 git lazy-fetch reads, R3-2 WI-08 deps and llm ping key, R3-3 test 40 mapping",
+      "overrides": [
+        {
+          "author": "gimli",
+          "by": "user",
+          "reason": "User override 2026-12-09: M0 design set approved; R3-1..R3-3 become build-phase acceptance items (WI-07, WI-08, WI-R3/WI-01/WI-R1)",
+          "at": "2026-12-09T17:25:59.295Z"
+        }
+      ],
+      "updatedAt": "2026-12-09T17:25:59.295Z"
+    },
+    {
+      "subject": "wi-01",
+      "paths": [
+        "src/PrTooling.Cli/**",
+        "tests/**",
+        ".github/workflows/**",
+        "Directory.Build.props",
+        ".gitleaks.toml"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "gimli"
+      ],
+      "reviewer": "elrond",
+      "reason": "W1-R1: prtool command does not exist (ToolCommandName inert; executable is PrTooling.Cli). Clears when prtool --version runs as built and a test/CI step proves it.",
+      "overrides": [],
+      "updatedAt": "2026-12-09T18:13:59.355Z",
+      "successor": "legolas"
+    },
+    {
+      "subject": "wi-00",
+      "paths": [
+        "docs/security/threat-model.md",
+        "docs/adr/ADR-0001-solution-layout-and-stack.md",
+        "docs/M0-plan.md"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "bilbo"
+      ],
+      "reviewer": "faramir",
+      "reason": "F1: threat model must cover tampering with prtool.local.json; F2: define config root without CWD/git rev-parse, refuse planted files, add WI-05(e) test. Clears on Faramir re-review.",
+      "overrides": [],
+      "updatedAt": "2026-12-10T09:44:06.002Z",
+      "successor": "gandalf"
+    },
+    {
+      "subject": "wi-00-squad",
+      "paths": [
+        ".squad/decisions.md"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "scribe"
+      ],
+      "reviewer": "elrond",
+      "reason": "Elrond 6: reconcile provenance of commit/merge/push rules; 7: remove personal identifier from By line. Clears on Elrond re-review.",
+      "overrides": [],
+      "updatedAt": "2026-12-10T09:44:06.633Z",
+      "successor": "gandalf"
+    }
+  ]
+}

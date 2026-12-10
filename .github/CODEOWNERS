@@ -1,0 +1,30 @@
+# Code owners for dependency, build-supply-chain and repository-safety files
+# (M0-plan WI-01, threat model T-SC-1).
+#
+# OWNER PENDING: the user has not yet named the GitHub account or team. Every
+# pattern uses the placeholder @OWNER-PENDING-USER-TO-NAME (user-approved for M0,
+# 2026-12-09). Replace it before "require review from code owners" is enabled on
+# the GitHub remote. A test (PrTooling.Architecture.Tests, CodeOwnersTests) checks
+# that every file listed in WI-01 matches a pattern here.
+
+# SDK pin, build settings, packages and lock files
+/global.json                    @OWNER-PENDING-USER-TO-NAME
+/Directory.Build.props          @OWNER-PENDING-USER-TO-NAME
+/Directory.Packages.props       @OWNER-PENDING-USER-TO-NAME
+/nuget.config                   @OWNER-PENDING-USER-TO-NAME
+**/packages.lock.json           @OWNER-PENDING-USER-TO-NAME
+**/Directory.Build.props        @OWNER-PENDING-USER-TO-NAME
+/.editorconfig                  @OWNER-PENDING-USER-TO-NAME
+
+# CI, secret scanning and repository-safety scripts
+/.github/workflows/             @OWNER-PENDING-USER-TO-NAME
+/.gitleaks.toml                 @OWNER-PENDING-USER-TO-NAME
+/eng/                           @OWNER-PENDING-USER-TO-NAME
+
+# Repository safety
+/.gitignore                     @OWNER-PENDING-USER-TO-NAME
+/.gitattributes                 @OWNER-PENDING-USER-TO-NAME
+/.github/CODEOWNERS             @OWNER-PENDING-USER-TO-NAME
+
+# Architecture rules (WI-16: never weakened without review)
+/tests/PrTooling.Architecture.Tests/  @OWNER-PENDING-USER-TO-NAME

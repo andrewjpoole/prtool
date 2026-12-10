@@ -1,0 +1,115 @@
+# Squad: ignore runtime state (logs, inbox, sessions)
+# Note: .squad/casting/* is identity and MUST be committed to main, not ignored
+.squad/orchestration-log/
+.squad/log/
+.squad/decisions/inbox/
+.squad/sessions/
+.squad/.scratch/
+.squad/.cache/
+# Squad: SubSquad activation file (local to this machine)
+.squad-workstream
+# squad:claude
+.claude/worktrees/
+
+# ---------------------------------------------------------------------------
+# Security hardening (Faramir, M0). See docs/security/threat-model.md.
+# Do not remove entries without a recorded decision in .squad/decisions.
+# ---------------------------------------------------------------------------
+
+# Fixtures: default-deny. Raw PR snapshots of private source must never be
+# committed. Only hand-written synthetic fixtures are committable. A CI check
+# (M0-plan WI-01) also fails if any tracked file under fixtures/ is outside
+# fixtures/synthetic/ and fixtures/README.md, because `git add -f` bypasses this.
+fixtures/*
+!fixtures/synthetic/
+!fixtures/README.md
+fixtures/raw/
+
+# Local tool state: LLM response cache, prompt/response debug captures,
+# egress audit, redaction HMAC key, user denylist, debugger traces,
+# the git-fallback bare repos (two commits each; they carry commit emails),
+# transient checkouts, downloaded tools.
+.prtool/
+
+# Environment files and local secrets (allow the documented example only)
+.env
+.env.*
+!.env.example
+*.env
+!*.env.example
+appsettings.*.local.json
+appsettings.Local.json
+local.settings.json
+secrets.json
+
+# Key material and certificates (never store or commit)
+*.pfx
+*.p12
+*.snk
+*.jks
+*.keystore
+*.key
+*.pem
+*.ppk
+*.kdbx
+*.der
+*.crt
+
+# Process dumps and diagnostic traces (can contain secrets and PII in memory)
+*.dmp
+*.mdmp
+*.nettrace
+*.gcdump
+*.etl
+*.speedscope.json
+
+# Local databases (Store must live under .prtool/; this is a backstop)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+logs/
+
+# .NET build output and tooling
+bin/
+obj/
+*.user
+*.suo
+*.rsuser
+.vs/
+TestResults/
+*.trx
+coverage/
+*.coverage
+*.coveragexml
+artifacts/
+
+# Node / front-end (React viewer)
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# IDE and OS noise
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings (machine-specific, may hold tokens)
+.claude/settings.local.json
+
+# ---------------------------------------------------------------------------
+# Public-repo hygiene (WI-00, user decision 2026-12-10). This repository is
+# public: benchmark-specific material and local configuration stay untracked.
+# ---------------------------------------------------------------------------
+
+# Private benchmark specifics (benchmark repo, PR list, LLM gateway host).
+docs/private/
+
+# Local prtool configuration (repository and LLM host allowlists). The
+# committed template is prtool.example.json.
+prtool.local.json

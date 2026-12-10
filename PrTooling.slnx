@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PrTooling.Cli/PrTooling.Cli.csproj" />
+    <Project Path="src/PrTooling.Core/PrTooling.Core.csproj" />
+    <Project Path="src/PrTooling.GitHub/PrTooling.GitHub.csproj" />
+    <Project Path="src/PrTooling.Llm/PrTooling.Llm.csproj" />
+    <Project Path="src/PrTooling.Redaction/PrTooling.Redaction.csproj" />
+    <Project Path="src/PrTooling.Store.Evaluation/PrTooling.Store.Evaluation.csproj" />
+    <Project Path="src/PrTooling.Store/PrTooling.Store.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PrTooling.Architecture.Tests/PrTooling.Architecture.Tests.csproj" />
+    <Project Path="tests/PrTooling.Cli.Tests/PrTooling.Cli.Tests.csproj" />
+    <Project Path="tests/PrTooling.Core.Tests/PrTooling.Core.Tests.csproj" />
+    <Project Path="tests/PrTooling.GitHub.Tests/PrTooling.GitHub.Tests.csproj" />
+    <Project Path="tests/PrTooling.Llm.Tests/PrTooling.Llm.Tests.csproj" />
+    <Project Path="tests/PrTooling.Redaction.Tests/PrTooling.Redaction.Tests.csproj" />
+    <Project Path="tests/PrTooling.Store.Tests/PrTooling.Store.Tests.csproj" />
+  </Folder>
+</Solution>

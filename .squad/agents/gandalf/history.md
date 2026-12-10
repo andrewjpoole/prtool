@@ -1,0 +1,30 @@
+# Gandalf — History
+
+## Core Context
+
+- **Role:** Lead / Architect
+- **Joined:** 2026-12-09
+
+## Learnings
+
+<!-- Append new learnings below -->
+
+### 2026-12-09: M0 architecture, PrStory v1 contract, M0 plan
+- Wrote ADR-0001, docs/schema/{prstory,reviewstate}.v1.schema.json + README invariants (INV-* codes) + examples, docs/M0-plan.md (WI-01..17, WI-R1..R3, WI-07s).
+- Learned: never put an unsalted content hash (HunkRef, diff hash) in a shareable artefact; a diff can hold secrets. Positional refs + shape fingerprint + base/head SHAs bind just as well. Read the security spec before fixing identity schemes.
+- Learned: validate schemas and examples with an independent script (python jsonschema in scratchpad venv) and compute reference vectors there; it caught a bare-link punctuation bug in my own example.
+- Learned: line-preservation is a cross-cutting invariant (redaction, excluded files, anchors). Any replacement of diff content must keep prefix chars and line counts.
+- Gimli carries most of M0; Legolas is idle until M1 and is the natural offload for WI-03 if routing allows.
+
+### 2026-12-09: Retro on Elrond's REJECT of the M0 design set
+- Most of the 10 required changes came from stale text (user answers landed in the inbox mid-draft) or cross-doc drift (one-way reconciliation, then I amended WI-06 after Faramir's pass). The content itself passed review.
+- Learned: after the last amendment from any author, re-read decisions/inbox and do one consistency pass across all the docs touched before hand-back. Map every mitigation and test to a work item.
+- Actions: A1 freshness gate (coordinator), A2 cross-artefact consistency pass (lead author), A3 traceability mapping (Faramir / WI author, enforced by Elrond). Recorded in decisions/inbox/gandalf-retro-m0-design-set-reject-*.md.
+- Still to do: R4 asks me to record the WI-06 ">=" amendment via squad_decide.
+
+### 2026-12-10: Revised WI-00 public hygiene after a security BLOCK and a review REJECT
+- Learned: when a control's values move from reviewed code into a local file, that file becomes a trust anchor. Threat-model it at the same time (tampering, planting) and define how it is located without depending on the current directory or the repository being processed.
+- Learned: keep template placeholders and synthetic test values distinct. If the loader rejects placeholders, a test that uses them as "valid" can never pass.
+- Learned: a new consumer of a loader adds a dependency edge. Update "Depends on", the lane note and the graph together.
+- Learned: in decision records, attribute only the user's own words to the user. Label coordinator working rules as such in a dated Provenance line, not in the middle of Why.
+- Applied the retro A2 consistency pass (file name, keys, placeholder and test values, exit code, location rule) across PLAN, M0-plan, ADR, threat model and the template before hand-back.

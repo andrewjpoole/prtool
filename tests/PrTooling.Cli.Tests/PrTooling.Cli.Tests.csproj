@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PrTooling.Cli\PrTooling.Cli.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- M0 placeholder (WI-01). Pure, BCL only. InternalsVisibleTo only PrTooling.Redaction.Tests (ADR-0001 §4, redaction-spec §4). -->
+</Project>

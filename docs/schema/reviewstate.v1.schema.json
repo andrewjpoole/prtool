@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:prtool:schema:reviewstate:1",
+  "title": "ReviewState v1",
+  "description": "One reviewer's progress on one PR at exactly one head SHA (prRef.headSha). Separate from PrStory: the story belongs to the author, review progress to the reviewer. A ReviewState is never reused for a different headSha; it must be re-mapped (Exp 3) into a new document. Rules beyond this schema are in docs/schema/README.md (INV-RS-*).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "prRef", "reviewer", "reviewedRanges", "updatedAt"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$"
+    },
+    "prRef": {
+      "$ref": "urn:prtool:schema:prstory:1#/$defs/prRef",
+      "description": "Same shape as PrStory.prRef. headSha is the key."
+    },
+    "reviewer": { "$ref": "urn:prtool:schema:prstory:1#/$defs/actor" },
+    "reviewedRanges": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/fileIntervals" },
+      "description": "Serialised Map<(path, side), IntervalSet>. (path, side) unique across entries."
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 20000,
+      "description": "Free-form reviewer notes (markdown)."
+    },
+    "updatedAt": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "fileIntervals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "side", "intervals"],
+      "properties": {
+        "path": { "$ref": "urn:prtool:schema:prstory:1#/$defs/path" },
+        "side": { "$ref": "urn:prtool:schema:prstory:1#/$defs/side" },
+        "intervals": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/interval" },
+          "description": "Normalised IntervalSet: sorted, non-overlapping, non-adjacent (README INV-RS-1)."
+        }
+      }
+    },
+    "interval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startLine", "endLine"],
+      "properties": {
+        "startLine": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

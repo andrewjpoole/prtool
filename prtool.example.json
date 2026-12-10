@@ -1,0 +1,6 @@
+{
+  "allowedRepositories": ["your-org/your-repo"],
+  "llm": {
+    "allowedHosts": ["llm-gateway.example.com"]
+  }
+}
