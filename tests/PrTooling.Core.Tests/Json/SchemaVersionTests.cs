@@ -33,9 +33,8 @@ public sealed class SchemaVersionTests
         Assert.Equal(supported, error is null);
     }
 
-    // README §9.2 stage 1 and Elrond advisory A1: stage 1 applies only to ^[0-9]+\.[0-9]+$, and MAJOR
-    // and MINOR compare as integers of any size. A supported value with leading zeros passes stage 1
-    // and is left to INV-SCHEMA; an unsupported one is INV-VER-1 however it is spelled.
+    // README §9.2 stage 1 (ef6e299): stage 1 applies only to ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$, and
+    // MAJOR and MINOR compare as integers of any size. Any part with a leading zero is left to INV-SCHEMA.
     [Theory]
     [InlineData("1.0", SchemaVersionStatus.Supported)]
     [InlineData("1.1", SchemaVersionStatus.Unsupported)]
@@ -47,9 +46,9 @@ public sealed class SchemaVersionTests
     [InlineData("10.0", SchemaVersionStatus.Unsupported)]
     [InlineData("99999999999.0", SchemaVersionStatus.Unsupported)]
     [InlineData("99999999999999999999.0", SchemaVersionStatus.Unsupported)]
-    [InlineData("02.0", SchemaVersionStatus.Unsupported)]
-    [InlineData("1.01", SchemaVersionStatus.Unsupported)]
-    [InlineData("00.0", SchemaVersionStatus.Unsupported)]
+    [InlineData("02.0", SchemaVersionStatus.Invalid)]
+    [InlineData("1.01", SchemaVersionStatus.Invalid)]
+    [InlineData("00.0", SchemaVersionStatus.Invalid)]
     [InlineData("01.0", SchemaVersionStatus.Invalid)]
     [InlineData("1.00", SchemaVersionStatus.Invalid)]
     [InlineData("001.000", SchemaVersionStatus.Invalid)]
@@ -78,6 +77,9 @@ public sealed class SchemaVersionTests
     [InlineData("v1.0")]
     [InlineData("01.0")]
     [InlineData("1.00")]
+    [InlineData("02.0")]
+    [InlineData("1.01")]
+    [InlineData("00.0")]
     [InlineData("2.0.0")]
     public void Reader_reports_a_non_major_minor_version_as_a_schema_error_not_inv_ver_1(string version)
     {
