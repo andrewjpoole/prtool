@@ -1,0 +1,107 @@
+using PrTooling.Core.Links;
+using PrTooling.Core.Model;
+
+namespace PrTooling.Core.Tests.Model;
+
+/// <summary>
+/// WI-03 (Elrond W3-R1): pins each clause of the schema <c>$defs/path</c> rule that RepoPath states:
+/// the 4096 code-point bound, counting by code points rather than UTF-16 units, the leading-'/'
+/// rejection, and the current acceptance of a trailing '/'.
+/// </summary>
+public sealed class RepoPathTests
+{
+    private const string Sha = "2222222222222222222222222222222222222222";
+    private const string Prefix = "pr://example-org/example-repo/42@" + Sha + "/";
+
+    // U+1F600, one code point, two UTF-16 units.
+    private const string Astral = "\U0001F600";
+
+    [Fact]
+    public void Max_length_is_4096()
+    {
+        Assert.Equal(4096, RepoPath.MaxLength);
+    }
+
+    [Fact]
+    public void Path_of_exactly_4096_code_points_is_accepted()
+    {
+        Assert.True(RepoPath.IsValid(new string('a', 4096)));
+    }
+
+    [Fact]
+    public void Path_of_4097_code_points_is_rejected()
+    {
+        Assert.False(RepoPath.IsValid(new string('a', 4097)));
+    }
+
+    [Fact]
+    public void Path_of_4097_code_points_with_separators_is_rejected()
+    {
+        // 2048 segments "a/" then "a": 4097 code points, every segment valid.
+        string path = string.Concat(Enumerable.Repeat("a/", 2048)) + "a";
+        Assert.Equal(4097, path.Length);
+
+        Assert.False(RepoPath.IsValid(path));
+    }
+
+    [Fact]
+    public void Length_counts_code_points_not_utf16_units()
+    {
+        string path = Repeat(Astral, 3000);
+        Assert.Equal(6000, path.Length);
+
+        Assert.True(RepoPath.IsValid(path));
+    }
+
+    [Fact]
+    public void Path_of_4096_astral_code_points_is_accepted()
+    {
+        string path = Repeat(Astral, 4096);
+        Assert.Equal(8192, path.Length);
+
+        Assert.True(RepoPath.IsValid(path));
+    }
+
+    [Fact]
+    public void Path_of_4097_astral_code_points_is_rejected()
+    {
+        Assert.False(RepoPath.IsValid(Repeat(Astral, 4097)));
+    }
+
+    [Theory]
+    [InlineData("/a")]
+    [InlineData("/")]
+    [InlineData("/a/b")]
+    public void Leading_slash_is_rejected(string path)
+    {
+        Assert.False(RepoPath.IsValid(path));
+    }
+
+    [Fact]
+    public void Leading_slash_is_rejected_in_a_pr_link()
+    {
+        Assert.Equal(Prefix + "/a", "pr://example-org/example-repo/42@" + Sha + "//a");
+
+        Assert.False(PrLink.TryParse(Prefix + "/a", out _, out string? error));
+        Assert.False(string.IsNullOrEmpty(error));
+        Assert.Throws<ArgumentException>(() => new PrLink("example-org", "example-repo", 42, Sha, new Anchor { Path = "/a", Side = Side.Head }));
+    }
+
+    [Fact]
+    public void Trailing_slash_is_accepted_as_the_schema_pattern_allows()
+    {
+        // Pins current schema behaviour; if the schema forbids a trailing '/', this test changes with it.
+        Assert.True(RepoPath.IsValid("a/"));
+        Assert.True(PrLink.TryParse(Prefix + "a/", out PrLink? link, out _));
+        Assert.Equal("a/", link.Anchor.Path);
+    }
+
+    [Fact]
+    public void Long_paths_round_trip_through_a_pr_link_at_the_bound()
+    {
+        Assert.True(PrLink.TryParse(Prefix + new string('a', 4096), out _, out _));
+        Assert.False(PrLink.TryParse(Prefix + new string('a', 4097), out _, out _));
+    }
+
+    private static string Repeat(string s, int count) => string.Concat(Enumerable.Repeat(s, count));
+}

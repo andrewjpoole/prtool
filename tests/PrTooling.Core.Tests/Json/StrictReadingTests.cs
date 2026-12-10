@@ -105,8 +105,13 @@ public sealed class StrictReadingTests
 
     [Theory]
     [InlineData("/changes")]
+    [InlineData("/groups")]
     [InlineData("/ungroupedChangeIds")]
+    [InlineData("/comments")]
+    [InlineData("/tours")]
+    [InlineData("/changes/0/selection")]
     [InlineData("/changes/0/tags")]
+    [InlineData("/groups/0/changeIds")]
     [InlineData("/comments/0/links")]
     [InlineData("/tours/0/steps")]
     public void Null_list_element_is_rejected(string jsonPointer)
@@ -117,11 +122,13 @@ public sealed class StrictReadingTests
         Assert.ThrowsAny<JsonException>(() => PrToolJson.ReadPrStory(doc.ToJsonString()));
     }
 
-    [Fact]
-    public void Null_interval_is_rejected()
+    [Theory]
+    [InlineData("/reviewedRanges")]
+    [InlineData("/reviewedRanges/0/intervals")]
+    public void Null_interval_is_rejected(string jsonPointer)
     {
         JsonNode doc = Example("reviewstate.example.json");
-        ((JsonArray)Resolve(doc, "/reviewedRanges/0/intervals")).Add(null);
+        ((JsonArray)Resolve(doc, jsonPointer)).Add(null);
 
         Assert.ThrowsAny<JsonException>(() => PrToolJson.ReadReviewState(doc.ToJsonString()));
     }
