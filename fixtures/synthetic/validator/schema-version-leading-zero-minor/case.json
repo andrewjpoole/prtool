@@ -1,0 +1,3 @@
+{
+  "description": "schemaVersion 1.00 is not MAJOR.MINOR without leading zeros: INV-VER-1 does not check it and INV-SCHEMA reports it (README 1, 9.2)."
+}

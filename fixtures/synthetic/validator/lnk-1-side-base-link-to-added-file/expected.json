@@ -2,9 +2,6 @@
   "violations": [
     {
       "code": "INV-LNK-1"
-    },
-    {
-      "code": "INV-ANC-2"
     }
   ]
 }

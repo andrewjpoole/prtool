@@ -1,0 +1,3 @@
+{
+  "description": "MAJOR 2 is rejected by INV-VER-1, which runs before the schema check, so INV-SCHEMA is not reported (README 1, 9.2)."
+}

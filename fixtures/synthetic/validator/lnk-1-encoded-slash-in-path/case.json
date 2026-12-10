@@ -1,0 +1,3 @@
+{
+  "description": "A pr:// path with %2F (an encoded /) does not parse, even though decoding it would name a file in the diff (README 7.1)."
+}

@@ -15,7 +15,7 @@ public sealed class ValidatorCorpusTests
     /// </summary>
     private static readonly Dictionary<string, string> ExemptCodes = new(StringComparer.Ordinal)
     {
-        ["INV-RS-4"] = "Consumer rule: ReviewState validation (README §9) receives no head SHA to compare prRef.headSha against, so no document can violate it.",
+        ["INV-RS-4"] = "Consumer rule, not a validator check: schema README §8, paragraph \"Consumer rule INV-RS-4\" (ReviewState validation has no head-SHA input, §9.1, so no document violates it and the validator never reports it). Exempted by M0-plan WI-10.",
     };
 
     private static readonly string[] Sides = ["base", "head"];
