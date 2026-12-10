@@ -71,6 +71,14 @@ public sealed class DiffPathRuleTests
     }
 
     [Theory]
+    [InlineData("./x")]
+    [InlineData("x/.")]
+    public void Dot_segment_is_rejected(string path)
+    {
+        AssertRejectedAtLine1(ModeChange(path));
+    }
+
+    [Theory]
     [InlineData("\\t", "TAB")]
     [InlineData("\\n", "LF")]
     [InlineData("\\001", "SOH")]
