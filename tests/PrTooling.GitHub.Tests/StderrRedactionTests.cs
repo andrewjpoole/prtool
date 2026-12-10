@@ -46,6 +46,45 @@ public sealed class StderrRedactionTests
         Assert.Contains(InterimStderrRedactor.Placeholder, redacted, StringComparison.Ordinal);
     }
 
+    // Elrond WI-16 W5-R2: inputs that only one interim rule catches, so dropping any rule fails a
+    // test. Values are assembled at run time; none is a real credential.
+
+    [Fact]
+    public async Task A_github_token_with_no_digit_is_caught_by_the_prefix_rule()
+    {
+        // About 0.2% of real token bodies have no digit. The token-shaped rule needs a digit, so
+        // only the prefix rule redacts this one.
+        string token = "gh" + "p_" + Letters(36);
+        Assert.DoesNotContain(token, c => char.IsAsciiDigit(c));
+        var runner = FakeProcessRunner.Returning(exitCode: 1, stderr: $"HTTP 401: Bad credentials ({token})\n");
+
+        GhException ex = await Assert.ThrowsAsync<GhException>(() => TestValues.Client(runner).PrDiffAsync(TestValues.Pr(), Ct));
+
+        Assert.DoesNotContain(token[4..], ex.Message, StringComparison.Ordinal);
+        Assert.EndsWith($"HTTP 401: Bad credentials ({InterimStderrRedactor.Placeholder})", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_short_labelled_password_is_caught_by_the_label_rule()
+    {
+        // Seven characters, no token shape: only the credential-label rule redacts it.
+        string value = "hunter" + (1 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        string redacted = new InterimStderrRedactor().Redact("pass" + "word=" + value);
+
+        Assert.Equal("password=" + InterimStderrRedactor.Placeholder, redacted);
+    }
+
+    [Fact]
+    public void A_short_bearer_value_is_caught_by_the_label_rule()
+    {
+        string value = new string(['a', 'b', 'c']);
+
+        string redacted = new InterimStderrRedactor().Redact("Authorization: Bearer " + value);
+
+        Assert.Equal("Authorization: " + InterimStderrRedactor.Placeholder, redacted);
+    }
+
     [Fact]
     public void Ordinary_messages_survive_on_one_bounded_line()
     {
@@ -76,6 +115,10 @@ public sealed class StderrRedactionTests
 
         Assert.Equal("<redacted>", version);
     }
+
+    // Letters only, avoiding any credential label word ("token", "secret", ...).
+    private static string Letters(int length) =>
+        string.Concat(Enumerable.Range(0, length).Select(i => "qWxZvKmJ"[i % 8]));
 
     private static string Fill(int length) =>
         string.Concat(Enumerable.Range(0, length).Select(i => "aB3dE5gH7k"[i % 10]));

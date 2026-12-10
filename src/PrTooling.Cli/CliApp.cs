@@ -65,7 +65,7 @@ internal static class CliApp
     private static Option<string?> CreateConfigOption() => new(Configuration.CliConfiguration.OptionName)
     {
         Description = "Path to the local configuration file. Default: prtool.local.json in the prtool solution root. "
-            + "Never read from the current directory or an environment variable.",
+            + "The default never comes from the current directory or an environment variable; a relative --config path is resolved against the current directory.",
         Recursive = true,
     };
 

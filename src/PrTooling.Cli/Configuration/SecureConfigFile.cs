@@ -16,6 +16,11 @@ namespace PrTooling.Cli.Configuration;
 /// <item>On Unix the file is opened with O_NOFOLLOW, so a symbolic link fails the open itself
 /// (no check-then-open gap); the type and mode are checked on the open handle; the same bytes
 /// are then hashed and parsed by the caller.</item>
+/// <item>After the open, the real path is read from the handle (macOS F_GETPATH, Linux
+/// /proc/self/fd, Windows GetFinalPathNameByHandle) and the <c>fixtures</c>/<c>.prtool</c> check
+/// runs again on it, because the filesystem may treat other spellings as the same name (Unicode
+/// folding on APFS, 8.3 short names on Windows). That path is the one returned and printed. If it
+/// cannot be read, the file is refused (Faramir WI-15 B1).</item>
 /// </list>
 /// On Windows the link check is made on the path before opening, and the mode check is skipped
 /// (recorded residual, T-CR-8).
@@ -82,9 +87,14 @@ internal static class SecureConfigFile
         }
 
         using SafeFileHandle handle = Open(resolvedPath);
+
+        // The checks above compare spellings. The filesystem may treat other spellings as the
+        // same name (APFS folds "\uFB01xtures" and "fixture\u017F" to "fixtures"; Windows has 8.3
+        // short names), so the authoritative check runs on the path the open file really has.
+        string realPath = RealPath(handle, resolvedPath);
         if (File.GetAttributes(handle).HasFlag(FileAttributes.Directory))
         {
-            throw Refused(resolvedPath, "it is a directory, not a file");
+            throw Refused(realPath, "it is a directory, not a file");
         }
 
         if (!OperatingSystem.IsWindows())
@@ -92,11 +102,31 @@ internal static class SecureConfigFile
             UnixFileMode mode = File.GetUnixFileMode(handle);
             if ((mode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) != 0)
             {
-                throw Refused(resolvedPath, "it is writable by group or other users; run chmod 600 on it");
+                throw Refused(realPath, "it is writable by group or other users; run chmod 600 on it");
             }
         }
 
-        return new Content(resolvedPath, ReadAll(handle, resolvedPath));
+        return new Content(realPath, ReadAll(handle, realPath));
+    }
+
+    /// <summary>
+    /// The real path of an open file, taken from the handle rather than from any spelling of its
+    /// path (Faramir WI-15 B1), with the <c>fixtures</c>/<c>.prtool</c> refusal applied to it.
+    /// Fails closed: if the path cannot be read from the handle, the file is refused.
+    /// </summary>
+    /// <param name="handle">The open file.</param>
+    /// <param name="openedPath">The path it was opened by, for the message when the real path is unavailable.</param>
+    internal static string RealPath(SafeFileHandle handle, string openedPath)
+    {
+        string? realPath = HandlePath.Of(handle);
+        string? realDirectory = realPath is null ? null : Path.GetDirectoryName(realPath);
+        if (realPath is null || realDirectory is null)
+        {
+            throw Refused(openedPath, "its real path cannot be read from the open file");
+        }
+
+        RefuseForbiddenDirectory(realPath, realDirectory);
+        return realPath;
     }
 
     private static byte[] ReadAll(SafeFileHandle handle, string path)
@@ -232,6 +262,109 @@ internal static class SecureConfigFile
 
     private const int ENoEnt = 2;
 
+    /// <summary>Reads the path of an open file from its handle. Null when the OS cannot say.</summary>
+    private static class HandlePath
+    {
+        // <sys/fcntl.h> F_GETPATH; <sys/param.h> MAXPATHLEN.
+        private const int MacGetPath = 50;
+        private const int MacMaxPathLength = 1024;
+
+        // FILE_NAME_NORMALIZED | VOLUME_NAME_DOS.
+        private const uint WindowsNormalizedDosName = 0;
+
+        public static string? Of(SafeFileHandle handle)
+        {
+            if (handle.IsInvalid || handle.IsClosed)
+            {
+                return null;
+            }
+
+            bool added = false;
+            try
+            {
+                handle.DangerousAddRef(ref added);
+                string? path = OperatingSystem.IsMacOS() ? MacOS(handle)
+                    : OperatingSystem.IsLinux() ? Linux(handle)
+                    : OperatingSystem.IsWindows() ? Windows(handle)
+                    : null;
+                return path is not null && !path.Contains('\0', StringComparison.Ordinal) && Path.IsPathFullyQualified(path)
+                    ? path
+                    : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                return null;
+            }
+            finally
+            {
+                if (added)
+                {
+                    handle.DangerousRelease();
+                }
+            }
+        }
+
+        private static string? MacOS(SafeFileHandle handle)
+        {
+            int fd = checked((int)handle.DangerousGetHandle());
+            byte[] buffer = new byte[MacMaxPathLength];
+
+            // fcntl(2) is variadic. On Apple arm64 a variadic argument is passed on the stack, not
+            // in a register, so the buffer is declared after six padding arguments that fill
+            // x2-x7 and push it into the first stack slot. x64 passes it in a register as usual.
+            int result = RuntimeInformation.ProcessArchitecture switch
+            {
+                Architecture.Arm64 => NativeMethods.FcntlArm64Variadic(fd, MacGetPath, 0, 0, 0, 0, 0, 0, buffer),
+                Architecture.X64 => NativeMethods.Fcntl(fd, MacGetPath, buffer),
+                _ => -1,
+            };
+            if (result == -1)
+            {
+                return null;
+            }
+
+            int length = Array.IndexOf(buffer, (byte)0);
+            return length <= 0 ? null : System.Text.Encoding.UTF8.GetString(buffer, 0, length);
+        }
+
+        private static string? Linux(SafeFileHandle handle)
+        {
+            // readlink(2) on the descriptor's /proc entry gives the path of the open file.
+            long fd = handle.DangerousGetHandle();
+            return new FileInfo("/proc/self/fd/" + fd.ToString(System.Globalization.CultureInfo.InvariantCulture)).LinkTarget;
+        }
+
+        private static string? Windows(SafeFileHandle handle)
+        {
+            char[] buffer = new char[512];
+            while (true)
+            {
+                uint length = NativeMethods.GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Length, WindowsNormalizedDosName);
+                if (length == 0)
+                {
+                    return null;
+                }
+
+                if (length < buffer.Length)
+                {
+                    return StripWin32Prefix(new string(buffer, 0, (int)length));
+                }
+
+                if (length > short.MaxValue)
+                {
+                    return null;
+                }
+
+                buffer = new char[length];
+            }
+        }
+
+        private static string StripWin32Prefix(string path) =>
+            path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase) ? @"\\" + path[8..]
+            : path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path[4..]
+            : path;
+    }
+
     /// <summary>open(2) flag values for O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, and ELOOP.</summary>
     private sealed record UnixOpenFlags(int ReadOnlyNoFollow, int ELoop)
     {
@@ -267,5 +400,20 @@ internal static class SecureConfigFile
         [DllImport("libc", EntryPoint = "open", SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
         internal static extern int Open(byte[] nulTerminatedUtf8Path, int flags);
+
+        // fcntl(fd, F_GETPATH, buf) on macOS x64.
+        [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static extern int Fcntl(int fd, int command, byte[] buffer);
+
+        // fcntl(fd, F_GETPATH, buf) on macOS arm64: six padding arguments fill x2-x7 so that the
+        // buffer lands in the first stack slot, where the callee reads its variadic argument.
+        [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static extern int FcntlArm64Variadic(int fd, int command, nint x2, nint x3, nint x4, nint x5, nint x6, nint x7, byte[] buffer);
+
+        [DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern uint GetFinalPathNameByHandle(SafeFileHandle file, [Out] char[] buffer, uint bufferLength, uint flags);
     }
 }
