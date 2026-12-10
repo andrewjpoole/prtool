@@ -392,7 +392,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (e) Faramir signs off.
 
 ### WI-10: Validator invariant cases (Samwise, Lane D)
-- **Deliverables:** data-driven cases under `fixtures/synthetic/validator/` (README §9). Every `INV-*` code gets at least one positive and one negative case. Include these edge cases:
+- **Deliverables:** data-driven cases under `fixtures/synthetic/validator/` (README §9). Every `INV-*` code the validator checks gets at least one positive and one negative case (consumer rule INV-RS-4 is exempt: no document can violate it, README §8). Include these edge cases:
   - a selection on a span boundary, and a selection on an empty side;
   - a file-unit change with a selection;
   - a group cycle, a sibling order clash, and parent-and-child double listing;

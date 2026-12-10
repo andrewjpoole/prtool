@@ -32,7 +32,7 @@ In these experiments we only have **already-merged PRs**. We therefore simulate 
 | Decision | Choice |
 |---|---|
 | Core language | **.NET** (C#, current SDK pinned via `global.json`) |
-| GitHub access | `gh` CLI; user authenticates at start (`gh auth status`; reuse `gh auth token`; fail fast with a clear message) |
+| GitHub access | `gh` CLI; user authenticates at start (`gh auth status`; fail fast with a clear message). `gh` uses its own credential store: our process never reads or holds the gh token and never puts it on argv (threat model T-CR-1, T-CR-2; M0-plan WI-05) |
 | LLM access | Your LLM gateway (for example a LiteLLM proxy approved for your source code). Base URL, credential headers and model come only from prtool's own process environment (the `ANTHROPIC_*` variables a Claude Code session passes to the commands it starts); prtool never parses another tool's settings files. The allowed gateway host comes from the local, gitignored `prtool.local.json` in the prtool solution root (template: `prtool.example.json`; ADR-0001 §2.1); there is no default in code. **Never hardcode or log credentials.** User authenticates at start. |
 | UI form factor | Undecided. Start with local web UI; spike VS Code extension for Exp 5/6. Aspire is a candidate orchestrator for backend + test runner + debug-adapter host. |
 | Benchmark repo | Your benchmark repository: a set of merged PRs you choose (see section 6). The repository is allowlisted in `prtool.local.json`; specifics live in `docs/private/benchmark.md`. |
@@ -182,7 +182,7 @@ Be explicit in every write-up that retro-authored results understate what a true
 
 ## 8. Cross-cutting requirements
 
-- **Security first, production mindset.** No secrets in code, config or fixtures; flag any hardcoded secret found in a diff immediately. Credentials only via env/OS keychain/`gh auth token`. Redact before logging prompts.
+- **Security first, production mindset.** No secrets in code, config or fixtures; flag any hardcoded secret found in a diff immediately. Credentials only via the environment or the OS keychain; GitHub access only through `gh`, which keeps its own token (prtool never reads it). Redact before logging prompts.
 - **PII minimisation.** Benchmark PRs may contain customer-adjacent identifiers (client ids, tenant names, test data). Keep fixtures local, sanitise before sharing, and have a legitimate reason to hold any of it.
 - **LLM spend.** Log tokens and cost per run. Cache LLM responses keyed on (prompt version, input hash) so reruns are free.
 - **Determinism.** Experiments run against snapshots; LLM temperature low; prompts versioned.
