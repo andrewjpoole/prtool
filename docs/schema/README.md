@@ -10,14 +10,14 @@ Files:
 | `examples/prstory.example.diff` | The diff the example story was built from. It is a reference test vector for HunkRef and the diff fingerprint (section 4). |
 | `examples/reviewstate.example.json` | A valid ReviewState for the same PR. |
 
-The JSON Schema checks shape. This document defines the rules the schema cannot express. The validator (`PrTooling.Core`) enforces every `INV-*` rule except consumer rules (INV-RS-4). Each rule has a stable code that the validator reports, and tests assert on those codes. Section 9 says which codes one fault reports. Everything in sections 2 to 9 is normative. "MUST" means the validator rejects the document, except in a consumer rule, where it binds the consumer.
+The JSON Schema checks shape. This document defines the rules the schema cannot express. The validator (`PrTooling.Core`) enforces every `INV-*` rule except consumer rules (INV-RS-4). Each rule has a stable code that the validator reports, and tests assert on those codes. Section 9 says which codes one fault reports. Everything in sections 1 to 9 is normative. "MUST" means the validator rejects the document, except in a consumer rule, where it binds the consumer.
 
 ## 1. Versioning
 
-- `schemaVersion` is `MAJOR.MINOR`. Each MAJOR has one schema file (`*.v1.schema.json`), and we update that file in place for MINOR changes.
+- `schemaVersion` is `MAJOR.MINOR`, where each part is `0` or a decimal number without leading zeros. Each MAJOR has one schema file (`*.v1.schema.json`), and we update that file in place for MINOR changes.
 - A MINOR bump can only add optional properties, add enum values to `tag`, or loosen a constraint. Any other change is a MAJOR bump, which needs a new file (`*.v2.schema.json`), a migration and an ADR.
 - The schema uses `additionalProperties: false` everywhere. That catches typos and invented fields from LLM producers. The cost is that an older reader rejects a newer MINOR, which we accept because the tool and the schema ship together from one repo.
-- Reader rule (**INV-VER-1**): the document is rejected if MAJOR ≠ 1, or if MINOR is greater than the highest MINOR the reader knows. The error tells the user to upgrade the tool. The current highest is `1.0`. INV-VER-1 runs before the schema check (section 9.2), so a `2.0` document reports INV-VER-1, not INV-SCHEMA.
+- Reader rule (**INV-VER-1**): the document is rejected if MAJOR ≠ 1, or if MINOR is greater than the highest MINOR the reader knows. The error tells the user to upgrade the tool. The current highest is `1.0`. MAJOR and MINOR are compared as non-negative integers of any size, so a value too large for a machine integer is still compared correctly: `99999999999999999999.0` has MAJOR ≠ 1 and reports INV-VER-1. INV-VER-1 runs before the schema check (section 9.2), so a `2.0` document reports INV-VER-1, not INV-SCHEMA. A `schemaVersion` that is not in `MAJOR.MINOR` form, including one with a leading zero (`01.0`, `1.00`), is not checked by INV-VER-1 and reports INV-SCHEMA.
 - C# deserialisation uses `JsonUnmappedMemberHandling.Disallow`, so the C# types and the schema agree on strictness.
 
 ## 2. Coordinates: sides, paths, lines
@@ -142,7 +142,7 @@ unreserved  = ALPHA / DIGIT / "-" / "." / "_" / "~"
 pct-encoded = "%" HEXDIG HEXDIG             ; HEXDIG: 0-9 A-F a-f
 ```
 
-A string that does not match this grammar does not parse (INV-LNK-1). In particular, these are rejected: a raw byte outside `unreserved` in the path (for example `+`, `:`, `@`, a space or a non-ASCII byte), a `%` not followed by two hex digits, an empty segment, an empty query, `?side=head`, and any query other than exactly `?side=base`.
+A string that does not match this grammar does not parse (INV-LNK-1). In particular, these are rejected: a raw byte outside `unreserved` in the path (for example `+`, `:`, `@`, a space or a non-ASCII byte), a `%` not followed by two hex digits, `%2F` or `%2f` (an encoded `/`), an empty segment, an empty query, `?side=head`, and any query other than exactly `?side=base`. This list clarifies the rules below (every byte outside `unreserved` is percent-encoded, `/` is never encoded, and `?side=base` is the only query). It names forms that those rules never admitted, so no document that was valid before becomes invalid.
 
 - `headSha` is always the PR head SHA, even for base-side anchors. It names the version of the PR, and the base SHA is implied by it.
 - Side: no query string means `head`. `?side=base` means `base`. Nothing else is allowed in v1, including an explicit `?side=head`, so each side has exactly one accepted spelling.
@@ -199,7 +199,7 @@ IntervalSet algebra (union, difference, contains) and normalisation are property
 
 Stories run four stages in order. If a stage reports any violation, the validator stops after that stage, because later rules assume a document of a known version, of the right shape, bound to a parseable diff.
 
-1. **INV-VER-1.** If the root is an object whose `schemaVersion` is a string matching `^[0-9]+\.[0-9]+$`, apply the reader rule in section 1 (MAJOR ≠ 1, or MINOR too new, is a violation). If `schemaVersion` is absent or has another form, this stage reports nothing and stage 2 catches it. Version goes first because a newer document is expected to fail an older schema, and "upgrade the tool" is the useful message.
+1. **INV-VER-1.** If the root is an object whose `schemaVersion` is a string matching `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$` (`MAJOR.MINOR`, no leading zeros), apply the reader rule in section 1 (MAJOR ≠ 1, or MINOR too new, is a violation), comparing both parts as integers of any size. If `schemaVersion` is absent, is not a string, or has any other form (for example `1`, `v1.0`, `01.0` or `1.00`), this stage reports nothing and stage 2 reports INV-SCHEMA. Version goes first because a newer document is expected to fail an older schema, and "upgrade the tool" is the useful message.
 2. **INV-SCHEMA.** JSON Schema shape.
 3. **INV-DIFF-*.** All three rules are evaluated, except that INV-DIFF-1 is not reported when INV-DIFF-2 fails (an unparseable diff has no fingerprint to compare). INV-DIFF-3 is independent of the diff and is reported alongside either.
 4. **All remaining invariants**, with the reporting rules in section 9.3.
@@ -208,13 +208,14 @@ ReviewState validation runs the same stages 1 and 2, then, if a diff is supplied
 
 ### 9.3 Which codes one fault reports
 
-- **Base and umbrella codes.** INV-LNK-4 (comment anchors) and INV-TOUR-1 (tour-step anchors) restate INV-ANC-1 and INV-ANC-2 for a context. A failing comment or tour-step anchor reports **both** the failing base code (INV-ANC-1 or INV-ANC-2) at the anchor's pointer and the umbrella code. A change anchor reports INV-ANC-1 or INV-ANC-3, never INV-ANC-2. A `pr://` link is not an anchor in the document: any resolution failure, including an inverted range or a path not in the diff, reports INV-LNK-1 only.
-- **No cascades.** A rule is not evaluated against an input that an earlier rule has already reported as unresolved or malformed. Concretely:
-  - A change whose `hunkRef` fails INV-COV-4 has no units, and INV-COV-3, INV-COV-5, INV-ANC-3, INV-KIND-1 and INV-KIND-2 are not evaluated for it. Rules that do not need the diff (INV-ANC-1, INV-COV-6, INV-COV-7, INV-KIND-3) still are.
+- **Base and umbrella codes.** INV-LNK-4 (comment anchors) and INV-TOUR-1 (tour-step anchors) restate INV-ANC-1 and INV-ANC-2 for a context. A failing comment or tour-step anchor reports **both** the failing base code or codes (INV-ANC-1 and/or INV-ANC-2) at the anchor's pointer and the umbrella code. A change anchor reports INV-ANC-1 and/or INV-ANC-3, never INV-ANC-2. Both base codes can report for one anchor, because the path is still checked after an INV-ANC-1 failure (see "No cascades"). A `pr://` link is not an anchor in the document: any resolution failure, including an inverted range or a path not in the diff, reports INV-LNK-1 only.
+- **No cascades.** A rule is not evaluated against an input (a change, a selection, an anchor or a group) that a rule has already reported as unresolved or malformed. "Already reported" means that the prerequisite rule in one of the bullets below (INV-COV-4, INV-COV-6, INV-ANC-1, INV-GRP-2 or INV-GRP-3) has reported that input, or, for INV-GRP-3, a cycle on the group's parent chain. It does not depend on the order in which an implementation runs the rules. Concretely:
+  - A change whose `hunkRef` fails INV-COV-4 has no units, and INV-COV-3, INV-COV-5, INV-ANC-3, INV-KIND-1 and INV-KIND-2 are not evaluated for it. Rules that do not need the diff (INV-ANC-1, INV-COV-6, INV-KIND-3, and INV-COV-7 for an `h1-` ref) still are.
+  - A change whose `hunkRef` is an `f1-` ref and that has a `selection` reports INV-COV-6 only for that selection. INV-COV-5 and INV-COV-7 are not evaluated for it, because a file unit has no hunk span. This applies whether or not the `f1-` ref exists in the diff. The change's units are still its file unit (section 5), so the coverage and kind rules evaluate the change as usual.
   - An anchor that fails INV-ANC-1 is not checked against a line count (INV-ANC-2) or a hunk span (INV-ANC-3). Its path is still checked.
   - A group whose `parentId` fails INV-GRP-2 (dangling or self) is left out of the parent graph: INV-GRP-3 does not report it (a cycle needs two or more groups), it is nobody's sibling for INV-GRP-4, and it has no ancestors for INV-GRP-5.
   - INV-GRP-5 is not evaluated for a group whose parent chain reaches an INV-GRP-3 cycle.
-  - A reference to an id that appears more than once (INV-ID-1) counts as resolved. INV-ID-1 reports the fault.
+  - The converse: a reference to an id that appears more than once (INV-ID-1) counts as resolved, so the rule that follows the reference does not report it. INV-ID-1 reports the fault.
 - **INV-SCHEMA count.** How many errors a schema library produces for one mistake varies by library. The contract is: a shape failure produces at least one INV-SCHEMA violation, and each has the RFC 6901 pointer of the offending instance node where the library reports one (`""` otherwise). The number of INV-SCHEMA violations is not part of the contract.
 
 ### 9.4 Output
