@@ -28,3 +28,9 @@
 - Learned: a new consumer of a loader adds a dependency edge. Update "Depends on", the lane note and the graph together.
 - Learned: in decision records, attribute only the user's own words to the user. Label coordinator working rules as such in a dated Provenance line, not in the middle of Why.
 - Applied the retro A2 consistency pass (file name, keys, placeholder and test values, exit code, location rule) across PLAN, M0-plan, ADR, threat model and the template before hand-back.
+
+### 2026-12-10: Plan and schema follow-ups on one branch (m0/plan-schema-followups)
+- Carried ruling 89a80e4e (trailing '/' rejected by `$defs/path`; duplicate members are INV-SCHEMA, stage 1 silent) into the schema and README, and routed review advisories (W14-R1 rule 5, F-1, F-2, WI-06 (d) vs E1, WI-04 consolidation, WI-R2 category and known-public reachability) into exactly one work item each.
+- Learned: when a ruling lands after the branches it affects were approved, put the follow-ups on one new branch cut from the approved tip. The approved branches merge unchanged and the re-review covers only the delta.
+- Learned: check an advisory's claimed semantics against the spec before writing acceptance. My first draft said known-public values are "suppressed"; spec case 28 says they are kept and recorded as INFO KNOWN_PUBLIC.
+- Learned: `$defs/path` lives only in the PrStory schema; ReviewState refers to it by `$id`, so one pattern edit covers both. Re-ran the independent jsonschema check: both examples still validate, and the pattern vectors (a/, a/b/, /, a//b, ./a) behave as ruled.
