@@ -1,0 +1,53 @@
+namespace PrTooling.GitHub.Processes;
+
+/// <summary>
+/// Starts one child process from an argument list. There is never a shell: the executable is
+/// started directly, so no argument is interpreted (M0-plan WI-05). The gh wrapper and, later,
+/// the WI-07 git wrapper are the only callers.
+/// </summary>
+public interface IProcessRunner
+{
+    /// <summary>
+    /// Runs the process to completion, a timeout or the output bound. Throws
+    /// <see cref="OperationCanceledException"/> (after killing the process) only when
+    /// <paramref name="cancellationToken"/> is cancelled.
+    /// </summary>
+    Task<ProcessResult> RunAsync(ProcessRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>One process invocation.</summary>
+/// <param name="FileName">An absolute path to the executable (see <see cref="ExecutableResolver"/>).</param>
+/// <param name="Arguments">Passed as an argument list, never joined into a command line.</param>
+/// <param name="Environment">
+/// Changes to the inherited environment: a non-null value sets the variable, a null value removes it.
+/// </param>
+/// <param name="Timeout">Wall-clock limit; the process tree is killed when it is reached.</param>
+/// <param name="MaxOutputBytes">Limit for stdout and for stderr, each; the process tree is killed when either is exceeded.</param>
+public sealed record ProcessRequest(
+    string FileName,
+    IReadOnlyList<string> Arguments,
+    IReadOnlyDictionary<string, string?> Environment,
+    TimeSpan Timeout,
+    int MaxOutputBytes);
+
+/// <summary>How a process run ended.</summary>
+public enum ProcessOutcome
+{
+    /// <summary>The process exited on its own; <see cref="ProcessResult.ExitCode"/> is valid.</summary>
+    Exited,
+
+    /// <summary>The executable does not exist or cannot be started.</summary>
+    NotFound,
+
+    /// <summary>The timeout was reached and the process tree was killed.</summary>
+    TimedOut,
+
+    /// <summary>stdout or stderr exceeded the bound and the process tree was killed.</summary>
+    OutputLimitExceeded,
+}
+
+/// <summary>The result of one process run. Output is decoded as UTF-8.</summary>
+public sealed record ProcessResult(ProcessOutcome Outcome, int ExitCode, string StandardOutput, string StandardError)
+{
+    public static ProcessResult NotFound { get; } = new(ProcessOutcome.NotFound, -1, string.Empty, string.Empty);
+}
