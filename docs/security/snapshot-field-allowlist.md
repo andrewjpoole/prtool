@@ -1,6 +1,6 @@
 # Snapshot field allowlist (v1)
 
-M0-plan WI-14 (a). Owner: Faramir. Implemented by Gimli in WI-06/07 and tested by WI-06 acceptance (h).
+M0-plan WI-14 (a). Owner: Faramir. Implemented by Gimli in WI-06/07 (rule 5 in WI-07s) and tested by WI-06 acceptance (h).
 Threat model: T-PII-2 (personal data held without need), T-EV-1/T-EV-2 (eval-data leak), T-CR-3 (read-only gh).
 
 This file is the **only** list of GitHub fields that `prtool fetch` may write into a snapshot JSON file.
@@ -30,6 +30,13 @@ Changing it needs Faramir's sign-off recorded in `.squad/decisions`.
      trailers are commit author identities and threat model §1.1 item 3 drops those.
 
    Review, comment and `pr-raw.json` bodies under `eval-only/` stay scan-only (redaction-spec E1).
+
+   **Where rule 5 is applied: WI-07s**, not WI-06 or WI-07. WI-07s applies it in the fetch pipeline
+   before anything is written to disk, and builds each placeholder from WI-07s's own scan results for
+   that field, so every finding id equals the id in the placeholder that replaced it. Rule 5 depends on
+   the §3.6 `EMAIL` detector (delivered by WI-R2) and on the file-backed redaction key provider for the
+   §2 ids (delivered by WI-07s). WI-06 and WI-07 write only the paths listed below; they do not replace
+   text themselves.
 6. **Endpoints.** Every source is a `gh api` GET on the allowlisted repository (T-CR-3). List endpoints are
    fetched with `--paginate` and concatenated into one array.
 

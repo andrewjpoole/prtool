@@ -23,11 +23,35 @@ public sealed partial class SnapshotFieldAllowlistDocTests
     private static readonly string[] ForbiddenSegments =
         ["email", "verification", "url", "_links", "node_id", "gravatar_id", "reactions", "body_html", "body_text"];
 
-    private static readonly string[] UserObjects = ["user", "author", "committer"];
+    // Rule 4: "any user object other than its login and type". These are the GitHub REST property names
+    // that hold a user object (or an array of them), at any depth.
+    private static readonly string[] UserObjects =
+    [
+        "user", "author", "committer", "merged_by", "assignee", "assignees",
+        "requested_reviewers", "owner", "dismissed_by", "sender",
+    ];
 
     private static readonly string[] UserFields = ["login", "type"];
 
-    private sealed record FileEntry(string File, string? Endpoint, List<string> Paths);
+    // Under the git commit object, author and committer are git identities (name, email, date), not
+    // GitHub users. Rule 4 forbids name and email there, so only the date may be kept.
+    private static readonly string[] GitIdentityFields = ["date"];
+
+    // A3: each file must name the endpoint its data comes from, not just any GET endpoint.
+    private static readonly Dictionary<string, string> ExpectedEndpoints = new(StringComparer.Ordinal)
+    {
+        ["author-visible/pr.json"] = "gh api repos/{owner}/{repo}/pulls/{number}",
+        ["author-visible/commits.json"] = "gh api --paginate repos/{owner}/{repo}/pulls/{number}/commits",
+        ["eval-only/pr-raw.json"] = "gh api repos/{owner}/{repo}/pulls/{number}",
+        ["eval-only/reviews.json"] = "gh api --paginate repos/{owner}/{repo}/pulls/{number}/reviews",
+        ["eval-only/review-comments.json"] = "gh api --paginate repos/{owner}/{repo}/pulls/{number}/comments",
+        ["eval-only/issue-comments.json"] = "gh api --paginate repos/{owner}/{repo}/issues/{number}/comments",
+        ["eval-only/post-review-commits.json"] = "gh api --paginate repos/{owner}/{repo}/pulls/{number}/commits",
+    };
+
+    private const string TableHeader = "| JSON path | Why |";
+
+    private sealed record FileEntry(string File, string? Endpoint, List<string> Paths, List<string> UnrecognisedRows);
 
     [GeneratedRegex(@"^### `([^`]+)`\s*$")]
     private static partial Regex FileHeading();
@@ -35,8 +59,11 @@ public sealed partial class SnapshotFieldAllowlistDocTests
     [GeneratedRegex(@"^- \*\*Endpoint:\*\* `([^`]+)`\s*$")]
     private static partial Regex EndpointLine();
 
-    [GeneratedRegex(@"^\| `([^`]+)` \|")]
+    [GeneratedRegex(@"^\| `([^`]+)` \| [^|]+ \|$")]
     private static partial Regex PathRow();
+
+    [GeneratedRegex(@"^\|\s*:?-{3,}:?\s*\|\s*:?-{3,}:?\s*\|$")]
+    private static partial Regex SeparatorRow();
 
     // Property names, with "[]" as the only non-name step (array element).
     [GeneratedRegex(@"^[a-z_]+(\[\])?(\.[a-z_]+(\[\])?)*$")]
@@ -60,7 +87,7 @@ public sealed partial class SnapshotFieldAllowlistDocTests
             Match heading = FileHeading().Match(line);
             if (heading.Success)
             {
-                current = new FileEntry(heading.Groups[1].Value, null, []);
+                current = new FileEntry(heading.Groups[1].Value, null, [], []);
                 entries.Add(current);
                 continue;
             }
@@ -77,10 +104,22 @@ public sealed partial class SnapshotFieldAllowlistDocTests
                 continue;
             }
 
-            Match row = PathRow().Match(line);
+            // Default deny must not fail open: any table row the parser cannot read as a path is an error,
+            // not a row to skip.
+            string trimmed = line.Trim();
+            if (!trimmed.StartsWith('|'))
+            {
+                continue;
+            }
+
+            Match row = PathRow().Match(trimmed);
             if (row.Success)
             {
                 current.Paths.Add(row.Groups[1].Value);
+            }
+            else if (trimmed != TableHeader && !SeparatorRow().IsMatch(trimmed))
+            {
+                current.UnrecognisedRows.Add(line);
             }
         }
 
@@ -104,6 +143,20 @@ public sealed partial class SnapshotFieldAllowlistDocTests
             Assert.NotNull(e.Endpoint);
             Assert.Matches(GetEndpoint(), e.Endpoint);
         });
+    }
+
+    [Fact]
+    public void Every_entry_names_the_endpoint_its_data_comes_from()
+    {
+        Assert.All(Parse(), e => Assert.Equal(ExpectedEndpoints[e.File], e.Endpoint));
+    }
+
+    [Fact]
+    public void Every_table_row_in_a_file_section_is_the_header_the_separator_or_a_backticked_path()
+    {
+        Assert.All(Parse(), e => Assert.True(
+            e.UnrecognisedRows.Count == 0,
+            $"{e.File}: rows that are not a backticked path row: {string.Join(" / ", e.UnrecognisedRows)}"));
     }
 
     [Fact]
@@ -136,9 +189,19 @@ public sealed partial class SnapshotFieldAllowlistDocTests
         foreach (string p in Parse().SelectMany(e => e.Paths))
         {
             string[] segments = p.Split('.');
-            if (segments.Length == 2 && UserObjects.Contains(segments[0], StringComparer.Ordinal))
+            for (int i = 0; i < segments.Length; i++)
             {
-                Assert.Contains(segments[1], UserFields);
+                string name = segments[i].EndsWith("[]", StringComparison.Ordinal) ? segments[i][..^2] : segments[i];
+                if (!UserObjects.Contains(name, StringComparer.Ordinal))
+                {
+                    continue;
+                }
+
+                bool gitIdentity = i > 0 && segments[i - 1] == "commit" && segments[i] is "author" or "committer";
+                string[] allowed = gitIdentity ? GitIdentityFields : UserFields;
+                Assert.True(
+                    i == segments.Length - 2 && allowed.Contains(segments[i + 1], StringComparer.Ordinal),
+                    $"{p}: a {(gitIdentity ? "git identity" : "user object")} keeps exactly one of {string.Join(", ", allowed)} (rule 4)");
             }
         }
     }
