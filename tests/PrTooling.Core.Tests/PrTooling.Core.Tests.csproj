@@ -2,4 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PrTooling.Core\PrTooling.Core.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CsCheck" />
+  </ItemGroup>
 </Project>
