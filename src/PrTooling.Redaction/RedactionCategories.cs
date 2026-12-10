@@ -2,7 +2,8 @@ namespace PrTooling.Redaction;
 
 /// <summary>
 /// Category names used in placeholders and records (redaction-spec §2, §3). Upper snake case,
-/// <c>[A-Z0-9_]+</c>. WI-R2 adds the §3.3 to §3.6 categories.
+/// <c>[A-Z0-9_]+</c>. WI-R2 adds the §3.3 to §3.6 categories: add each one to <see cref="All"/> too
+/// (a test fails if a constant is missing from it).
 /// </summary>
 public static class RedactionCategories
 {
@@ -28,4 +29,14 @@ public static class RedactionCategories
 
     /// <summary>A known public emulator value: recorded as INFO and not redacted (§3.7).</summary>
     public const string KnownPublic = "KNOWN_PUBLIC";
+
+    /// <summary>
+    /// The closed set of categories (§2: "one of the categories in §3"). Only text whose category is
+    /// in this set is recognised as a placeholder, so the category field cannot hide a value.
+    /// </summary>
+    internal static IReadOnlyList<string> All { get; } =
+    [
+        PrivateKey, Jwt, GitHubToken, LlmApiKey, AwsAccessKey, WebhookSecret, AzureClientSecret, AzureStorageKey,
+        AzureSas, AzureFunctionKey, AuthHeader, UrlCredentials, CertificateBlob, Unscannable, ExcludedFile, KnownPublic,
+    ];
 }

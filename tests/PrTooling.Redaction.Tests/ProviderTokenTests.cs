@@ -99,6 +99,126 @@ public sealed class ProviderTokenTests
         AssertUnchanged($"\"contentHash\": \"{hash}\"", "docs/notes.json");
     }
 
+    [Theory]
+    [InlineData("src/App/packages.lock.json")]
+    [InlineData("web/pnpm-lock.yaml")]
+    [InlineData("web/package-lock.json")]
+    [InlineData("web/yarn.lock")]
+    [InlineData("pkgs/newtonsoft.json/13.0.3/.nupkg.metadata")]
+    [InlineData("pkgs/foo.1.0.0.nupkg.metadata")]
+    [InlineData("web\\YARN.LOCK")]
+    [InlineData("packages.lock.json")]
+    public void R4_lockfiles_skip_the_storage_key_detector_by_file_name(string path)
+    {
+        // The line carries none of the integrity-line words, so only the file name can allowlist it.
+        string hash = new FakeSecretFactory(85).StorageKeyShape();
+        string line = $"  \"hash\": \"{hash}\",";
+
+        AssertUnchanged(line, path);
+        AssertRedactedOnce(line, hash, RedactionCategories.AzureStorageKey, "web/notes.json");
+    }
+
+    [Theory]
+    [InlineData("web/yarn.lock.txt")]
+    [InlineData("web/myyarn.lock")]
+    [InlineData("web/packages.lock.json/readme.md")]
+    [InlineData("web/nupkg.metadata.json")]
+    public void R4_names_that_only_resemble_a_lockfile_are_scanned(string path)
+    {
+        string hash = new FakeSecretFactory(86).StorageKeyShape();
+        AssertRedactedOnce($"  \"hash\": \"{hash}\",", hash, RedactionCategories.AzureStorageKey, path);
+    }
+
+    [Theory]
+    [InlineData("  \"integrity\": \"{0}\",")]
+    [InlineData("  \"contentHash\": \"{0}\",")]
+    [InlineData("  resolved: sha512-{0}")]
+    public void R4_each_integrity_line_form_skips_the_storage_key_detector_outside_lockfiles(string template)
+    {
+        string hash = new FakeSecretFactory(87).StorageKeyShape();
+        AssertUnchanged(string.Format(System.Globalization.CultureInfo.InvariantCulture, template, hash), "docs/notes.txt");
+    }
+
+    /// <summary>
+    /// Elrond A5: detector boundaries and alternatives, as (name, line, redacted) rows. Token prefixes are
+    /// split and bodies generated, so no source line is secret-shaped.
+    /// </summary>
+    public static TheoryData<string, string, bool> Boundaries()
+    {
+        var f = new FakeSecretFactory(700);
+        string Url(int n) => f.Chars("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", n);
+        string Run(int n) => "Q" + f.NextAlnum(n - 1);
+        string jwt = "ey" + "J";
+        return new TheoryData<string, string, bool>
+        {
+            { "jwt 10", $"t = {jwt}{Url(10)}.{jwt}{Url(10)}.{Url(5)}", true },
+            { "jwt 9", $"t = {jwt}{Url(9)}.{jwt}{Url(10)}.{Url(5)}", false },
+            { "ghp 36", "t = gh" + "p_" + f.NextAlnum(36), true },
+            { "ghp 35", "t = gh" + "p_" + f.NextAlnum(35), false },
+            { "ghs", "t = gh" + "s_" + f.NextAlnum(36), true },
+            { "pat 22", "t = github" + "_pat_" + f.NextAlnum(22), true },
+            { "pat 21", "t = github" + "_pat_" + f.NextAlnum(21), false },
+            { "sk 20", "t = sk" + "-" + f.NextAlnum(20), true },
+            { "sk 19", "t = sk" + "-" + f.NextAlnum(19), false },
+            { "asia", "t = AS" + "IA" + f.NextUpperDigits(16), true },
+            { "akia 15", "t = AK" + "IA" + f.NextUpperDigits(15), false },
+            { "whsec 16", "t = wh" + "sec_" + f.NextAlnum(16), true },
+            { "whsec 15", "t = wh" + "sec_" + f.NextAlnum(15), false },
+            { "entra 31", "s = \"" + f.NextAlnum(3) + "7Q" + "~" + f.NextAlnum(31) + "\"", true },
+            { "entra 30", "s = \"" + f.NextAlnum(3) + "7Q" + "~" + f.NextAlnum(30) + "\"", false },
+            { "sas upper", "u = \"https://h.example/c?SIG=" + f.NextAlnum(16) + "\"", true },
+            { "sas 15", "u = \"https://h.example/c?sig=" + f.NextAlnum(15) + "\"", false },
+            { "code 20", "u = \"/api/x?code=" + f.NextAlnum(20) + "\"", true },
+            { "code 19", "u = \"/api/x?code=" + f.NextAlnum(19) + "\"", false },
+            { "functions key 20", "x-functions-key: " + f.NextAlnum(20), true },
+            { "functions key 19", "x-functions-key: " + f.NextAlnum(19), false },
+            { "shared access signature", "Authorization: SharedAccessSignature " + f.NextAlnum(16), true },
+            { "basic 16", "Authorization: Basic " + f.NextAlnum(16), true },
+            { "bearer 15", "Authorization: Bearer " + f.NextAlnum(15), false },
+            { "der 200", "blob = \"MI" + "I" + f.NextAlnum(200) + "\"", true },
+            { "der 199 without context", "blob = \"MI" + "I" + f.NextAlnum(199) + "\"", false },
+            { "run with cert", "cert = \"" + Run(200) + "\"", true },
+            { "run with p12", "p12 = \"" + Run(200) + "\"", true },
+            { "run with rawdata", "RawData = \"" + Run(200) + "\"", true },
+            { "run with pkcs12", "pkcs12 = \"" + Run(200) + "\"", true },
+            { "run 199 with cert", "cert = \"" + Run(199) + "\"", false },
+            { "run without context", "blob = \"" + Run(200) + "\"", false },
+            { "placeholder word upper case", "amqp://u:CHANGEME@h", false },
+            { "placeholder word", "amqp://u:SAS_KEY_VALUE@h", false },
+            { "placeholder word lower case", "amqp://u:sas_key_value@h", false },
+            { "dollar paren", "amqp://u:$(Password)@h", false },
+            { "percent", "amqp://u:%DB_PASSWORD%@h", false },
+            { "hash brace", "amqp://u:#{Password}#@h", false },
+            { "dollar brace", "amqp://u:${PASSWORD}@h", false },
+            { "double underscore", "amqp://u:__PASSWORD__@h", false },
+            { "repeated character", "amqp://u:xxxxxxxx@h", false },
+            { "real password", "amqp://u:" + f.NextAlnum(9) + "@h", true },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(Boundaries))]
+    public void A5_detector_boundaries_and_alternatives(string name, string line, bool redacted)
+    {
+        RedactedText result = RedactFile(line, "src/App/Settings.cs");
+
+        Assert.True(redacted == (result.Text != line), $"{name}: expected redacted={redacted}");
+        Assert.Equal(redacted ? 1 : 0, result.Records.Count);
+    }
+
+    [Fact]
+    public void A5_pgp_private_key_block_with_the_block_suffix_is_a_multi_line_block()
+    {
+        string[] key = new FakeSecretFactory(701).PemKey(bodyLines: 3, kind: "PGP ");
+        key[0] = key[0].Replace("KEY-----", "KEY BLOCK-----", StringComparison.Ordinal);
+        key[^1] = key[^1].Replace("KEY-----", "KEY BLOCK-----", StringComparison.Ordinal);
+
+        string[] output = Lines(RedactFile(string.Join('\n', key) + "\nafter", "keys/pub.asc").Text);
+
+        Assert.All(output[..^1], l => Assert.Matches(@"^\[\[REDACTED:PRIVATE_KEY:[0-9a-f]{8}\]\]$", l));
+        Assert.Equal("after", output[^1]);
+    }
+
     [Fact]
     public void Case08_other_detectors_still_run_on_lockfiles()
     {

@@ -87,6 +87,36 @@ public sealed class EngineTests
     }
 
     [Fact]
+    public void Scan_only_returns_every_record_kind_of_redact_mode()
+    {
+        // Every detector, block, limit, exclusion and known-public record: scan mode must drop none.
+        var fakes = new FakeSecretFactory(27);
+        string emulatorLike = fakes.StorageKeyShape();
+        string hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(emulatorLike)));
+        var redactor = new Redactor(KeyA(), new HashSet<string>(StringComparer.Ordinal) { hash });
+        string[] lines =
+        [
+            $"a = \"{fakes.Jwt()}\";", $"b = \"{fakes.GitHubToken()}\";", $"c = \"{fakes.LlmKey()}\";", $"d = \"{fakes.AwsAccessKey()}\";",
+            $"e = \"{fakes.WebhookSecret()}\";", $"f = \"{fakes.EntraSecret()}\";", $"g = \"{fakes.StorageKeyShape()}\";", $"h = \"{emulatorLike}\";",
+            $"u?sig={fakes.SasSignature()}", $"u?code={fakes.FunctionKey()}", $"Authorization: Bearer {fakes.NextAlnum(30)}", $"amqp://u:{fakes.NextAlnum(12)}@h",
+            $"PfxBase64 = \"{fakes.DerBase64()}\"", .. fakes.PemKey(2), fakes.NextAlnum(RedactionPolicy.MaxLineLength + 1),
+        ];
+        string diff = AddedFileDiff("src/A.cs", lines) + AddedFileDiff("deploy/tls.key", ["x"]);
+
+        IReadOnlyList<RedactionRecord> scanned = redactor.Scan(diff, Diff);
+
+        Assert.Equal(redactor.Redact(diff, Diff).Records, scanned);
+        string[] expected =
+        [
+            RedactionCategories.Jwt, RedactionCategories.GitHubToken, RedactionCategories.LlmApiKey, RedactionCategories.AwsAccessKey,
+            RedactionCategories.WebhookSecret, RedactionCategories.AzureClientSecret, RedactionCategories.AzureStorageKey, RedactionCategories.KnownPublic,
+            RedactionCategories.AzureSas, RedactionCategories.AzureFunctionKey, RedactionCategories.AuthHeader, RedactionCategories.UrlCredentials,
+            RedactionCategories.CertificateBlob, RedactionCategories.PrivateKey, RedactionCategories.Unscannable, RedactionCategories.ExcludedFile,
+        ];
+        Assert.Equal(expected, scanned.Select(r => r.Category).Distinct());
+    }
+
+    [Fact]
     public void Records_never_carry_the_value()
     {
         var fakes = new FakeSecretFactory(5);
@@ -287,6 +317,127 @@ public sealed class EngineTests
         Assert.Equal("1.0.0", result.PolicyVersion);
         Assert.Equal("1.0.0", RedactionPolicy.RedactionPolicyVersion);
         Assert.Equal("1.0.0", File().PolicyVersion);
+    }
+
+    [Fact]
+    public void R1_the_line_cap_does_not_count_existing_placeholders()
+    {
+        // Placeholders lengthen a line, so a redacted line can exceed the cap on the next pass. The
+        // cap counts only the text outside placeholders (decision item 4a).
+        string token = new FakeSecretFactory(20).GitHubToken();
+        string placeholders = string.Concat(Enumerable.Repeat(" [[REDACTED:JWT:0123abcd]]", 20));
+        // Outside the placeholders: filler, one space, the token and 20 separating spaces = exactly the cap.
+        string filler = new FakeSecretFactory(21).NextAlnum(RedactionPolicy.MaxLineLength - token.Length - 1 - 20);
+        string line = filler + " " + token + placeholders;
+        Assert.True(line.Length > RedactionPolicy.MaxLineLength);
+
+        RedactedText result = RedactFile(line);
+
+        Assert.Equal([RedactionCategories.GitHubToken, .. Enumerable.Repeat(RedactionCategories.Jwt, 20)], Categories(result.Text));
+        Assert.Equal(RedactionCategories.GitHubToken, Assert.Single(result.Records).Category);
+    }
+
+    [Fact]
+    public void R1_text_outside_placeholders_over_the_cap_is_unscannable()
+    {
+        string line = new FakeSecretFactory(22).NextAlnum(RedactionPolicy.MaxLineLength + 1) + " [[REDACTED:JWT:0123abcd]]";
+
+        Assert.Equal([RedactionCategories.Unscannable], Categories(RedactFile(line).Text));
+    }
+
+    [Fact]
+    public void R1_a_placeholder_shape_outside_the_category_set_counts_towards_the_cap()
+    {
+        string line = new FakeSecretFactory(23).NextAlnum(RedactionPolicy.MaxLineLength - 10) + " [[REDACTED:NOT_A_CATEGORY:0123abcd]]";
+        Assert.True(line.Length > RedactionPolicy.MaxLineLength);
+
+        Assert.Equal([RedactionCategories.Unscannable], Categories(RedactFile(line).Text));
+    }
+
+    [Fact]
+    public void R1_a_line_that_does_not_converge_within_the_round_bound_becomes_unscannable()
+    {
+        // The AWS key's trailing \b exists only after the JWT is replaced: two rounds are needed.
+        var fakes = new FakeSecretFactory(15);
+        string text = "k=" + fakes.AwsAccessKey() + fakes.Jwt();
+
+        RedactedText oneRound = new Redactor(KeyA(), KnownPublicValues.DefaultSha256, maxRounds: 1).Redact(text, File());
+        RedactedText twoRounds = new Redactor(KeyA(), KnownPublicValues.DefaultSha256, maxRounds: 2).Redact(text, File());
+
+        Assert.Matches(@"^\[\[REDACTED:UNSCANNABLE:[0-9a-f]{8}\]\]$", oneRound.Text);
+        RedactionRecord record = Assert.Single(oneRound.Records);
+        Assert.Equal((RedactionCategories.Unscannable, Severity.Low, "limit.unscannable"), (record.Category, record.Severity, record.DetectorId));
+        Assert.Equal([RedactionCategories.AwsAccessKey, RedactionCategories.Jwt], Categories(twoRounds.Text));
+        Assert.Equal(8, Redactor.DefaultMaxRounds);
+    }
+
+    [Fact]
+    public void R5_over_length_lines_are_low_severity_unscannable_records()
+    {
+        RedactionRecord record = Assert.Single(RedactFile(new FakeSecretFactory(24).NextAlnum(RedactionPolicy.MaxLineLength + 1)).Records);
+
+        Assert.Equal((RedactionCategories.Unscannable, Severity.Low), (record.Category, record.Severity));
+    }
+
+    [Fact]
+    public void R5_dispose_zeroes_the_key_bytes()
+    {
+        RedactionKey key = KeyA();
+        var field = typeof(RedactionKey).GetField("_key", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        byte[] bytes = Assert.IsType<byte[]>(field!.GetValue(key));
+        Assert.Contains(bytes, b => b != 0);
+
+        key.Dispose();
+
+        Assert.All(bytes, b => Assert.Equal(0, b));
+        Assert.Same(bytes, field.GetValue(key));
+    }
+
+    [Theory]
+    [InlineData(typeof(RedactionContext))]
+    [InlineData(typeof(RedactedText))]
+    public void R5_policy_version_is_read_only(Type type)
+    {
+        var property = type.GetProperty("PolicyVersion");
+
+        Assert.NotNull(property);
+        Assert.Null(property.SetMethod);
+    }
+
+    [Fact]
+    public void R5_an_internal_fault_has_the_fixed_message()
+    {
+        RedactionKey key = KeyA();
+        var redactor = new Redactor(key);
+        key.Dispose();
+
+        string token = new FakeSecretFactory(26).GitHubToken();
+
+        var ex = Assert.Throws<RedactionException>(() => redactor.Redact("t = " + token, File()));
+
+        Assert.Equal("Redaction failed (ObjectDisposedException); nothing was produced.", ex.Message);
+    }
+
+    [Fact]
+    public void R5_an_oversized_input_has_the_fixed_message()
+    {
+        var ex = Assert.Throws<RedactionException>(() => Redactor().Redact(new string('x', RedactionPolicy.MaxInputBytes + 1), File()));
+
+        Assert.Equal("The input is larger than the 20 MiB redaction limit; split it and redact each part.", ex.Message);
+    }
+
+    [Fact]
+    public void R6_adjacent_spans_merge_into_one_placeholder()
+    {
+        // A storage-key shape ends exactly where a JWT starts: the spans touch, so they merge (§4 step 4).
+        var fakes = new FakeSecretFactory(25);
+        string text = "k = \"" + fakes.StorageKeyShape() + fakes.Jwt() + "\";";
+
+        RedactedText result = RedactFile(text);
+
+        RedactionRecord record = Assert.Single(result.Records);
+        Assert.Equal((RedactionCategories.AzureStorageKey, Severity.Critical), (record.Category, record.Severity));
+        Assert.Matches(@"^k = ""\[\[REDACTED:AZURE_STORAGE_KEY:[0-9a-f]{8}\]\]"";$", result.Text);
     }
 
     [Fact]

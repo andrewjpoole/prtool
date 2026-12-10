@@ -28,6 +28,14 @@ public sealed record RedactionContext
     /// </summary>
     public IReadOnlySet<string>? ExcludedPaths { get; init; }
 
+    /// <summary>
+    /// Diff paths of <c>.pem</c>/<c>.crt</c> files affirmatively cleared for storage (§3.8, B2). A
+    /// <c>.pem</c>/<c>.crt</c> in a diff is excluded unless every such path of its entry is listed here,
+    /// and is excluded even then if a private-key BEGIN marker appears in its hunks. Add a path only
+    /// when <see cref="FileExclusion.Classify"/> returned null for it with the file's content supplied.
+    /// </summary>
+    public IReadOnlySet<string>? ClearedPaths { get; init; }
+
     /// <summary>The policy version the redactor applies. Not settable: there is one policy per build.</summary>
     public string PolicyVersion { get; } = RedactionPolicy.RedactionPolicyVersion;
 }

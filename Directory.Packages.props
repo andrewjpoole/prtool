@@ -19,7 +19,7 @@
   <ItemGroup Label="Tests">
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
-    <!-- Property-based tests (decision 2026-12-09 "Property-testing library: CsCheck"). -->
+    <!-- Property tests (ADR-0001 §7). -->
     <PackageVersion Include="CsCheck" Version="5.0.2" />
   </ItemGroup>
 </Project>

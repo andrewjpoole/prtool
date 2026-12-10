@@ -81,12 +81,33 @@ internal static class DiffLayout
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
         RedactionPolicy.RegexTimeout);
 
-    private static readonly string[] HeaderPrefixes =
+    /// <summary>The only <c>\</c> line left untouched (redaction-spec §2). Any other <c>\</c> line is scanned (B4).</summary>
+    public const string NoNewlineMarker = "\\ No newline at end of file";
+
+    private const string GitBinaryPatch = "GIT binary patch";
+
+    /// <summary>
+    /// Path-bearing header lines, recognised by prefix and not scanned (spec §2; Faramir A2). Their
+    /// text is a path, which the diff, the manifest and the story carry anyway.
+    /// </summary>
+    private static readonly string[] PathHeaderPrefixes =
     [
-        "index ", "--- ", "+++ ", "new file mode ", "deleted file mode ", "old mode ", "new mode ",
-        "similarity index ", "dissimilarity index ", "rename from ", "rename to ", "copy from ", "copy to ",
-        "Binary files ", "GIT binary patch",
+        "--- ", "+++ ", "rename from ", "rename to ", "copy from ", "copy to ", "Binary files ",
     ];
+
+    /// <summary>
+    /// Header lines that carry no path: recognised only in their exact structural shape (B4). Any other
+    /// text after <c>index</c>, a mode keyword or <c>similarity index</c> makes the line Plain, so it is scanned.
+    /// </summary>
+    private static readonly Regex StructuralHeader = new(
+        @"^(index [0-9a-f]+\.\.[0-9a-f]+( [0-7]{6})?|(new file|deleted file|old|new) mode [0-7]{6}|(dis)?similarity index [0-9]{1,3}%)$",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+        RedactionPolicy.RegexTimeout);
+
+    private static readonly Regex BinaryDataHeader = new(
+        "^(literal|delta) [0-9]+$",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+        RedactionPolicy.RegexTimeout);
 
     private enum State
     {
@@ -116,7 +137,7 @@ internal static class DiffLayout
         return infos;
     }
 
-    public static (LineInfo[] Lines, List<FileEntry> Entries) Analyze(string[] lines, IReadOnlySet<string>? excludedPaths)
+    public static (LineInfo[] Lines, List<FileEntry> Entries) Analyze(string[] lines, IReadOnlySet<string>? excludedPaths, IReadOnlySet<string>? clearedPaths)
     {
         var infos = new LineInfo[lines.Length];
         var entries = new List<FileEntry>();
@@ -147,7 +168,7 @@ internal static class DiffLayout
                 state = State.AfterHunk;
             }
 
-            if (state == State.AfterHunk && line.StartsWith('\\'))
+            if (state == State.AfterHunk && line == NoNewlineMarker)
             {
                 info.Role = LineRole.Marker;
                 continue;
@@ -200,7 +221,7 @@ internal static class DiffLayout
             if (entry is not null && state == State.BinaryPatch)
             {
                 // Base85 patch data is file content: excluded below. Its literal/delta headers are not.
-                bool dataHeader = line.Length == 0 || line.StartsWith("literal ", StringComparison.Ordinal) || line.StartsWith("delta ", StringComparison.Ordinal);
+                bool dataHeader = line.Length == 0 || BinaryDataHeader.IsMatch(line);
                 info.Role = dataHeader ? LineRole.Header : LineRole.Plain;
                 continue;
             }
@@ -225,7 +246,7 @@ internal static class DiffLayout
             }
         }
 
-        ApplyExclusions(lines, infos, entries, excludedPaths);
+        ApplyExclusions(lines, infos, entries, excludedPaths, clearedPaths);
         return (infos, entries);
     }
 
@@ -281,7 +302,7 @@ internal static class DiffLayout
                 info.FileLine = newLine++;
                 newRemaining--;
                 break;
-            case '\\':
+            case '\\' when line == NoNewlineMarker:
                 info.Role = LineRole.Marker;
                 info.ScanStart = 0;
                 return true;
@@ -327,7 +348,12 @@ internal static class DiffLayout
 
     private static bool IsHeaderLine(string line)
     {
-        foreach (string prefix in HeaderPrefixes)
+        if (line == GitBinaryPatch)
+        {
+            return true;
+        }
+
+        foreach (string prefix in PathHeaderPrefixes)
         {
             if (line.StartsWith(prefix, StringComparison.Ordinal))
             {
@@ -335,7 +361,7 @@ internal static class DiffLayout
             }
         }
 
-        return false;
+        return StructuralHeader.IsMatch(line);
     }
 
     private static void ApplyHeader(string line, FileEntry entry, ref State state)
@@ -368,7 +394,7 @@ internal static class DiffLayout
         {
             entry.Binary = true;
         }
-        else if (line.StartsWith("GIT binary patch", StringComparison.Ordinal))
+        else if (line == GitBinaryPatch)
         {
             entry.Binary = true;
             state = State.BinaryPatch;
@@ -470,7 +496,7 @@ internal static class DiffLayout
         return Encoding.UTF8.GetString(bytes.ToArray());
     }
 
-    private static void ApplyExclusions(string[] lines, LineInfo[] infos, List<FileEntry> entries, IReadOnlySet<string>? excludedPaths)
+    private static void ApplyExclusions(string[] lines, LineInfo[] infos, List<FileEntry> entries, IReadOnlySet<string>? excludedPaths, IReadOnlySet<string>? clearedPaths)
     {
         bool[] privateKeyBegin = EntriesWithPrivateKeyBegin(lines, infos, entries);
         for (int e = 0; e < entries.Count; e++)
@@ -487,8 +513,11 @@ internal static class DiffLayout
             {
                 entry.ExcludedReason = FileExclusion.Binary;
             }
-            else if (pemLike && privateKeyBegin[e])
+            else if (pemLike && (privateKeyBegin[e] || !IsCleared(paths, clearedPaths)))
             {
+                // B2: a .pem/.crt is excluded by default, even with no BEGIN marker in the hunks (only
+                // part of the file may be visible). Only an explicit clear lifts this, and a BEGIN
+                // marker in the hunks excludes it even then.
                 entry.ExcludedReason = FileExclusion.PrivateKeyPem;
             }
             else if (excludedPaths is not null && paths.Any(p => p is not null && excludedPaths.Contains(p)))
@@ -513,6 +542,10 @@ internal static class DiffLayout
             };
         }
     }
+
+    /// <summary>True when every <c>.pem</c>/<c>.crt</c> path of the entry is in <paramref name="clearedPaths"/>.</summary>
+    private static bool IsCleared(string?[] paths, IReadOnlySet<string>? clearedPaths) =>
+        clearedPaths is not null && paths.All(p => p is null || !FileExclusion.IsPemLike(p) || clearedPaths.Contains(p));
 
     private static bool[] EntriesWithPrivateKeyBegin(string[] lines, LineInfo[] infos, List<FileEntry> entries)
     {

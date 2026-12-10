@@ -7,7 +7,11 @@ public static class Placeholder
 {
     public const string Prefix = "[[REDACTED:";
 
-    private const string Pattern = @"\[\[REDACTED:[A-Z0-9_]+:[0-9a-f]{8}\]\]";
+    /// <summary>
+    /// A placeholder whose category is one of <see cref="RedactionCategories.All"/> (B3a: an open
+    /// <c>[A-Z0-9_]+</c> category would let placeholder-shaped text hide a value such as an access key id).
+    /// </summary>
+    internal static readonly string Pattern = @"\[\[REDACTED:(" + string.Join('|', RedactionCategories.All) + @"):[0-9a-f]{8}\]\]";
 
     private static readonly Regex Exact = new("^" + Pattern + "$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 

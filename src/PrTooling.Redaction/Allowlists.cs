@@ -11,7 +11,7 @@ internal static class Allowlists
     private const RegexOptions Options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
 
     private static readonly Regex PlaceholderValue = new(
-        @"^(<[^>]*>|\$\{[^}]*\}|\{\{[^}]*\}\}|#\{[^}]*\}#|%[A-Za-z0-9_]+%|__[A-Za-z0-9_]+__|\$\([^)]*\)|\[\[REDACTED:[A-Z0-9_]+:[0-9a-f]{8}\]\])$",
+        @"^(<[^>]*>|\$\{[^}]*\}|\{\{[^}]*\}\}|#\{[^}]*\}#|%[A-Za-z0-9_]+%|__[A-Za-z0-9_]+__|\$\([^)]*\)|" + Placeholder.Pattern + ")$",
         Options);
 
     private static readonly FrozenSet<string> PlaceholderWords = new[]

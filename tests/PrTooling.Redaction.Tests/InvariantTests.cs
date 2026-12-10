@@ -52,6 +52,23 @@ public sealed class InvariantTests
         }, iter: Iterations);
     }
 
+    /// <summary>
+    /// Failing seeds found by the case 31 property, committed as regression cases (decision 2026-12-09
+    /// "Property-testing library: CsCheck"). 5w3KQpEBNPV2 fails when per-line detection stops after one
+    /// round (decision item 4b). The masking (4c) and inline-key rules are hidden from this property by
+    /// the fixpoint, so they have deterministic tests in PlaceholderTests and PrivateKeyTests.
+    /// </summary>
+    [Theory]
+    [InlineData("5w3KQpEBNPV2")]
+    public void Case31_committed_failing_seeds_are_idempotent(string seed)
+    {
+        Generators.Text.Sample(text =>
+        {
+            string once = Shared.Redact(text, File("any.txt")).Text;
+            Assert.Equal(once, Shared.Redact(once, File("any.txt")).Text);
+        }, seed: seed, iter: 1);
+    }
+
     [Fact]
     public void Case32_diff_prefixes_hunk_ranges_hunkrefs_and_fingerprint_are_unchanged()
     {

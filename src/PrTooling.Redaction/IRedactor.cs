@@ -17,7 +17,9 @@ public interface IRedactor
 
     /// <summary>
     /// Applies only the §3.8 line-preserving replacement for excluded files to a raw diff, for the
-    /// stored <c>diff.patch</c>. Every other line stays raw.
+    /// stored <c>diff.patch</c>. Every other line stays raw. <paramref name="excludedPaths"/> and
+    /// <paramref name="clearedPaths"/> have the meaning of <see cref="RedactionContext.ExcludedPaths"/>
+    /// and <see cref="RedactionContext.ClearedPaths"/>.
     /// </summary>
-    ExcludedDiff ExcludeFiles(string diff, IReadOnlySet<string>? excludedPaths = null);
+    ExcludedDiff ExcludeFiles(string diff, IReadOnlySet<string>? excludedPaths = null, IReadOnlySet<string>? clearedPaths = null);
 }

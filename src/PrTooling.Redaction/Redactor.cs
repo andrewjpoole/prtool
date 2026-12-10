@@ -10,8 +10,12 @@ namespace PrTooling.Redaction;
 /// </summary>
 public sealed class Redactor : IRedactor
 {
+    /// <summary>Detection rounds per line before the line is declared UNSCANNABLE (fail closed).</summary>
+    internal const int DefaultMaxRounds = 8;
+
     private readonly RedactionKey _key;
     private readonly IReadOnlySet<string> _knownPublicSha256;
+    private readonly int _maxRounds;
 
     public Redactor(RedactionKey key)
         : this(key, KnownPublicValues.DefaultSha256)
@@ -20,11 +24,19 @@ public sealed class Redactor : IRedactor
 
     /// <summary>Test seam: supplies the known-public SHA-256 set (§3.7) in place of the built-in one.</summary>
     internal Redactor(RedactionKey key, IReadOnlySet<string> knownPublicSha256)
+        : this(key, knownPublicSha256, DefaultMaxRounds)
+    {
+    }
+
+    /// <summary>Test seam: also lowers the per-line round bound so the UNSCANNABLE fallback can be exercised.</summary>
+    internal Redactor(RedactionKey key, IReadOnlySet<string> knownPublicSha256, int maxRounds)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(knownPublicSha256);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxRounds);
         _key = key;
         _knownPublicSha256 = knownPublicSha256;
+        _maxRounds = maxRounds;
     }
 
     public RedactedText Redact(string text, RedactionContext context)
@@ -36,13 +48,13 @@ public sealed class Redactor : IRedactor
     public IReadOnlyList<RedactionRecord> Scan(string text, RedactionContext context) =>
         Run(text, context, Mode.Redact).Records.AsReadOnly();
 
-    public ExcludedDiff ExcludeFiles(string diff, IReadOnlySet<string>? excludedPaths = null)
+    public ExcludedDiff ExcludeFiles(string diff, IReadOnlySet<string>? excludedPaths = null, IReadOnlySet<string>? clearedPaths = null)
     {
-        var context = new RedactionContext(RedactionInputKind.DiffText) { ExcludedPaths = excludedPaths };
+        var context = new RedactionContext(RedactionInputKind.DiffText) { ExcludedPaths = excludedPaths, ClearedPaths = clearedPaths };
         return FailClosed(() =>
         {
             CheckSize(diff);
-            var engine = new Engine(_key, _knownPublicSha256, diff, context);
+            var engine = new Engine(_key, _knownPublicSha256, _maxRounds, diff, context);
             string output = engine.Execute(Mode.ExcludeOnly);
             return new ExcludedDiff(output, DiffLayout.ExcludedFiles(engine.Entries));
         });
@@ -55,7 +67,7 @@ public sealed class Redactor : IRedactor
         return FailClosed(() =>
         {
             CheckSize(text);
-            var engine = new Engine(_key, _knownPublicSha256, text, context);
+            var engine = new Engine(_key, _knownPublicSha256, _maxRounds, text, context);
             string output = engine.Execute(mode);
             return (output, engine.Records);
         });
@@ -110,9 +122,7 @@ public sealed class Redactor : IRedactor
         private const string ExcludedDetector = "file.excluded";
         private const string KnownPublicDetector = "allow.known-public";
 
-        /// <summary>Detection rounds per line before the line is declared UNSCANNABLE (fail closed).</summary>
-        private const int MaxRounds = 8;
-
+        private readonly int _maxRounds;
         private readonly RedactionKey _key;
         private readonly IReadOnlySet<string> _knownPublic;
         private readonly RedactionContext _context;
@@ -122,9 +132,10 @@ public sealed class Redactor : IRedactor
         private readonly LineInfo[] _infos;
         private readonly Block?[] _blocks;
 
-        public Engine(RedactionKey key, IReadOnlySet<string> knownPublic, string input, RedactionContext context)
+        public Engine(RedactionKey key, IReadOnlySet<string> knownPublic, int maxRounds, string input, RedactionContext context)
         {
             _key = key;
+            _maxRounds = maxRounds;
             _knownPublic = knownPublic;
             _context = context;
             _input = input;
@@ -143,7 +154,7 @@ public sealed class Redactor : IRedactor
 
             if (context.Kind == RedactionInputKind.DiffText)
             {
-                (_infos, Entries) = DiffLayout.Analyze(_lines, context.ExcludedPaths);
+                (_infos, Entries) = DiffLayout.Analyze(_lines, context.ExcludedPaths, context.ClearedPaths);
             }
             else
             {
@@ -277,6 +288,7 @@ public sealed class Redactor : IRedactor
             {
                 ReadOnlySpan<char> content = Content(view[k]);
                 int last;
+                int first = k;
                 string detector;
 
                 if (content.TrimStart().StartsWith(PrivateKeyMarkers.PuttyHeader, StringComparison.Ordinal))
@@ -286,15 +298,25 @@ public sealed class Redactor : IRedactor
                 }
                 else
                 {
-                    Match begin = PrivateKeyMarkers.Begin.Match(_lines[view[k]], _infos[view[k]].ScanStart);
-                    if (!begin.Success || IsInlineKey(_lines[view[k]], begin))
+                    string line = _lines[view[k]];
+                    int open = UnclosedBegin(line, Math.Min(_infos[view[k]].ScanStart, line.Length));
+                    if (open < 0)
                     {
+                        // No BEGIN, or every BEGIN is closed on the same line: the single-line form only.
                         k++;
                         continue;
                     }
 
                     detector = PemBlockDetector;
                     last = FindBlockEnd(view, k, static c => PrivateKeyMarkers.End.IsMatch(c));
+
+                    // B1: an escaped "\n" after an unclosed BEGIN (a key in a C# concatenation or a
+                    // wrapped JSON string) keeps the BEGIN line's inline span, and the key body on the
+                    // following physical lines is still a block, through END, the view boundary or the cap.
+                    if (line.IndexOf("\\n", open, StringComparison.Ordinal) >= 0)
+                    {
+                        first = k + 1;
+                    }
                 }
 
                 var blockText = new StringBuilder();
@@ -304,20 +326,50 @@ public sealed class Redactor : IRedactor
                 }
 
                 string id = _key.ComputeId(blockText.ToString().AsSpan(0, blockText.Length - 1));
-                for (int j = k; j <= last; j++)
+                for (int j = first; j <= last; j++)
                 {
                     _blocks[view[j]] ??= new Block(id, detector);
                 }
 
-                k = last + 1;
+                // A line that ends this block can open the next one (a second key after the END marker).
+                k = last > k && UnclosedBegin(_lines[view[last]], EndOfEndMarker(view[last])) >= 0 ? last : last + 1;
             }
         }
 
-        /// <summary>Single-line form (§3.1): the END marker follows on the same line, or the key continues as escaped <c>\n</c>.</summary>
-        private static bool IsInlineKey(string line, Match begin)
+        /// <summary>
+        /// The index just after the last BEGIN marker in <paramref name="line"/> (from <paramref name="from"/>)
+        /// that has no END marker after it on the same line, or -1 when there is none.
+        /// </summary>
+        private static int UnclosedBegin(string line, int from)
         {
-            int after = begin.Index + begin.Length;
-            return PrivateKeyMarkers.End.IsMatch(line, after) || line.IndexOf("\\n", after, StringComparison.Ordinal) >= 0;
+            int position = from;
+            while (position <= line.Length)
+            {
+                Match begin = PrivateKeyMarkers.Begin.Match(line, position);
+                if (!begin.Success)
+                {
+                    return -1;
+                }
+
+                int after = begin.Index + begin.Length;
+                Match end = PrivateKeyMarkers.End.Match(line, after);
+                if (!end.Success)
+                {
+                    return after;
+                }
+
+                position = end.Index + end.Length;
+            }
+
+            return -1;
+        }
+
+        /// <summary>The index just after the first END marker on <paramref name="line"/>'s content, or its scan start when there is none.</summary>
+        private int EndOfEndMarker(int line)
+        {
+            int scanStart = Math.Min(_infos[line].ScanStart, _lines[line].Length);
+            Match end = PrivateKeyMarkers.End.Match(_lines[line], scanStart);
+            return end.Success ? end.Index + end.Length : scanStart;
         }
 
         /// <summary>The END line, or the last line within the 200-line cap or before the view boundary (fail closed).</summary>
@@ -400,7 +452,7 @@ public sealed class Redactor : IRedactor
                     break;
                 }
 
-                if (round == MaxRounds)
+                if (round == _maxRounds)
                 {
                     // Not converging: fail closed on the whole line.
                     return Unscannable(i, scanStart, content);
@@ -588,24 +640,51 @@ public sealed class Redactor : IRedactor
             var flags = new List<Span>();
             foreach (Span span in candidates)
             {
-                // Placeholders already in the text are allowlisted, so redaction is idempotent. The
-                // inline private-key span is the exception: it always starts at a BEGIN marker, which
-                // must not survive (a surviving marker would start a multi-line block on the next pass).
-                if (span.DetectorId != PemInlineDetector && existing.Exists(p => span.Start < p.End && p.Start < span.End))
+                // Placeholders already in the text are allowlisted, so redaction is idempotent (§3.7),
+                // but only the text they cover (B3b): a span that also covers text outside them is
+                // redacted in the parts outside them, and a span wholly inside them is dropped. The
+                // inline private-key span is kept whole: it starts at a BEGIN marker, which must not
+                // survive (a surviving marker would start a multi-line block on the next pass).
+                if (span.DetectorId == PemInlineDetector || existing.Count == 0)
                 {
+                    Consider(span);
                     continue;
                 }
 
+                int cursor = span.Start;
+                foreach ((int start, int end) in existing)
+                {
+                    if (end <= cursor || start >= span.End)
+                    {
+                        continue;
+                    }
+
+                    if (start > cursor)
+                    {
+                        Consider(span with { Start = cursor, End = start });
+                    }
+
+                    cursor = end;
+                }
+
+                if (cursor < span.End)
+                {
+                    Consider(span with { Start = cursor });
+                }
+            }
+
+            void Consider(Span span)
+            {
                 ReadOnlySpan<char> value = content.AsSpan(span.Start, span.End - span.Start);
                 if (Allowlists.IsPlaceholderValue(value))
                 {
-                    continue;
+                    return;
                 }
 
                 if (KnownPublicValues.Contains(_knownPublic, value))
                 {
                     flags.Add(span with { Category = RedactionCategories.KnownPublic, Severity = Severity.Info, DetectorId = KnownPublicDetector, Redact = false });
-                    continue;
+                    return;
                 }
 
                 redact.Add(span);
