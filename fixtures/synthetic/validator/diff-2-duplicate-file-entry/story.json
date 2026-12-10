@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "1.0",
+  "prRef": {
+    "owner": "example-org",
+    "repo": "example-repo",
+    "number": 8,
+    "baseSha": "5555555555555555555555555555555555555555",
+    "headSha": "6666666666666666666666666666666666666666"
+  },
+  "diffFingerprint": "dfp1-011a42cf52966f837935019393461d8b9f1c3508654f0d36cb4b7161678ebf6a",
+  "producer": {
+    "kind": "tool",
+    "toolVersion": "0.1.0"
+  },
+  "changes": [
+    {
+      "id": "a1",
+      "hunkRef": "h1-6f211252eb2a3abf",
+      "kind": "modify",
+      "tags": [],
+      "anchor": {
+        "path": "src/A.txt",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 1
+      }
+    },
+    {
+      "id": "a2",
+      "hunkRef": "h1-6cb2cba3d92ef8b1",
+      "kind": "modify",
+      "tags": [],
+      "anchor": {
+        "path": "src/A.txt",
+        "side": "head",
+        "startLine": 5,
+        "endLine": 5
+      }
+    }
+  ],
+  "groups": [],
+  "ungroupedChangeIds": [
+    "a1",
+    "a2"
+  ],
+  "comments": [],
+  "tours": []
+}

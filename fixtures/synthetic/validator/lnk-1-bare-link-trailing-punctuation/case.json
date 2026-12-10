@@ -1,0 +1,3 @@
+{
+  "description": "A bare link followed by a full stop is extracted as comment://cm1. (README 7.3), which neither resolves nor is declared."
+}

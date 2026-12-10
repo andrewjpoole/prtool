@@ -1,0 +1,7 @@
+{
+  "description": "Base range 10-12 and head range 10-11 share numbers but not sides, so they do not overlap.",
+  "exercises": [
+    "INV-COV-7",
+    "INV-COV-5"
+  ]
+}

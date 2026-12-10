@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "code": "INV-GRP-8",
+      "pointer": "/changes/5"
+    }
+  ]
+}

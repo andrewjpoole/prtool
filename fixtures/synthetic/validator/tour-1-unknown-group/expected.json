@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "code": "INV-TOUR-1",
+      "pointer": "/tours/0/steps/0/groupId"
+    }
+  ]
+}
