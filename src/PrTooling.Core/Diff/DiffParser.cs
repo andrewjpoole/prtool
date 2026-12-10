@@ -18,7 +18,7 @@ public static class DiffParser
     /// <summary>The invariant code every parse error carries.</summary>
     public const string ErrorCode = "INV-DIFF-2";
 
-    /// <summary>Maximum path length in characters (schema <c>path.maxLength</c>).</summary>
+    /// <summary>Maximum path length in Unicode code points (schema <c>path.maxLength</c>).</summary>
     public const int MaxPathLength = 4096;
 
     /// <summary>Parses raw diff bytes, exactly as stored in the snapshot.</summary>
@@ -735,23 +735,35 @@ public static class DiffParser
     }
 
     /// <summary>
-    /// The schema <c>path</c> rule: 1..4096 characters, no leading '/', no empty, '.' or '..'
-    /// segments, no backslash, no control characters (so TAB and LF cannot make the ref and
-    /// fingerprint encodings ambiguous).
+    /// The schema <c>path</c> rule: 1..4096 Unicode code points (JSON Schema <c>maxLength</c>
+    /// counts code points, not UTF-16 units), no leading '/', no empty, '.' or '..' segments, no
+    /// backslash, no control characters (so TAB and LF cannot make the ref and fingerprint
+    /// encodings ambiguous). Paths reach here from validated UTF-8, so surrogates are paired.
     /// </summary>
     internal static bool IsValidPath(string path)
     {
-        if (path.Length is 0 or > MaxPathLength)
+        if (path.Length == 0)
         {
             return false;
         }
 
+        int codePoints = 0;
         foreach (char c in path)
         {
             if (c < 0x20 || c == 0x7F || c == '\\')
             {
                 return false;
             }
+
+            if (!char.IsLowSurrogate(c))
+            {
+                codePoints++;
+            }
+        }
+
+        if (codePoints > MaxPathLength)
+        {
+            return false;
         }
 
         foreach (string segment in path.Split('/'))
