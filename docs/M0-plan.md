@@ -404,6 +404,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (b) Changing the prompt version, redaction policy version or model misses the cache.
   - (c) An injected redactor fault means no request is sent and no file is written (redaction-spec test 37).
   - (d) The end-to-end canary (redaction-spec test 38) passes, using the WI-07s pipeline.
+  - (d2) The credential canary (redaction-spec test 39) is extended to WI-09's outputs. With the cache enabled and `--capture` on, across the test 39 scenarios (success, 401, timeout, malformed `ANTHROPIC_CUSTOM_HEADERS`), no fake `ANTHROPIC_CUSTOM_HEADERS` value and no fake `GH_TOKEN` appears in any byte of the cache entries under `.prtool/cache/llm/`, the debug captures under `.prtool/debug/<run-id>/`, the egress audit `.prtool/audit/egress.jsonl`, or any log line, span or metric that WI-09 emits (cost, budget abort, cache warning). Test 38 does not cover this: it plants source values, not credentials (Elrond WI-08 review RC-5).
   - (e) Faramir signs off.
 
 ### WI-10: Validator invariant cases (Samwise, Lane D)
