@@ -1,6 +1,6 @@
 # M0 plan: foundation (Exp 0)
 
-- Owner of this plan: Gandalf. Status: proposed, 2026-12-09. Revised by Bilbo (assigned successor) on 2026-12-09 to clear Elrond's review (R1–R10) and apply the user's later decisions (WI-03 to Legolas, 5-PR exit gate, git fallback, GitHub Actions, Claude Code LLM configuration). Revised again by Gimli (assigned successor) on 2026-12-09 to clear Elrond's re-review (RR1–RR5) and adopt re-review advisories A2–A7. Revised by Bilbo on 2026-12-10 for the public repository (WI-00): benchmark specifics moved to the untracked `docs/private/benchmark.md`, and allowlists moved to the local configuration file `prtool.local.json`. Revised by Gandalf (assigned successor) on 2026-12-10 to clear Faramir's WI-00 BLOCK (F1, F2) and Elrond's WI-00 REJECT (H1–H5): configuration location rule and file checks (WI-05), distinct test values, WI-08 depends on WI-05, model taken from the environment only.
+- Owner of this plan: Gandalf. Status: proposed, 2026-12-09. Revised by Bilbo (assigned successor) on 2026-12-09 to clear Elrond's review (R1–R10) and apply the user's later decisions (WI-03 to Legolas, 5-PR exit gate, git fallback, GitHub Actions, Claude Code LLM configuration). Revised again by Gimli (assigned successor) on 2026-12-09 to clear Elrond's re-review (RR1–RR5) and adopt re-review advisories A2–A7. Revised by Bilbo on 2026-12-10 for the public repository (WI-00): benchmark specifics moved to the untracked `docs/private/benchmark.md`, and allowlists moved to the local configuration file `prtool.local.json`. Revised by Gandalf (assigned successor) on 2026-12-10 to clear Faramir's WI-00 BLOCK (F1, F2) and Elrond's WI-00 REJECT (H1–H5): configuration location rule and file checks (WI-05), distinct test values, WI-08 depends on WI-05, model taken from the environment only. Revised by Gandalf on 2026-12-11 for wave 2: WI-04 (with WI-04a and WI-04b) moves to Legolas (user decision), new WI-R2b, denylist loading and one shared `Redactor` in WI-07s, Faramir's WI-06 advisories in WI-07/WI-07s, and retro rules RA-1 to RA-6 in §1.
 - Sources of truth:
   - Goals: `docs/PLAN.md` §4 and §10.
   - Architecture: `docs/adr/ADR-0001-solution-layout-and-stack.md`.
@@ -20,6 +20,13 @@
 - `main` has an initial commit (approved by the user, 2026-12-09), so branches can be cut. Agents may commit on their own work-item branch (user directive, 2026-12-09). Merging to `main` waits for Elrond's gate (WI-16), and nothing is pushed without an explicit user instruction (coordinator working rules).
 - **Public repository** (user decision 2026-12-10): tracked files never name the benchmark repository, its PRs (numbers or titles), internal hostnames (including the LLM gateway host) or internal people or teams. Those live only in the gitignored `docs/private/` (`docs/private/benchmark.md`). The repository and LLM host allowlists come only from the gitignored `prtool.local.json` (WI-05); the code ships no defaults for either.
 - Never print, log or copy the values of `ANTHROPIC_CUSTOM_HEADERS` or any token. Agents never read `.env` or `.env.*` files (the user has applied deny-read rules; threat model T-AG-1).
+- **Retro rules RA-1 to RA-6** (M0 build round 1 retrospective, 2026-12-11; standing for every PR and every brief; Elrond and Faramir enforce them at review). They live here and in `.squad/decisions`, not in GitHub issues (user decision 2026-12-11).
+  - **RA-1 Mutation table is an author deliverable.** The PR description lists every rule the PR claims (each spec clause, decision item, acceptance bullet and "Also" bullet). Each row gives the mutant (delete, invert, widen or narrow) and the test that kills it. A mutant that fails to build is invalid, never a kill. Equivalent mutants are named and justified. Reviewers re-run a sample of rows.
+  - **RA-2 Rule-isolating inputs over the full rule domain.** Each row's killing input is caught only by the rule under test (no masking by a broader rule). A rule over an enumerated domain (list members, base/head, given/resolved path, nesting depth, added/removed/context) gets one row per member.
+  - **RA-3 Parse what you check, fail closed.** Every parser or classifier of untrusted or security-relevant input has an explicit Unknown outcome treated as the most restrictive result, recognises input by full structural shape (never by prefix), and accounts for every row or line (otherwise an error). Each such parser has a test with an unrecognised input that must be refused, excluded or scanned.
+  - **RA-4 Verify in the consumer's engine.** The PR names the consumer of each check and verifies it in that engine: schema regex in ECMA (ajv 8, `u` and non-`u`); a .NET or Python port of a schema regex anchors with `\z` and re-runs the same vectors; JSON Schema lengths count code points; path security decisions use the canonical path from the opened handle, not the spelled path. Cross-engine vectors are committed as test data.
+  - **RA-5 Owner and dependency check for every "implemented in / owned by WI-x" claim.** Before hand-back the author confirms that WI-x's Depends on lists every input the rule needs, that WI-x's deliverable or acceptance text names the rule, and that WI-x has exactly one owner. If any check fails, the author routes a plan amendment to Gandalf in the same PR.
+  - **RA-6 The independent oracle differs from the author.** Where a spec has a numbered test suite (redaction-spec §8, the validator corpus), someone other than the implementer writes the cases.
 
 ## 2. Dependency graph and parallel lanes
 
@@ -31,17 +38,20 @@
  WI-02 diff,     WI-03 types,     WI-05 read-only  WI-R1 redaction     WI-10 validator   WI-14 residual
   HunkRef,        URIs,            gh wrapper       engine + types      cases (data,      security inputs
   fingerprint     IntervalSet      + gh check       (publish types      day 1)            (field allowlist,
-       \         (publish types   WI-06 snapshot     first)            WI-R3 redaction    emulator hashes;
-        \         first)           store + manifest WI-R2 detectors     tests (cases from  needs WI-01 for
-         \          /              + findings file   §3.3-3.6           spec, day 1)       gitleaks)
-     WI-04 validator               WI-07 fetch       WI-08 LLM client  WI-11 property +
-      (needs 02, 03)                (+ read-only     (needs R1 types;   round-trip
-     WI-04b baseline                 git fallback)    acceptance needs  WI-12 golden
-                                   WI-07s secret      WI-05 loader       (needs 07, 04b)
-                                    scan, exit 10,    from Lane B)
-                                    redaction key     WI-09 cache, cost,
-                                    provider          audit, capture
-                                    (needs R1, R2)    (needs 08, R2,
+       \              |           WI-06 snapshot     first)            WI-R3 redaction    emulator hashes;
+        \         WI-04a Core      store + manifest WI-R2 detectors     tests (cases from  needs WI-01 for
+         \         reconcile       + findings file   §3.3-3.6           spec, day 1)       gitleaks)
+          +------> WI-04 validator WI-07 fetch       WI-R2b PEM context WI-11 property +
+                   (needs 02, 03,   (+ read-only      + base64 runs      round-trip
+                    04a)             git fallback)    (needs R2)         (P1-P5 need 04a)
+                   WI-04b baseline WI-07s secret     WI-08 LLM client   WI-12 golden
+                                    scan, exit 10,    (needs R1 types;   (needs 07, 04b)
+                                    key provider,     acceptance needs
+                                    denylist, shared  WI-05 loader and
+                                    Redactor          WI-07s Redactor)
+                                    (needs R1, R2)    WI-09 cache, cost,
+                                                      audit, capture
+                                                      (needs 08, R2,
                                                       and WI-07s from
                                                       Lane B)
           WI-15 security sign-offs (Faramir) | WI-16 review gate (Elrond) | WI-17 exit check (Gandalf)
@@ -49,15 +59,15 @@
 
 | Lane | Owner | Items | Notes |
 |---|---|---|---|
-| A | Gimli | WI-02, WI-04, WI-04b | WI-04 also needs WI-03 from Lane F. |
-| F | Legolas | WI-03 | Moved from Gimli by user decision (2026-12-09). Publish the types early: WI-04 and WI-11 build on them. |
-| B | Gimli | WI-05, WI-06, WI-07, WI-07s | WI-07s needs WI-R1 and WI-R2. WI-07s delivers the file-backed redaction key provider that WI-09 uses. |
-| C | Galadriel | WI-R1, WI-R2, WI-08, WI-09 | Serial. WI-08 starts on the WI-R1 types and receives `llm.allowedHosts` as options, but its acceptance needs the WI-05 configuration loader from Lane B. WI-09 also needs WI-07s from Lane B (key provider and fetch-scan pipeline). |
-| D | Samwise | WI-10, WI-R3, WI-11, WI-12 | WI-10 and WI-R3 start on day 1. |
+| A | Gimli | WI-02 | WI-04 and WI-04b moved to Lane F (user decision 2026-12-11). |
+| F | Legolas | WI-03, WI-04a, WI-04, WI-04b | WI-03 moved from Gimli by user decision (2026-12-09). WI-04a, WI-04 and WI-04b moved from Gimli by user decision (2026-12-11); Gimli reviews them, because they build on Core. WI-04a is the first PR and merges before the rest of WI-04; WI-11 P1-P5 wait for it. |
+| B | Gimli | WI-05, WI-06, WI-07, WI-07s | Critical path to the exit gate. WI-07s needs WI-R1 and WI-R2. WI-07s delivers the file-backed redaction key provider, the denylist loader and the one shared `Redactor` instance that fetch, WI-08 and WI-09 use. |
+| C | Galadriel | WI-R1, WI-R2, WI-08, WI-R2b, WI-09 | Serial. WI-08 starts on the WI-R1 types once WI-R2 is in review, and receives `llm.allowedHosts` and the `Redactor` as options; its acceptance needs the WI-05 configuration loader and the WI-07s shared `Redactor` from Lane B. WI-R2b starts after WI-08 starts and must merge before WI-17. WI-09 also needs WI-07s from Lane B (key provider, shared `Redactor` and fetch-scan pipeline). |
+| D | Samwise | WI-10, WI-R3, WI-11, WI-12 | WI-10 and WI-R3 start on day 1. WI-R3 also writes the new §8 cases that WI-R2b's §3.1 amendment adds (RA-6). |
 | E | Faramir | WI-14, WI-15 | WI-14 needs WI-01 (gitleaks). WI-14 (a) blocks WI-06/07; (b) blocks WI-R1. |
 | Gates | Elrond, Gandalf | WI-16, WI-17 | |
 
-Lanes A and B both belong to Gimli. They can run as two parallel Gimli sessions on separate branches because they touch disjoint projects (Core versus GitHub and Store). This is still the main schedule risk (section 5), reduced by moving WI-03 to Legolas.
+With WI-04 moved to Legolas, Lane A has no open item after WI-02, so Gimli works one lane (B). Lane B (WI-06, WI-07, WI-07s) is still the main schedule risk (section 5), and WI-08 and WI-09 acceptance now also wait on WI-07s.
 
 There is no WI-13. The number is unused; the other items keep their numbers so that references from the threat model, the redaction spec and `.squad/decisions` stay valid.
 
@@ -130,7 +140,11 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (b) INV-VER-1 is implemented.
   - (c) Unknown properties are rejected.
 
-### WI-04: Story validator and `prtool validate` (Gimli, Lane A)
+### WI-04: Story validator and `prtool validate` (Legolas, Lane F)
+- **Owner change:** moved from Gimli to Legolas by user decision (2026-12-11), so that Gimli's Lane B stays the only Gimli lane. Gimli reviews, because WI-04 builds on Core.
+- **Delivery in PRs:**
+  - **WI-04a (first PR):** follow-ups (i) to (iii) below and acceptance (e), except that the validator half of (e) (the validator itself reporting INV-SCHEMA for the two-`schemaVersion` root) lands with the second PR; the WI-03 reader half is in WI-04a, through one shared stage-1 function. It also removes the public `DiffParser.MaxPathLength` together with `Core.Diff.DiffSide` (the parser uses `RepoPath.IsValid` and `RepoPath.MaxLength`). WI-04a is the only wave-2 change to Core's public surface; it merges first, and WI-11 P1-P5 and anything referencing `Core.Diff.DiffSide` start after it.
+  - **WI-04 (second PR):** the rest of the deliverables, acceptance (a) to (d) and the validator half of (e).
 - **Deliverables:**
   - `IStoryValidator` and `IReviewStateValidator` as specified in README §9.
   - Every `INV-*` rule.
@@ -140,7 +154,9 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - (i) Path rule: schema `$defs/path` rejects a trailing '/' (README §2). `RepoPath.IsValid("a/")` becomes false, and `RepoPathTests.Trailing_slash_is_accepted_as_the_schema_pattern_allows` flips to assert rejection. PrLink's own trailing-'/' checks then become redundant; they may stay.
     - (ii) Duplicate members (README §1, §9.2): the validator detects duplicate member names in any object in its own JSON load, before the schema check, and reports INV-SCHEMA; stage 1 is silent when the root has two or more `schemaVersion` members, whatever their values. The WI-03 reader's version pre-scan, which currently reads the first top-level `schemaVersion`, shares WI-04's stage-1 function or counts `schemaVersion` members and stays silent at two or more, so it never reports INV-VER-1 for an ambiguous document.
     - (iii) One model per schema rule in Core: collapse `Core.Diff.DiffSide` onto `Core.Model.Side` (schema `$defs/side`), and the WI-02 parser's path check onto `RepoPath.IsValid`. `PrTooling.Redaction` keeps its own `DiffSide`, because it is BCL-only and references no other project (ADR-0001 §4); WI-07s maps between the two explicitly at the fetch-scan boundary.
-- **Depends on:** WI-02, WI-03 (Legolas, Lane F). Test cases come from WI-10.
+  - **INV-SCHEMA engine (design review 2026-12-11):** Core is BCL-only, so the validator uses a closed-keyword JSON Schema 2020-12 evaluator in Core for exactly the keywords the v1 schemas use; any other keyword in a loaded schema is a load-time failure. Lengths count code points, and patterns use ECMA semantics (`\z` end anchor, `.` excludes U+2028/U+2029), or the evaluator refuses a pattern it cannot translate (RA-4). No schema library is added.
+  - `prtool validate --snapshot` reads through WI-06's `IAuthorVisibleSnapshotReader`; the validator API takes story bytes, diff bytes, an optional `PrRef` and a file lookup, and never references `Store`. Only `Cli` wires the reader to the validator.
+- **Depends on:** WI-02, WI-03 and (for the second PR) WI-04a. The `--snapshot` wiring needs the WI-06 reader interface (a fake until WI-06 merges; whichever PR lands second adds the end-to-end test). Test cases come from WI-10.
 - **Acceptance:**
   - (a) Every WI-10 case passes.
   - (b) The example story plus the example diff produces zero violations.
@@ -148,7 +164,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (d) The validator uses the committed schema files, embedded as resources.
   - (e) Follow-ups (i) to (iii) are in place: the flipped `RepoPathTests` case passes, a root with `schemaVersion` "2.0" then "1.0" reports INV-SCHEMA and not INV-VER-1 from both the validator and the WI-03 reader, and Core has one public enum for `$defs/side`.
 
-### WI-04b: `prtool story baseline` (Gimli, Lane A)
+### WI-04b: `prtool story baseline` (Legolas, Lane F)
 - **Purpose:** satisfies PLAN §4.5 "every diff line maps to a Change" before any LLM producer exists.
 - **Deliverables:** `prtool story baseline <snapshot-dir>` writes `.prtool/stories/<owner>/<repo>/<n>/baseline.json` (gitignored). The story has:
   - `producer.kind = tool`;
@@ -250,6 +266,10 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - the touched files at base and head;
     - commits, reviews, inline comments and issue comments.
   - **Commit completeness (WI-14 open item F-2):** the pull commits endpoint returns at most 250 commits. If the PR's `commits` count from `gh api repos/{o}/{r}/pulls/{n}` exceeds the number of commits fetched, fetch fails closed: one actionable line, a non-zero exit code, and no snapshot written. The post-review partition (WI-06) cannot be computed from a partial commit list.
+    - List endpoints are read with `gh api --paginate --slurp` and the pages are flattened. Plain `--paginate` concatenates pages (`][`), which the strict parse refuses; that refusal must not be the only guard (Faramir, WI-06 advisory A4).
+    - The check is enforced twice: in fetch, and again in the WI-06 snapshot writer, which holds both the PR `commits` count and the commits array and refuses to write when the count is greater than the array length (A4).
+  - **Snapshot root (Faramir, WI-06 advisory A3):** the writer's `rawRoot` is derived from the canonical prtool solution root (WI-05 location rule, step 2), never from the current directory. Fetch canonicalises the solution root and requires the canonical `rawRoot` to equal `<canonical root>/fixtures/raw`, compared ordinal (the same check as `prtool purge`); otherwise it fails closed before writing. A `fixtures/` that is a symbolic link therefore cannot move snapshots outside the repository.
+  - **Bugbot markers (Faramir, WI-06 advisory A6):** confirm the Bugbot start and end markers against real PR bodies (the user does the read, or approves it explicitly; threat model T-AG-1), and update the WI-06 stripper if they differ from the provisional ones. Only the marker strings (a third-party product's generic markup) may be committed; the bodies, PR numbers and repository stay in `docs/private/`. A body that carries a Bugbot summary without the confirmed markers is a known gap until this is done.
   - **Apply before writing to disk:**
     - the file exclusions in redaction-spec §3.8;
     - email removal (commit author and committer). The one recorded exception is the git fallback's two commit objects inside `.prtool/git/` (below; threat model T-PII-2); nothing from them reaches the snapshot with an email.
@@ -277,7 +297,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - The git-derived diff goes through the same exclusions, scan (WI-07s) and partitioning as a gh diff. The manifest records the method in `diffSource` (WI-06).
 - **Depends on:** WI-02, WI-05, WI-06.
 - **Acceptance:**
-  - (a) The user runs fetch on the 5 benchmark PRs listed in `docs/private/benchmark.md` (the benchmark core; the M0 exit gate, user decision 2026-12-09). Each succeeds, its diff parses, and its file count matches GitHub's. The other candidate PRs listed there are optional for M0.
+  - (a) The user runs fetch on the 5 benchmark PRs listed in `docs/private/benchmark.md` (the benchmark core; the M0 exit gate, user decision 2026-12-09). Each succeeds, its diff parses, and its file count matches GitHub's. The other candidate PRs listed there are optional for M0. **This run waits for WI-07s to merge** (Faramir, WI-06 advisory A5): until then fetch is exercised only with fake runners and synthetic data, because without rule 5 the title, body and commit messages would keep emails. WI-07 may merge with (a) outstanding; (a) is then recorded against WI-07s.
   - (b) A re-run does nothing.
   - (c) Excluded files are absent and listed in the manifest.
   - (d) Fake-runner tests:
@@ -289,7 +309,11 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - a read that names a third SHA (or a `diff` not between the two SHAs) is rejected (R3-1);
     - `clone`, `push`, `remote add`, `remote set-url`, `config` writes, `submodule`, a fetch without `--depth=1`, an extra refspec, a non-allowlisted repository and a URL with embedded credentials are each rejected;
     - no argv built by prtool contains a token;
-    - F-2: a PR whose `commits` count exceeds the number of commits fetched (for example 251 reported, 250 returned) fails closed with no snapshot directory written, and a PR whose count equals the number fetched proceeds.
+    - F-2: a PR whose `commits` count exceeds the number of commits fetched (for example 251 reported, 250 returned) fails closed with no snapshot directory written, and a PR whose count equals the number fetched proceeds;
+    - F-2 in the writer (RA-2, isolated from the fetch check): the snapshot writer called directly with a `commits` count greater than the commits array length refuses and writes nothing;
+    - two-page list responses are read through `--paginate --slurp` and flattened into one list (the argument list carries both flags).
+  - (d2) Snapshot root (A3): with `fixtures/` replaced by a symbolic link to a directory outside the solution root, fetch fails closed and nothing is written outside the solution root; with the current directory set elsewhere, `rawRoot` is still under the solution root.
+  - (d3) Bugbot markers (A6): the confirmed markers are recorded (marker strings only), and WI-06's strip tests run against them.
   - (e) Faramir signs off.
 
 ### WI-07s: Fetch-time secret and PII scan, exit code 10 (Gimli, Lane B)
@@ -308,7 +332,17 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - The key is loaded before fetch writes anything, so a key failure leaves no partial snapshot.
     - It fails closed: if the key file exists but cannot be read, or is not exactly 32 bytes, the command stops with one actionable line and exit code 2. It never regenerates a key silently, because that would change every placeholder id.
     - The key value, any part of it and its length never appear in stdout, stderr, logs, spans, exceptions, findings, the manifest or the cache.
-- **Depends on:** WI-07, WI-R1 (including the `IRedactionKeyProvider` interface), WI-R2.
+    - `.prtool/` is the one under the prtool solution root found by the WI-05 location rule (step 2), never one under the current directory.
+  - **Denylist loading and the one shared `Redactor`** (user routing 2026-12-11, with Faramir's conditions from his WI-R2 review). WI-07s owns reading `.prtool/denylist.txt` and passing its terms to `new Redactor(key, terms)` (the `CUSTOM_TERM` detector, WI-R2):
+    - **Locator:** `.prtool/denylist.txt` under the prtool solution root, found with the same hardened rule as `prtool.local.json` (WI-05: walk up from `AppContext.BaseDirectory` to `PrTooling.slnx`; the loader takes the start directory as input and has no current-directory input). Never the current directory, `git rev-parse` or an environment variable. The file is refused if it is a symbolic link or (Unix) group- or other-writable.
+    - **Fail closed on any read problem:** an unreadable file, a refused file (link or mode), invalid UTF-8, a file or term over the size limit, or a term the `Redactor` refuses (null or line break) stops the command before any write or egress, with one actionable line that names the file and never quotes a term, and exit code 2. A missing file is the only non-error case: it means no terms, and the stderr visibility line says so. Faramir confirms this missing-file rule at sign-off.
+    - **One instance:** the Cli composition root builds exactly one `Redactor` per process, from the file-backed key and the loaded terms, and passes that instance to fetch (this item), the WI-08 LLM client and WI-09 (cache, response redaction, debug capture). The single exception is `llm ping`, whose fixed constant prompt uses `RedactionKey.CreateEphemeral()` (WI-08); it is still built by the same factory with the same loaded terms.
+    - **Architecture test:** no code outside `PrTooling.Redaction` calls `new Redactor(RedactionKey)` (the term-less constructor), and only the WI-07s factory in `PrTooling.Cli` calls `new Redactor(RedactionKey, IEnumerable<string>)`. Test projects are exempt. Otherwise the term-less public constructor would bypass the denylist.
+    - **No fallback:** if construction with the terms fails (for example a capacity error, which WI-R2 wraps in `RedactionException` with no term text), the command fails closed with exit code 2. It never falls back to a term-less `Redactor`.
+    - The stderr visibility line reports the denylist path, its SHA-256 and the term count, never the terms.
+  - **Optional, defence in depth (Faramir, WI-06 advisory A5):** the snapshot writer may also run the §3.8 `FileExclusion.Classify` on each touched file and refuse a file that classifies as excluded but is not in `excludedFiles`.
+- **Real PRs (Faramir, WI-06 advisory A5):** no fetch of a real PR writes a snapshot until this item merges, because rule 5 lives here. WI-07 acceptance (a) runs after this merges.
+- **Depends on:** WI-05 (solution-root locator), WI-07, WI-R1 (including the `IRedactionKeyProvider` interface), WI-R2 (`CUSTOM_TERM` and `new Redactor(key, terms)`).
 - **Acceptance:**
   - (a) A synthetic snapshot with planted fakes (generated by the factory at runtime) produces the expected findings, line numbers, `diffChange` values and exit code 10. A clean snapshot exits 0.
   - (b) No planted value appears in stderr, stdout, `security-findings.json`, the manifest, logs or spans (a subset of redaction-spec test 38).
@@ -319,6 +353,12 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - an unreadable key file (mode 0000) or a key of the wrong length fails closed: exit code 2, one actionable line, no snapshot written, no new key generated;
     - the key bytes, in hex and base64, appear in no stdout, stderr, log, span, exception message, `security-findings.json` or manifest captured during the tests.
   - (e) Rule 5: a synthetic PR with an email in the title, the body, a pre-review commit message trailer and a post-review commit message trailer is written with each replaced by `[[REDACTED:EMAIL:<id>]]`, each id equal to the matching finding's `placeholderId`, and the same email in `diff.patch` left raw and reported.
+  - (e2) Denylist (temporary directory with a stub `PrTooling.slnx`, synthetic terms only):
+    - a term in the PR body is reported as `CUSTOM_TERM`; a `.prtool/denylist.txt` planted under the current directory (a fake checkout) is never read;
+    - each fail-closed case (unreadable, symbolic link, group- or other-writable, invalid UTF-8, oversize, a line-break term, a construction failure) gives exit code 2, one line naming the file, no term text in any output, and no snapshot written; one row per case (RA-2);
+    - a missing file loads with zero terms and the stderr line says so;
+    - the composition root registers exactly one `Redactor` and fetch receives that instance (reference equality in a composition test). WI-08 (g) and WI-09 (f) extend the same test to their consumers when they land, so this item does not depend on them;
+    - the architecture test fails when a non-test source file calls `new Redactor(RedactionKey)`, or calls `new Redactor(RedactionKey, IEnumerable<string>)` outside the factory.
   - (f) Faramir signs off.
 
 ### WI-R1: Redaction engine and types (Galadriel, Lane C)
@@ -350,6 +390,21 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - The §3.7 known-public set (WI-14 (b)) is matched on a detector span's exact value. Confirm that some detector emits a span equal to exactly `devstoreaccount1` and exactly `UseDevelopmentStorage=true`; otherwise those two entries can never fire. Either show the detector and a test, or record which detector change makes them reachable.
 - **Depends on:** WI-R1.
 - **Acceptance:** redaction-spec §8 cases 7, 10–13, 18, 20–28 and 35 pass; case 28 covers all four §3.7 known-public values, including `devstoreaccount1` and `UseDevelopmentStorage=true` in their usual connection-string context, each kept and recorded as INFO `KNOWN_PUBLIC`; and Faramir signs off.
+- **Not in WI-R2:** reading `.prtool/denylist.txt` and passing it to `new Redactor(key, terms)` is WI-07s; the §3.1 PEM-context and base64-run rules are WI-R2b.
+
+### WI-R2b: PEM context rule and base64 body-run heuristic (Galadriel, Lane C)
+- **Purpose:** closes Faramir's WI-R1 advisory A8 (cases Q3f, Q3k and Q1k in his WI-R1 review), routed here by the user on 2026-12-11. It is not an egress gate, but it must land before the M0 exit check (WI-17).
+- **Deliverables** (`PrTooling.Redaction` only, BCL-only, no new dependencies):
+  - **PEM BEGIN in the `@@` function context:** a PEM `BEGIN` marker in a hunk header's function context (the text after the closing `@@`) opens a block over that hunk side, so the body lines on that side of the hunk are treated as inside the block (§3.1 categories). Today only the marker itself is redacted and the body lines leak. git's default function-context rule never selects a line that starts with '-', so the rule must not assume the marker is visible in the hunk body.
+  - **Base64 body-run heuristic:** two or more consecutive quoted or bare base64 lines of exactly 64 or 76 characters become `PRIVATE_KEY` or `CERTIFICATE_BLOB`, even with no visible `BEGIN` (a key body in a non-`.pem` hunk). It backs up the §3.8 exclusion of PEM-like entries.
+  - **redaction-spec §3.1 amendment** describing both rules, drafted in this item's PR and approved by Faramir as the spec owner.
+  - **`RedactionPolicyVersion` minor bump** (to the next minor version after the one WI-R2 ships), because detection widens.
+- **Depends on:** WI-R2. Starts after WI-08 starts (lane order). Acceptance needs the new §8 cases from Samwise (WI-R3, RA-6).
+- **Acceptance:**
+  - (a) The new redaction-spec §8 cases for both rules, written by Samwise, pass: a `BEGIN` only in the function context with body-only changes (base and head sides each), two or more consecutive 64- and 76-character lines (quoted and bare), and non-matches (a single line, other lengths, non-base64 characters).
+  - (b) All existing §8 cases stay green, and property 31 stays green at the current sample counts.
+  - (c) RA-1 mutation table for both rules; each side, each line length and quoted/bare has its own row (RA-2).
+  - (d) Faramir signs off.
 
 ### WI-08: LLM provider, LiteLLM client, LLM startup check (Galadriel, Lane C)
 - **Deliverables:**
@@ -361,12 +416,13 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - **A base URL that must be HTTPS and whose host is on the allowlist.** The allowlist is `llm.allowedHosts` in `prtool.local.json` (loader from WI-05). There is no default in code: a missing or empty list fails closed before any request, and no environment variable extends it. Plain HTTP is allowed only for loopback. TLS validation is never disabled. Redirects to any other host are refused, so the credential headers never leave for a non-allowlisted host. Direct provider hosts are refused unless the user allowlists them (T-CR-4).
   - An `IChatClient` built from the provider adapter that matches the gateway's format (ADR-0001 §5): the `OpenAI` client for an OpenAI-compatible endpoint, otherwise an Anthropic Messages adapter.
   - **The public API accepts only `RedactedText`** for prompt content (redaction-spec E2). There is no `string` overload.
+  - **Redactor:** the client receives the one shared `Redactor` instance from the Cli composition root (WI-07s), built from the file-backed key and the `.prtool/denylist.txt` terms. It never constructs a `Redactor` itself. `llm ping` is the single exception for the key (below), and its `Redactor` still comes from the WI-07s factory with the loaded terms.
   - Timeout and retry through `Microsoft.Extensions.Http.Resilience`, with exactly one retry layer (document which).
   - `UseOpenTelemetry()` with sensitive-data capture off, and no headers or bodies in spans.
   - A startup check: base URL present and allowlisted, credential headers present (printed as "present" or "missing" only), and endpoint reachable, with no token spend.
   - `prtool llm ping`: one fixed, source-free prompt (a compile-time constant, wrapped through the redactor). `llm ping` **always** uses a temporary in-memory key: the constant prompt contains no value to identify, no placeholder ids are emitted, and no key file is written. This is the one exception to the file-backed key in redaction-spec §1.6/§2 (user override 2026-12-09, Elrond R3-2). Prints the model, latency and tokens.
   - `.env.example` at the repository root (T-CR-5): it documents the **names** of the environment variables prtool reads (`ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS`, `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_*_MODEL`, `OTEL_EXPORTER_OTLP_ENDPOINT`), one comment line each, with **no values**. There is no `.env` workflow: prtool reads its process environment and never loads a `.env` file.
-- **Depends on:** WI-01 and the WI-R1 types to start building (the allowlist arrives as options); **acceptance depends on the WI-05 configuration loader** (`llm.allowedHosts`, exit code 2 cases) **and on the WI-R1 engine** (tests 39 and `llm ping` need a `RedactedText`, which only the engine constructs; user override 2026-12-09, Elrond R3-2). Q3 and Q4 are closed (user decision C).
+- **Depends on:** WI-01 and the WI-R1 types to start building (the allowlist and the `Redactor` arrive as options; unit tests may build a test `Redactor`); **acceptance depends on the WI-05 configuration loader** (`llm.allowedHosts`, exit code 2 cases), **on the WI-R1 engine** (tests 39 and `llm ping` need a `RedactedText`, which only the engine constructs; user override 2026-12-09, Elrond R3-2) **and on the WI-07s `Redactor` factory** (the shared instance and the denylist, (g) and `llm ping`). Q3 and Q4 are closed (user decision C).
 - **Acceptance:**
   - (a) Fake-handler tests cover 401, 429 with retry, timeout, an unreachable host, missing `ANTHROPIC_BASE_URL`, missing or malformed `ANTHROPIC_CUSTOM_HEADERS`, an HTTP non-loopback URL, a non-allowlisted host and a redirect to a non-allowlisted host. Each gives a one-line actionable error with no stack trace and no header content.
   - (a2) Through the WI-05 loader, `llm ping` with `llm.allowedHosts` missing, empty, holding an invalid hostname or holding the template placeholder `llm-gateway.example.com` exits with code 2 before any request and names the key. With a file that holds only `llm.allowedHosts` (synthetic `gateway.example.net`) and no `allowedRepositories`, `llm ping` passes the configuration check.
@@ -375,6 +431,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (d) **Gateway format check:** Galadriel confirms whether the user's gateway (the host in `llm.allowedHosts`) offers an OpenAI-compatible endpoint or needs the Anthropic Messages format, records the answer in `.squad/decisions/inbox`, and the shipped adapter matches it. The check never prints environment variable values.
   - (e) `.env.example` lists every variable prtool reads, and a test asserts that no line in it assigns a non-empty value.
   - (f) Faramir signs off.
+  - (g) The WI-07s composition test is extended: the LLM client receives the same `Redactor` instance as fetch, and `llm ping`'s ephemeral-key `Redactor` is built by the WI-07s factory with the loaded terms. A synthetic denylist term in a prompt is redacted as `CUSTOM_TERM` before the fake handler sees the request.
 
 ### WI-09: Cache, cost, egress audit, response redaction, debug capture (Galadriel, Lane C)
 - **Deliverables:**
@@ -396,13 +453,15 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - SHA-256 of the `prtool.local.json` in effect (threat model T-CR-8).
   - **Debug capture:** opt-in with `--capture`, written to `.prtool/debug/<run-id>/`. The writer accepts only `RedactedText` (E4).
   - **Redaction key:** uses the file-backed `IRedactionKeyProvider` delivered by WI-07s; it does not create its own.
-- **Depends on:** WI-08, WI-R2, WI-07s (key provider, and the fetch-scan pipeline used by test 38).
+  - **Redactor:** response redaction, the cache key's redacted messages and debug capture use the one shared `Redactor` instance from the Cli composition root (WI-07s), so the `.prtool/denylist.txt` terms apply. WI-09 never constructs a `Redactor`.
+- **Depends on:** WI-08, WI-R2, WI-07s (key provider, the shared `Redactor` with the denylist, and the fetch-scan pipeline used by test 38).
 - **Acceptance:**
   - (a) A repeated request gives a cache hit.
   - (b) Changing the prompt version, redaction policy version or model misses the cache.
   - (c) An injected redactor fault means no request is sent and no file is written (redaction-spec test 37).
   - (d) The end-to-end canary (redaction-spec test 38) passes, using the WI-07s pipeline.
   - (e) Faramir signs off.
+  - (f) The WI-07s composition test is extended: the cache, response redaction and debug capture receive the same `Redactor` instance as fetch, and a synthetic denylist term in a response is redacted as `CUSTOM_TERM`.
 
 ### WI-10: Validator invariant cases (Samwise, Lane D)
 - **Deliverables:** data-driven cases under `fixtures/synthetic/validator/` (README §9). Every `INV-*` code the validator checks gets at least one positive and one negative case (consumer rule INV-RS-4 is exempt: no document can violate it, README §8). Include these edge cases:
@@ -422,7 +481,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (c) All cases are green once WI-04 lands.
 
 ### WI-R3: Redaction test suite (Samwise, Lane D)
-- **Deliverables:** redaction-spec §8 cases 1–37 and the architecture test 40, in `PrTooling.Redaction.Tests` and `PrTooling.Architecture.Tests`, using the seeded `FakeSecretFactory` (no secret-shaped literals in source). Case 37 and canary test 38 are accepted under WI-09, and canary test 39 under WI-08, but Samwise writes them here.
+- **Deliverables:** redaction-spec §8 cases 1–37 and the architecture test 40, in `PrTooling.Redaction.Tests` and `PrTooling.Architecture.Tests`, using the seeded `FakeSecretFactory` (no secret-shaped literals in source). Case 37 and canary test 38 are accepted under WI-09, and canary test 39 under WI-08, but Samwise writes them here. Samwise also writes the §8 cases that WI-R2b's §3.1 amendment adds (PEM `BEGIN` in the `@@` function context, base64 body runs); WI-R2b's acceptance needs them (RA-6).
 - **Depends on:** WI-01. Writing can start on day 1 against the published WI-R1 API.
 - **Acceptance:** the suite runs in CI; the gitleaks scan (WI-01, ADR-0001 §8) reports nothing on the repository, both in CI and through the local script, with the suite committed; seeds are printed on failure. (GitHub push protection is added once the GitHub remote exists; it is not an M0 criterion.)
 
@@ -436,7 +495,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - P6: `baseline(diff)` is always valid.
   - P7: mutations produce the expected codes (COV-1, COV-2, GRP-8).
   - Commit failing seeds as regression cases.
-- **Depends on:** WI-02, WI-03 (and WI-04 for P6 and P7).
+- **Depends on:** WI-02, WI-03 and WI-04a (P1-P5 start after WI-04a merges, because it removes `Core.Diff.DiffSide`); WI-04b for P6 and P7, which wait for it.
 - **Acceptance:** runs in CI in under 30 s with a fixed budget.
 
 ### WI-12: Golden tests (Samwise, Lane D)
@@ -459,7 +518,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (c) Elrond's gate (WI-16) passes on the PR that delivers (a) and (b).
 
 ### WI-15: Security sign-off (Faramir)
-- **Scope:** the PRs for WI-01 (gitleaks choice and configuration, CODEOWNERS, fixtures path check), WI-05, WI-06, WI-07 (including the two-commit git fallback), WI-07s (including the redaction key provider), WI-R1, WI-R2, WI-08 and WI-09.
+- **Scope:** the PRs for WI-01 (gitleaks choice and configuration, CODEOWNERS, fixtures path check), WI-05, WI-06, WI-07 (including the two-commit git fallback), WI-07s (including the redaction key provider, the denylist loader and the shared `Redactor`), WI-R1, WI-R2, WI-R2b, WI-08 and WI-09.
 - **Acceptance:** an explicit approve or reject on each, citing the threat-model or redaction-spec rule.
 
 ### WI-16: Review gate (Elrond)
@@ -487,16 +546,16 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
 | unit tests green | WI-01 CI and all test items | CI on `main` |
 | one end-to-end LLM call with the user's LiteLLM auth | WI-08 (with WI-R1) | user-run `prtool llm ping` through the user's approved gateway (host from `llm.allowedHosts` in `prtool.local.json`) using the Claude Code `ANTHROPIC_*` configuration (output: model, tokens, latency; no header values) |
 | (§4.3) startup checks, clear errors | WI-05, WI-08 | fake tests; a manual run with gh logged out |
-| (§4.3) prompt/response capture with secret redaction | WI-R1, WI-R2, WI-08, WI-09, WI-R3 | redaction-spec tests 1–40 green, including the canaries |
+| (§4.3) prompt/response capture with secret redaction | WI-R1, WI-R2, WI-R2b, WI-07s (shared `Redactor`, denylist), WI-08, WI-09, WI-R3 | redaction-spec tests 1–40 green, including the canaries |
 
 ## 5. Risks
 
-- **Gimli is the bottleneck.** Gimli owns eight items (WI-01, 02, 04, 04b, 05, 06, 07, 07s). Mitigations:
-  - WI-03 has moved to Legolas (user decision, 2026-12-09);
-  - run Lanes A and B in parallel;
+- **Gimli is the bottleneck.** Gimli's Lane B (WI-06, WI-07, WI-07s) is the critical path to the exit gate. Mitigations:
+  - WI-03 moved to Legolas (user decision, 2026-12-09), and WI-04a, WI-04 and WI-04b moved to Legolas (user decision, 2026-12-11), so Gimli has one open lane;
   - Samwise's WI-10 data de-risks WI-04.
-- **Cross-lane hand-off:** WI-04 needs WI-03 from Legolas. Legolas publishes the types first, as Galadriel does for WI-R1. WI-09 (Galadriel) needs WI-07s (Gimli) for the redaction key provider and the fetch-scan pipeline, so WI-07s sits on Galadriel's critical path; Gimli can land the key provider in an early WI-07s PR if WI-09 is otherwise ready.
-- **Galadriel's lane is serial** (R1, R2, 08, 09). WI-08 only needs the R1 *types*, so publish them first.
+- **Cross-lane hand-off:** WI-04 needs WI-03 (done) and WI-04a first; WI-04's `--snapshot` wiring needs the WI-06 reader interface, which Gimli commits first. WI-08 and WI-09 (Galadriel) need WI-07s (Gimli) for the shared `Redactor` with the denylist, the redaction key provider and the fetch-scan pipeline, so WI-07s sits on Galadriel's critical path and on the `llm ping` exit criterion. Gimli can land the key provider and the `Redactor` factory in an early WI-07s PR if WI-08 or WI-09 is otherwise ready.
+- **Galadriel's lane is serial** (R1, R2, 08, R2b, 09). WI-08 only needs the R1 *types* to start, and starts once WI-R2 is in review. WI-R2b must merge before WI-17.
+- **Real-PR fetch waits for WI-07s:** WI-07 acceptance (a) cannot run until rule 5 (WI-07s) merges (Faramir, WI-06 advisory A5).
 - **Gateway format unknown:** whether the gateway is OpenAI-compatible or needs the Anthropic Messages format is confirmed in WI-08 (d). The adapter is isolated behind `IChatClient`, so either answer only changes the adapter.
 - **Large diffs:** GitHub may truncate them (expected for the largest benchmark PRs). The read-only git fallback in WI-07 handles this; the manifest records the method.
 - **Missing local configuration:** every command that needs an allowlist fails closed until the user creates `prtool.local.json` from `prtool.example.json` in the prtool solution root, or passes `--config` (WI-05). This is deliberate: the code ships no defaults.

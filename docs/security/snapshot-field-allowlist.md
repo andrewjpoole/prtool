@@ -25,7 +25,9 @@ Changing it needs Faramir's sign-off recorded in `.squad/decisions`.
    detector (with its allowlist) in these string fields is replaced with
    `[[REDACTED:EMAIL:<id>]]` (id per redaction-spec §2):
    - every kept string in the **author-visible** files (`pr.json` `title` and `body`, `commits.json`
-     `commit.message`), as WI-06 acceptance (d) requires no email anywhere under `author-visible/`;
+     `commit.message`), as WI-06 acceptance (d) requires no email in the author-visible JSON files
+     (`pr.json`, `commits.json`) or the manifest. `author-visible/diff.patch` and `author-visible/files/**`
+     are stored raw and are scan-only (redaction-spec E1): an email in code is reported by WI-07s, not removed;
    - `commit.message` in `post-review-commits.json`, because `Co-authored-by:` and `Signed-off-by:`
      trailers are commit author identities and threat model §1.1 item 3 drops those.
 
