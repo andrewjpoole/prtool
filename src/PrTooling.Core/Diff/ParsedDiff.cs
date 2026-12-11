@@ -1,3 +1,5 @@
+using PrTooling.Core.Model;
+
 namespace PrTooling.Core.Diff;
 
 /// <summary>
@@ -33,11 +35,11 @@ public sealed class ParsedDiff
                 {
                     if (line.Kind == DiffLineKind.Deleted)
                     {
-                        lineUnits.Add(new LineUnit(hunk.Ref, DiffSide.Base, line.BaseLine!.Value));
+                        lineUnits.Add(new LineUnit(hunk.Ref, Side.Base, line.BaseLine!.Value));
                     }
                     else if (line.Kind == DiffLineKind.Added)
                     {
-                        lineUnits.Add(new LineUnit(hunk.Ref, DiffSide.Head, line.HeadLine!.Value));
+                        lineUnits.Add(new LineUnit(hunk.Ref, Side.Head, line.HeadLine!.Value));
                     }
                 }
             }

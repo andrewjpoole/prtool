@@ -1,15 +1,6 @@
-namespace PrTooling.Core.Diff;
+using PrTooling.Core.Model;
 
-/// <summary>
-/// Which side of the diff a line belongs to (docs/schema/README.md §2): <see cref="Base"/> is the
-/// old side, <see cref="Head"/> the new side. Defined here so the diff model stands alone; the
-/// PrStory types (WI-03) map their schema <c>side</c> value onto it.
-/// </summary>
-public enum DiffSide
-{
-    Base,
-    Head,
-}
+namespace PrTooling.Core.Diff;
 
 /// <summary>
 /// File entry status (README §4, <c>f1-</c> ref). The declaration order is the precedence order:
@@ -53,8 +44,11 @@ public enum DiffLineKind
 /// <param name="DiffLineNumber">1-based line number in the raw diff.</param>
 public readonly record struct DiffLine(DiffLineKind Kind, int? BaseLine, int? HeadLine, int DiffLineNumber);
 
-/// <summary>A line unit <c>(hunkRef, side, line)</c> (README §3).</summary>
-public readonly record struct LineUnit(string HunkRef, DiffSide Side, int Line);
+/// <summary>
+/// A line unit <c>(hunkRef, side, line)</c> (README §3). The side is the schema's <c>$defs/side</c>,
+/// the same <see cref="Model.Side"/> that anchors use.
+/// </summary>
+public readonly record struct LineUnit(string HunkRef, Side Side, int Line);
 
 /// <summary>A file unit <c>(fileRef)</c>: one per file entry with zero line units (README §3).</summary>
 public readonly record struct FileUnit(string FileRef);
@@ -71,11 +65,16 @@ public sealed record DiffHunk(
 {
     /// <summary>
     /// The hunk span on <paramref name="side"/>: <c>[oS, oS + oC - 1]</c> or <c>[nS, nS + nC - 1]</c>.
-    /// Returns false when the span is empty (count 0).
+    /// Returns false when the span is empty (count 0). An undefined <see cref="Side"/> value throws.
     /// </summary>
-    public bool TryGetSpan(DiffSide side, out int startLine, out int endLine)
+    public bool TryGetSpan(Side side, out int startLine, out int endLine)
     {
-        (int start, int count) = side == DiffSide.Base ? (OldStart, OldCount) : (NewStart, NewCount);
+        (int start, int count) = side switch
+        {
+            Side.Base => (OldStart, OldCount),
+            Side.Head => (NewStart, NewCount),
+            _ => throw new ArgumentOutOfRangeException(nameof(side), side, "Not a diff side."),
+        };
         startLine = start;
         endLine = start + count - 1;
         return count > 0;
