@@ -64,6 +64,12 @@ public sealed class TypedValueTests
         "2026-1-01T00:00:00Z", // + one-digit month
         "٢٠٢٦-01-01T00:00:00Z", // + Arabic-Indic digits in the year
         "2026-01-01T00:00:00+05:00x", // + junk after the offset
+        "2026-01-01T00:00:00+05x00", // + offset separator not a colon
+        "2026-01-01T00:00:00x05:00", // + offset sign not + or -
+        "2026x01-01T00:00:00Z", // + first date separator
+        "2026-01x01T00:00:00Z", // + second date separator
+        "2026-01-01T00x00:00Z", // + first time separator
+        "2026-01-01T00:00x00Z", // + second time separator
         "");
 
     public static TheoryData<DocumentKind, string> GoodDateTimes => Cross(
@@ -242,6 +248,17 @@ public sealed class TypedValueTests
         using JsonDocument instance = JsonDocument.Parse("1.0");
 
         Assert.Equal([string.Empty], set.EvaluateTypedValues("urn:test:twice", instance.RootElement).Select(e => e.Pointer));
+    }
+
+    [Fact]
+    public void The_typed_value_walk_escapes_member_names_in_its_pointers()
+    {
+        SchemaSet set = SchemaSet.Load(["""
+            { "$id": "urn:test:escape", "properties": { "a/b~c": { "type": "integer" } } }
+            """]);
+        using JsonDocument instance = JsonDocument.Parse("""{"a/b~c":1.0}""");
+
+        Assert.Equal(["/a~1b~0c"], set.EvaluateTypedValues("urn:test:escape", instance.RootElement).Select(e => e.Pointer));
     }
 
     [Fact]
