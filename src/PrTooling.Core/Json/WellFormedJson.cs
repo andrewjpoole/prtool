@@ -80,14 +80,17 @@ internal static class WellFormedJson
                 $"The document is not valid UTF-8 (first invalid sequence at byte {bom + FirstInvalidUtf8(json)}).");
         }
 
+        if (json.Trim(" \t\r\n"u8).IsEmpty)
+        {
+            return "The document is empty: it holds no JSON value.";
+        }
+
         var reader = new Utf8JsonReader(json, isFinalBlock: true, new JsonReaderState(ReaderOptions));
         var names = new Stack<HashSet<string>?>();
-        bool any = false;
         try
         {
             while (reader.Read())
             {
-                any = true;
                 switch (reader.TokenType)
                 {
                     case JsonTokenType.StartObject:
@@ -130,7 +133,7 @@ internal static class WellFormedJson
                 $"A string or member name cannot be decoded (an escaped unpaired surrogate) near byte {bom + reader.BytesConsumed}.");
         }
 
-        return any ? null : "The document is empty: it holds no JSON value.";
+        return null;
     }
 
     // Utf8.IsValid has no position: decode rune by rune to the first invalid sequence.

@@ -61,6 +61,29 @@ public sealed class SchemaSetTests
     }
 
     [Fact]
+    public void The_refusal_names_the_closed_keyword_list_not_a_missing_implementation()
+    {
+        SchemaLoadException ex = Assert.Throws<SchemaLoadException>(() => Load(new JsonObject { ["maxItems"] = 1 }));
+        Assert.Contains("is not supported by the closed-keyword evaluator", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Property_names_match_ordinally_so_a_case_variant_is_an_additional_member()
+    {
+        SchemaSet set = Load(new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JsonObject { ["title"] = new JsonObject { ["type"] = "string" } },
+            ["additionalProperties"] = false,
+        });
+
+        Assert.Empty(Evaluate(set, Id, """{"title":"x"}"""));
+        SchemaError error = Assert.Single(Evaluate(set, Id, """{"Title":"x"}"""));
+        Assert.Equal(string.Empty, error.Pointer);
+        Assert.Contains("member 1 of the object", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Structural_refusals_fail_the_load()
     {
         Assert.Throws<SchemaLoadException>(() => Load(new JsonObject { ["$defs"] = new JsonObject { ["a"] = new JsonObject { ["$id"] = "urn:x" } } }));
