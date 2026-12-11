@@ -1,4 +1,7 @@
 using System.Buffers;
+using System.Globalization;
+using System.Numerics;
+using System.Text;
 using static PrTooling.Redaction.Tests.TestRedaction;
 
 namespace PrTooling.Redaction.Tests;
@@ -584,5 +587,106 @@ public sealed partial class DetectorTests
         RedactedText result = new Redactor(KeyA(), ["abab"]).Redact("x ababab y", File());
 
         Assert.Matches(@"^x \[\[REDACTED:CUSTOM_TERM:[0-9a-f]{8}\]\]ab y$", result.Text);
+    }
+
+    // ---------------- Elrond RR-1: parts shorter than the match that start inside it ----------------
+    // Since R3 a passing part can be shorter than the pattern minimum and start after the first group, so the
+    // part-length bounds (MinIbanLength 15, MinPanDigits 13) and the inner starts are load-bearing on their own.
+    // Values are built here and checked with local oracles (BigInteger ISO 7064 and table Luhn), which share
+    // no code with DetectorChecks or FakeSecretFactory.
+
+    public static TheoryData<Row> InnerPartRows()
+    {
+        var rows = new List<Row>();
+
+        // IBAN: "AB12" + a 15-character part (4-4-4-3). The 19-character match and its 16-character prefix fail
+        // mod-97, and no other part reaches 15 characters, so only the inner part can be redacted. A later match
+        // cannot reach the part on its own: the pattern needs 16 characters.
+        (string prefix, string part) = InnerIban();
+        string groupedPart = FakeSecretFactory.Grouped(part);
+        rows.Add(IbanHit("15-character IBAN part inside a longer match", $"ref {prefix} {groupedPart} end", groupedPart));
+
+        // PAN: "9" + a 12-digit Luhn-valid part starting with 4. The 13-digit match fails the first-digit
+        // check, and 12 digits is below the spec's 13-digit minimum, so the line is kept.
+        string pan12 = InnerPan12();
+        rows.Add(Keep("12-digit Luhn-valid part inside a 13-digit match is kept", $"card 9 {FakeSecretFactory.Grouped(pan12)} end"));
+
+        return Data(rows);
+    }
+
+    [Theory]
+    [MemberData(nameof(InnerPartRows))]
+    public void RR1_part_length_bounds_apply_to_parts_inside_a_longer_match(Row row) => Check(row);
+
+    /// <summary>A prefix "AB" + two digits and a 15-character IBAN part; the whole and the first 16 characters fail.</summary>
+    private static (string Prefix, string Part) InnerIban()
+    {
+        const string body = "R7K2M4P9T3X";
+        string part = Enumerable.Range(10, 89).Select(k => "NO" + k.ToString("D2", CultureInfo.InvariantCulture) + body)
+            .First(p => IndependentMod97(p) == 1);
+        string prefix = Enumerable.Range(10, 90).Select(k => "AB" + k.ToString("D2", CultureInfo.InvariantCulture))
+            .First(p => IndependentMod97(p + part) != 1 && IndependentMod97(p + part[..12]) != 1);
+
+        Assert.Equal(1, IndependentMod97("GB82" + "WEST" + "12345698765432"));
+        Assert.Equal(15, part.Length);
+        Assert.Equal(1, IndependentMod97(part));
+        return (prefix, part);
+    }
+
+    /// <summary>12 digits starting with 4 whose Luhn sum is valid.</summary>
+    private static string InnerPan12()
+    {
+        const string body = "48203175396";
+        string pan = Enumerable.Range(0, 10).Select(d => body + d.ToString(CultureInfo.InvariantCulture)).Single(IndependentLuhn);
+        Assert.Equal(12, pan.Length);
+        Assert.True(IndependentLuhn("79927398713") && !IndependentLuhn("79927398710"), "Luhn oracle self-check");
+        return pan;
+    }
+
+    /// <summary>ISO 7064 MOD 97-10 remainder: first four characters moved to the end, letters as 10..35.</summary>
+    private static int IndependentMod97(string compact)
+    {
+        string rearranged = compact[4..] + compact[..4];
+        var number = new StringBuilder();
+        foreach (char c in rearranged)
+        {
+            number.Append(char.IsAsciiDigit(c) ? c - '0' : c - 'A' + 10);
+        }
+
+        return (int)(BigInteger.Parse(number.ToString(), CultureInfo.InvariantCulture) % 97);
+    }
+
+    private static readonly int[] DoubledDigit = [0, 2, 4, 6, 8, 1, 3, 5, 7, 9];
+
+    /// <summary>Luhn by lookup table, rightmost digit first.</summary>
+    private static bool IndependentLuhn(string digits)
+    {
+        int sum = 0;
+        for (int i = 0; i < digits.Length; i++)
+        {
+            int d = digits[digits.Length - 1 - i] - '0';
+            sum += i % 2 == 1 ? DoubledDigit[d] : d;
+        }
+
+        return sum % 10 == 0;
+    }
+
+    // ---------------- Elrond A2: more CUSTOM_TERM matches on one line than detection rounds ----------------
+
+    [Fact]
+    public void A2_more_custom_term_matches_than_rounds_on_one_line_are_each_redacted()
+    {
+        // Every occurrence is a match (§3.6); UNSCANNABLE is only for the §3.9 limits. More occurrences than the
+        // round bound catches a redactor that takes one term match per round and then gives up on the line.
+        string[] terms = ["acme", "zebrafin", "contoso"];
+        int count = PrTooling.Redaction.Redactor.DefaultMaxRounds + 4;
+        string line = string.Join(", ", Enumerable.Range(0, count).Select(i => terms[i % terms.Length]));
+
+        RedactedText result = new Redactor(KeyA(), terms).Redact(line, File());
+
+        string one = @"\[\[REDACTED:CUSTOM_TERM:[0-9a-f]{8}\]\]";
+        Assert.Matches("^" + string.Join(", ", Enumerable.Repeat(one, count)) + "$", result.Text);
+        Assert.Equal(count, result.Records.Count);
+        Assert.All(result.Records, r => Assert.Equal((RedactionCategories.CustomTerm, RedactionDetectorIds.CustomTerm, true), (r.Category, r.DetectorId, r.Redacted)));
     }
 }
