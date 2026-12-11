@@ -25,7 +25,7 @@ public interface IAuthorVisibleSnapshotReader
     /// <summary>
     /// The stored bytes of a touched file at <paramref name="side"/>, or <c>null</c> when the file
     /// is unknown to the snapshot or excluded (the caller then skips INV-ANC-2 for it).
-    /// <paramref name="path"/> must satisfy <see cref="RepoPath.IsValid"/>; an invalid path throws
+    /// <paramref name="path"/> must satisfy the schema path rule (<see cref="RepoPath.IsValid"/>, no trailing '/'); an invalid path throws
     /// <see cref="ArgumentException"/> and is never resolved against the filesystem.
     /// </summary>
     byte[]? TryReadFile(Side side, string path);
