@@ -1,0 +1,27 @@
+diff --git a/notes/both.txt b/notes/both.txt
+index 1d2e3f4..5a6b7c8 100644
+--- a/notes/both.txt
++++ b/notes/both.txt
+@@ -1,2 +1,2 @@
+ first
+-second
+\ No newline at end of file
++second, edited
+\ No newline at end of file
+diff --git a/notes/fixed.txt b/notes/fixed.txt
+index 2e3f4a5..6b7c8d9 100644
+--- a/notes/fixed.txt
++++ b/notes/fixed.txt
+@@ -1 +1 @@
+-last
+\ No newline at end of file
++last
+diff --git a/notes/context.txt b/notes/context.txt
+index 3f4a5b6..7c8d9e0 100644
+--- a/notes/context.txt
++++ b/notes/context.txt
+@@ -1,2 +1,3 @@
++inserted
+ one
+ two
+\ No newline at end of file

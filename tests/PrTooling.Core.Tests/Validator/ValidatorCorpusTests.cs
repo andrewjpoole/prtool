@@ -1,0 +1,193 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace PrTooling.Core.Tests.Validator;
+
+/// <summary>
+/// WI-10: checks the validator case corpus itself (coverage of every INV-* code, layout, synthetic data),
+/// and runs every case through the validator once WI-04 lands.
+/// </summary>
+public sealed class ValidatorCorpusTests
+{
+    /// <summary>
+    /// Codes that cannot have a negative case, with the reason. Each entry is re-checked by
+    /// <see cref="Exempt_codes_are_documented_and_still_have_no_negative_case"/> so the list cannot go stale.
+    /// </summary>
+    private static readonly Dictionary<string, string> ExemptCodes = new(StringComparer.Ordinal)
+    {
+        ["INV-RS-4"] = "Consumer rule, not a validator check: schema README §8, paragraph \"Consumer rule INV-RS-4\" (ReviewState validation has no head-SHA input, §9.1, so no document violates it and the validator never reports it). Exempted by M0-plan WI-10.",
+    };
+
+    private static readonly string[] Sides = ["base", "head"];
+
+    private const string ExamplePrefix = "pr://example-org/example-repo/";
+
+    private const string WaitingForValidator =
+        "Needs IStoryValidator / IReviewStateValidator (WI-04, Gimli), which builds on the diff parser (WI-02) and core types (WI-03). Replace the body with a validator call when WI-04 lands.";
+
+    public static TheoryData<string> CaseNames => new(ValidatorCorpus.CaseNames);
+
+    [Fact]
+    public void Documented_codes_are_found_in_the_schema_readme()
+    {
+        // Guards the README parser: if the regex stopped matching, the coverage test would pass vacuously.
+        Assert.Contains("INV-SCHEMA", ValidatorCorpus.DocumentedCodes);
+        Assert.Contains("INV-VER-1", ValidatorCorpus.DocumentedCodes);
+        Assert.Contains("INV-COV-7", ValidatorCorpus.DocumentedCodes);
+        Assert.Contains("INV-RS-4", ValidatorCorpus.DocumentedCodes);
+        Assert.True(ValidatorCorpus.DocumentedCodes.Count >= 35, $"Only {ValidatorCorpus.DocumentedCodes.Count} codes found in the schema README.");
+    }
+
+    [Fact]
+    public void Every_documented_code_has_a_positive_and_a_negative_case()
+    {
+        // WI-10 acceptance (a).
+        IReadOnlyList<ValidatorCase> cases = ValidatorCorpus.LoadAll();
+        var negative = cases.SelectMany(c => c.ExpectedViolations.Select(v => v.Code)).ToHashSet(StringComparer.Ordinal);
+        var positive = cases.Where(c => c.IsPositive).SelectMany(c => c.Exercises).ToHashSet(StringComparer.Ordinal);
+
+        string[] missing = ValidatorCorpus.DocumentedCodes
+            .Where(code => !ExemptCodes.ContainsKey(code))
+            .SelectMany(code => new[]
+            {
+                negative.Contains(code) ? null : $"{code}: no negative case",
+                positive.Contains(code) ? null : $"{code}: no positive case",
+            })
+            .OfType<string>()
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void Exempt_codes_are_documented_and_still_have_no_negative_case()
+    {
+        var negative = ValidatorCorpus.LoadAll().SelectMany(c => c.ExpectedViolations.Select(v => v.Code)).ToHashSet(StringComparer.Ordinal);
+        foreach (string code in ExemptCodes.Keys)
+        {
+            Assert.Contains(code, ValidatorCorpus.DocumentedCodes);
+            Assert.DoesNotContain(code, negative);
+        }
+    }
+
+    [Fact]
+    public void Every_code_used_by_a_case_is_documented()
+    {
+        string[] unknown = ValidatorCorpus.LoadAll()
+            .SelectMany(c => c.ExpectedViolations.Select(v => v.Code).Concat(c.Exercises).Select(code => (c.Name, code)))
+            .Where(x => !ValidatorCorpus.DocumentedCodes.Contains(x.code))
+            .Select(x => $"{x.Name}: {x.code}")
+            .ToArray();
+
+        Assert.Empty(unknown);
+    }
+
+    [Fact]
+    public void Valid_example_case_matches_the_schema_examples()
+    {
+        // The corpus copies the README example (minus "$schema"); fail if the example changes without the case.
+        string examples = Path.Combine(ValidatorCorpus.RepoRoot, "docs", "schema", "examples");
+        ValidatorCase story = ValidatorCorpus.Load("valid-example");
+        ValidatorCase reviewState = ValidatorCorpus.Load("valid-reviewstate-example");
+
+        Assert.Equal(File.ReadAllBytes(Path.Combine(examples, "prstory.example.diff")), File.ReadAllBytes(story.DiffPath));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(examples, "prstory.example.diff")), File.ReadAllBytes(reviewState.DiffPath));
+        AssertSameJsonIgnoringSchema(Path.Combine(examples, "prstory.example.json"), story.DocumentPath);
+        AssertSameJsonIgnoringSchema(Path.Combine(examples, "reviewstate.example.json"), reviewState.DocumentPath);
+    }
+
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public void Case_is_well_formed(string name)
+    {
+        ValidatorCase c = ValidatorCorpus.Load(name);
+
+        Assert.False(string.IsNullOrWhiteSpace(c.Description), "case.json needs a description.");
+        if (c.IsPositive)
+        {
+            Assert.NotEmpty(c.Exercises);
+        }
+
+        if (c.Kind == CaseDocumentKind.Story)
+        {
+            Assert.True(File.Exists(c.DiffPath), $"A story case needs {ValidatorCorpus.DiffFile}.");
+        }
+
+        foreach (ExpectedViolation v in c.ExpectedViolations)
+        {
+            Assert.True(v.Pointer is null || v.Pointer.Length == 0 || v.Pointer.StartsWith('/'), $"{v.Code}: pointer '{v.Pointer}' is not an RFC 6901 JSON Pointer.");
+        }
+
+        string[] allowed = [ValidatorCorpus.StoryFile, ValidatorCorpus.ReviewStateFile, ValidatorCorpus.DiffFile, ValidatorCorpus.ExpectedFile, ValidatorCorpus.CaseFile, ValidatorCorpus.SnapshotFile];
+        string[] unexpectedFiles = Directory.EnumerateFiles(c.Directory).Select(Path.GetFileName).OfType<string>().Where(f => !allowed.Contains(f, StringComparer.Ordinal)).ToArray();
+        Assert.Empty(unexpectedFiles);
+
+        string[] subdirectories = Directory.EnumerateDirectories(c.Directory).Select(Path.GetFileName).OfType<string>().ToArray();
+        Assert.All(subdirectories, d => Assert.Equal(ValidatorCorpus.FilesDirectoryName, d));
+        if (Directory.Exists(c.FilesDirectory))
+        {
+            Assert.All(Directory.EnumerateDirectories(c.FilesDirectory).Select(Path.GetFileName), side => Assert.Contains(side, Sides));
+            Assert.Empty(Directory.EnumerateFiles(c.FilesDirectory));
+        }
+
+        // The document and the snapshot must at least be JSON; shape errors are the validator's job (INV-SCHEMA cases).
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(c.DocumentPath));
+        if (File.Exists(c.SnapshotPath))
+        {
+            using JsonDocument snapshot = JsonDocument.Parse(File.ReadAllText(c.SnapshotPath));
+            Assert.Equal(JsonValueKind.Object, snapshot.RootElement.GetProperty("prRef").ValueKind);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public void Case_uses_only_placeholder_identifiers(string name)
+    {
+        // WI-10 acceptance (b), public-repository rule: every case is synthetic. This is a tripwire, not proof:
+        // a real prRef or pr:// link pasted into a case fails here.
+        ValidatorCase c = ValidatorCorpus.Load(name);
+        AssertPlaceholderPrRef(c.DocumentPath);
+        if (File.Exists(c.SnapshotPath))
+        {
+            AssertPlaceholderPrRef(c.SnapshotPath);
+        }
+
+        string text = File.ReadAllText(c.DocumentPath);
+        for (int i = text.IndexOf("pr://", StringComparison.Ordinal); i >= 0; i = text.IndexOf("pr://", i + 1, StringComparison.Ordinal))
+        {
+            Assert.True(string.CompareOrdinal(text, i, ExamplePrefix, 0, ExamplePrefix.Length) == 0, $"pr:// link at offset {i} does not use the placeholder owner/repo.");
+        }
+    }
+
+    [Theory(Skip = WaitingForValidator)]
+    [MemberData(nameof(CaseNames))]
+    public void Validator_reports_the_expected_violations(string name)
+    {
+        // WI-10 acceptance (c): all cases green once WI-04 lands. Inputs per case (README in the corpus):
+        // the document, diff.patch bytes, snapshot.json prRef (optional), files/<side>/<path> lookup (optional).
+        // Compare with ViolationMatcher.Mismatches(c.ExpectedViolations, actual) and assert it is empty.
+        ValidatorCase c = ValidatorCorpus.Load(name);
+        Assert.Fail($"{c.Name}: validator not available yet.");
+    }
+
+    private static void AssertPlaceholderPrRef(string path)
+    {
+        using JsonDocument json = JsonDocument.Parse(File.ReadAllText(path));
+        if (!json.RootElement.TryGetProperty("prRef", out JsonElement prRef))
+        {
+            return; // schema-shape cases may drop prRef; nothing to check
+        }
+
+        Assert.Equal("example-org", prRef.GetProperty("owner").GetString());
+        Assert.Equal("example-repo", prRef.GetProperty("repo").GetString());
+    }
+
+    private static void AssertSameJsonIgnoringSchema(string expectedPath, string actualPath)
+    {
+        JsonObject expected = JsonNode.Parse(File.ReadAllText(expectedPath))!.AsObject();
+        expected.Remove("$schema");
+        JsonNode actual = JsonNode.Parse(File.ReadAllText(actualPath))!;
+        Assert.True(JsonNode.DeepEquals(expected, actual), $"{actualPath} differs from {expectedPath} (ignoring $schema).");
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "description": "The schema README example ReviewState against the example diff.",
+  "exercises": [
+    "INV-SCHEMA",
+    "INV-VER-1",
+    "INV-RS-1",
+    "INV-RS-2",
+    "INV-RS-3"
+  ]
+}

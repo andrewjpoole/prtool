@@ -1,0 +1,7 @@
+{
+  "description": "c1 is in both sibling groups g1 and g2 (allowed: they are not ancestor and descendant).",
+  "exercises": [
+    "INV-GRP-5",
+    "INV-GRP-7"
+  ]
+}

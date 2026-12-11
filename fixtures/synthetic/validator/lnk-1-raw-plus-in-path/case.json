@@ -1,0 +1,3 @@
+{
+  "description": "A raw + in a pr:// path does not parse: every byte outside unreserved must be percent-encoded. The file is in the diff; valid-lowercase-percent-encoding is the accepted spelling (README 7.1)."
+}

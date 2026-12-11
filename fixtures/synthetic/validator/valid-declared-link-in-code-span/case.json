@@ -1,0 +1,7 @@
+{
+  "description": "A link inside a code span is extracted (no markdown parsing) and is declared, so it is valid.",
+  "exercises": [
+    "INV-LNK-1",
+    "INV-LNK-2"
+  ]
+}

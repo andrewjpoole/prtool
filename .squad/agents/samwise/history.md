@@ -23,3 +23,8 @@
 - A canary byte scan must search re-encoded forms. System.Text.Json's default encoder escapes '+', so a base64 secret in a JSON cache file is not a UTF-8 substring. Self-test the scanner with a mutant for each encoding.
 - Write a skipped test for a future component so that un-skipping it before wiring fails: assert that something was captured. Have the traceability test check that the skip reason names the WI in the row.
 - A mutant that leaves an unused `using` or an always-false guard does not build under -warnaserror. Express it as a value change instead (for example, replace the JSON-escaped bytes with UTF-8 bytes).
+### 2026-12-10: WI-10 validator case corpus
+- Author invariant cases as single-mutation deltas of the schema README example, then cross-check every case with an independent reference implementation (ref vectors first). It caught a generator bug that would have shipped 4 cases expecting the wrong codes.
+- The schema README defines rules but not how overlapping rules report (umbrella codes like INV-LNK-4/INV-TOUR-1 vs INV-ANC-*, cascades after an unresolved ref). Corpus expectations must state a convention explicitly, or the implementer and the corpus disagree silently.
+- Read the code list from the README in the coverage test, so a new INV without cases fails the build; guard the regex with a sanity test so it cannot pass vacuously.
+- xUnit v3 collapses a skipped [Theory] with MemberData to one skipped test; expect 1 skip, not one per row.

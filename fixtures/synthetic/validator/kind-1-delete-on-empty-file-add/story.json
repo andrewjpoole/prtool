@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "1.0",
+  "prRef": {
+    "owner": "example-org",
+    "repo": "example-repo",
+    "number": 7,
+    "baseSha": "3333333333333333333333333333333333333333",
+    "headSha": "4444444444444444444444444444444444444444"
+  },
+  "diffFingerprint": "dfp1-afa930894868af0f2764259f28912718c5031bbbe50fcc0ba1f5052b745d16d9",
+  "producer": {
+    "kind": "tool",
+    "toolVersion": "0.1.0"
+  },
+  "changes": [
+    {
+      "id": "m1",
+      "hunkRef": "h1-8869bb37ae6389e6",
+      "kind": "modify",
+      "tags": [
+        "docs"
+      ],
+      "anchor": {
+        "path": "docs/notes+todo.md",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 2
+      }
+    },
+    {
+      "id": "m2",
+      "hunkRef": "f1-21c31e1381ab6a9a",
+      "kind": "delete",
+      "tags": [],
+      "anchor": {
+        "path": "assets/empty.txt",
+        "side": "head"
+      }
+    },
+    {
+      "id": "m3",
+      "hunkRef": "h1-b94b7e4d9a737c16",
+      "kind": "delete",
+      "tags": [],
+      "anchor": {
+        "path": "src/Legacy.cs",
+        "side": "base",
+        "startLine": 1,
+        "endLine": 3
+      }
+    },
+    {
+      "id": "m4",
+      "hunkRef": "f1-4cdb578af4b2fa87",
+      "kind": "modify",
+      "tags": [],
+      "anchor": {
+        "path": "bin/tool.dat",
+        "side": "head"
+      }
+    },
+    {
+      "id": "m5",
+      "hunkRef": "f1-47122adc48873573",
+      "kind": "modify",
+      "tags": [
+        "x-mode-change"
+      ],
+      "anchor": {
+        "path": "scripts/run.sh",
+        "side": "base"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "id": "g1",
+      "title": "Housekeeping",
+      "order": 0,
+      "changeIds": [
+        "m1",
+        "m2",
+        "m3",
+        "m4",
+        "m5"
+      ]
+    }
+  ],
+  "ungroupedChangeIds": [],
+  "comments": [
+    {
+      "id": "n1",
+      "author": {
+        "kind": "agent",
+        "name": "example-agent"
+      },
+      "bodyMarkdown": "The [second note](pr://example-org/example-repo/7@4444444444444444444444444444444444444444/docs/notes%2Btodo.md#L2) is new.",
+      "links": [
+        "pr://example-org/example-repo/7@4444444444444444444444444444444444444444/docs/notes%2Btodo.md#L2"
+      ]
+    }
+  ],
+  "tours": []
+}

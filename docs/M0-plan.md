@@ -136,12 +136,17 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - Every `INV-*` rule.
   - INV-DIFF-3: when validating against a snapshot, the story's `prRef` (owner, repo, number, `baseSha`, `headSha`) must equal the snapshot manifest's `prRef`. Content-blind refs and fingerprints do not tie a story to content; the SHAs do.
   - `prtool validate --story <file> --snapshot <dir>`. Exit codes: 0 valid; 1 violations, printed as `code pointer message` with no file content; 2 usage or IO error.
+  - **Follow-ups carried from the schema rulings and the WI-02/WI-03 reviews (Gandalf 2026-12-10):**
+    - (i) Path rule: schema `$defs/path` rejects a trailing '/' (README §2). `RepoPath.IsValid("a/")` becomes false, and `RepoPathTests.Trailing_slash_is_accepted_as_the_schema_pattern_allows` flips to assert rejection. PrLink's own trailing-'/' checks then become redundant; they may stay.
+    - (ii) Duplicate members (README §1, §9.2): the validator detects duplicate member names in any object in its own JSON load, before the schema check, and reports INV-SCHEMA; stage 1 is silent when the root has two or more `schemaVersion` members, whatever their values. The WI-03 reader's version pre-scan, which currently reads the first top-level `schemaVersion`, shares WI-04's stage-1 function or counts `schemaVersion` members and stays silent at two or more, so it never reports INV-VER-1 for an ambiguous document.
+    - (iii) One model per schema rule in Core: collapse `Core.Diff.DiffSide` onto `Core.Model.Side` (schema `$defs/side`), and the WI-02 parser's path check onto `RepoPath.IsValid`. `PrTooling.Redaction` keeps its own `DiffSide`, because it is BCL-only and references no other project (ADR-0001 §4); WI-07s maps between the two explicitly at the fetch-scan boundary.
 - **Depends on:** WI-02, WI-03 (Legolas, Lane F). Test cases come from WI-10.
 - **Acceptance:**
   - (a) Every WI-10 case passes.
   - (b) The example story plus the example diff produces zero violations.
   - (c) Violation order is deterministic.
   - (d) The validator uses the committed schema files, embedded as resources.
+  - (e) Follow-ups (i) to (iii) are in place: the flipped `RepoPathTests` case passes, a root with `schemaVersion` "2.0" then "1.0" reports INV-SCHEMA and not INV-VER-1 from both the validator and the WI-03 reader, and Core has one public enum for `$defs/side`.
 
 ### WI-04b: `prtool story baseline` (Gimli, Lane A)
 - **Purpose:** satisfies PLAN §4.5 "every diff line maps to a Change" before any LLM producer exists.
@@ -197,7 +202,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - `diffSource`: `{ method: "gh-pr-diff" | "git", reason? }`. `git` means the read-only local git fallback in WI-07 produced the diff, and `reason` records why (for example `truncated` or `refused`); the git recipe (options and version) is recorded with it;
     - `redactionPolicyVersion`, the policy used for the fetch-time scan;
     - `emailsDropped: true`;
-    - `firstReviewAt` and `bodyEditedAfterReview` (T-EV-2);
+    - `firstReviewAt` and `bodyEditedAfterReview` (T-EV-2). `bodyEditedAfterReview` is nullable: `null` means unknown, and every consumer treats unknown as edited. Fetch is GET-only (T-CR-3), and the REST pull object has no body-edit time, so fetch writes `null` in M0 (WI-14 open item F-1, Faramir's option 1). Option 2, one fixed read-only GraphQL query, would need a T-CR-3 change and is out of M0 scope;
     - `files[]`, each with `{ path, partition: "author-visible" | "eval-only", sha256 }`;
     - `excludedFiles[]`, each with `{ path, side, reason }`.
   - `security-findings.json`: exactly the redaction-spec §6 format. No value field, ever.
@@ -229,10 +234,10 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (a) Architecture tests show that `Store` does not reference `Store.Evaluation` and that `Authoring` (once it exists) does not either.
   - (b) The author reader cannot read `../eval-only/x`.
   - (c) Path-traversal fixtures are rejected: `../`, absolute paths, `\`, NUL, symlinks.
-  - (d) No email address appears in any author-visible file (tested with an email-detector pass).
+  - (d) No email address appears in the author-visible JSON files (`pr.json`, `commits.json`) or in the manifest (tested with an email-detector pass). This matches redaction-spec E1: `author-visible/diff.patch` and `author-visible/files/**` are stored raw and are scan-only, so an email in code is reported (WI-07s), not removed. Email fields are never written (WI-14 (a) allowlist), and email text in the PR title and body and in commit messages is replaced by WI-07s (allowlist rule 5).
   - (e) File permissions are tested on macOS and Linux.
   - (f) The post-review rule is tested on synthetic timelines: no reviews; a review between commits; a rebased commit with an old author date and a new committer date; a commit timestamped exactly at `T` (eval-only); timestamps in different UTC offsets that are the same instant.
-  - (g) The manifest's `diffSource` is written for both methods and validates against `snapshot-manifest.v1.schema.json`.
+  - (g) The manifest's `diffSource` is written for both methods and validates against `snapshot-manifest.v1.schema.json`. The manifest writes `bodyEditedAfterReview` as `null` when unknown (always in M0, F-1), and `snapshot-manifest.v1.schema.json` permits `null` for it.
   - (h) Every written snapshot JSON file contains only fields on the WI-14 (a) field allowlist.
   - (i) Faramir signs off.
 
@@ -244,6 +249,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - the diff;
     - the touched files at base and head;
     - commits, reviews, inline comments and issue comments.
+  - **Commit completeness (WI-14 open item F-2):** the pull commits endpoint returns at most 250 commits. If the PR's `commits` count from `gh api repos/{o}/{r}/pulls/{n}` exceeds the number of commits fetched, fetch fails closed: one actionable line, a non-zero exit code, and no snapshot written. The post-review partition (WI-06) cannot be computed from a partial commit list.
   - **Apply before writing to disk:**
     - the file exclusions in redaction-spec §3.8;
     - email removal (commit author and committer). The one recorded exception is the git fallback's two commit objects inside `.prtool/git/` (below; threat model T-PII-2); nothing from them reaches the snapshot with an email.
@@ -282,7 +288,8 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - every git invocation carries `-c core.hooksPath=<empty dir>` and `GIT_TERMINAL_PROMPT=0`, and every invocation except the fixed-recipe diff carries `GIT_NO_LAZY_FETCH=1`;
     - a read that names a third SHA (or a `diff` not between the two SHAs) is rejected (R3-1);
     - `clone`, `push`, `remote add`, `remote set-url`, `config` writes, `submodule`, a fetch without `--depth=1`, an extra refspec, a non-allowlisted repository and a URL with embedded credentials are each rejected;
-    - no argv built by prtool contains a token.
+    - no argv built by prtool contains a token;
+    - F-2: a PR whose `commits` count exceeds the number of commits fetched (for example 251 reported, 250 returned) fails closed with no snapshot directory written, and a PR whose count equals the number fetched proceeds.
   - (e) Faramir signs off.
 
 ### WI-07s: Fetch-time secret and PII scan, exit code 10 (Gimli, Lane B)
@@ -291,6 +298,8 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - Print `SECURITY:` lines for every CRITICAL or HIGH finding to stderr, as fetch runs, in the exact redaction-spec §6 format. Removed lines count.
   - Print a summary of MEDIUM, LOW and INFO counts.
   - Write `security-findings.json`.
+  - **Email replacement, snapshot field allowlist rule 5 (WI-14 (a); redaction-spec E1):** before writing, replace every EMAIL-detector (§3.6, WI-R2) match with `[[REDACTED:EMAIL:<id>]]` in the author-visible text (`pr.json` title and body, `commits.json` `commit.message`) and in `eval-only/post-review-commits.json` `commit.message`. It reuses this scan's records, so each placeholder id equals its finding's `placeholderId` (§2 HMAC id, from the key provider below). Replacement is within a line, so line numbers in findings hold. This is the one replacement WI-07s makes; everything else stays scan-only, including `diff.patch`, `files/**` and eval-only review and comment bodies.
+  - **Side mapping (WI-04 (iii)):** at its boundary, WI-07s maps `PrTooling.Redaction.DiffSide` to Core's `Side` (schema `$defs/side`) explicitly, because Redaction is BCL-only and references no other project (ADR-0001 §4).
   - **Exit code 10** when any CRITICAL or HIGH finding exists. The snapshot is still written.
   - There is no flag that disables scanning.
   - **The file-backed `IRedactionKeyProvider`** in `PrTooling.Cli` (redaction-spec §1.6, §2; threat model T-PII-4). WI-07s is its first consumer (placeholder ids in findings); WI-09 reuses it.
@@ -309,7 +318,8 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - a second run reuses the same key (placeholder ids for the same value are identical across the two runs);
     - an unreadable key file (mode 0000) or a key of the wrong length fails closed: exit code 2, one actionable line, no snapshot written, no new key generated;
     - the key bytes, in hex and base64, appear in no stdout, stderr, log, span, exception message, `security-findings.json` or manifest captured during the tests.
-  - (e) Faramir signs off.
+  - (e) Rule 5: a synthetic PR with an email in the title, the body, a pre-review commit message trailer and a post-review commit message trailer is written with each replaced by `[[REDACTED:EMAIL:<id>]]`, each id equal to the matching finding's `placeholderId`, and the same email in `diff.patch` left raw and reported.
+  - (f) Faramir signs off.
 
 ### WI-R1: Redaction engine and types (Galadriel, Lane C)
 - **Deliverables:** the new pure, BCL-only `PrTooling.Redaction` project (ADR-0001 §2), containing:
@@ -335,8 +345,11 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
 
 ### WI-R2: Redaction detectors §3.3–3.6 (Galadriel, Lane C)
 - **Deliverables:** the connection-string, keyword-assignment, high-entropy and PII/financial/identifier detectors (Luhn, mod-97, NI prefixes, the `CUSTOM_TERM` denylist passed in as data), plus their allowlists.
+  - Every new category is added to `RedactionCategories.All`; the WI-R1 test that enforces this must stay green.
+  - If not already wired at merge integration: set `KnownPublicValues.DefaultSha256 = KnownPublicValueHashes.Sha256`, and replace `EngineTests.Built_in_known_public_set_is_empty_until_wi14_delivers_it` with a positive test asserting the built-in set is exactly the four WI-14 hashes (`KnownPublicValues.DefaultSha256.SetEquals(KnownPublicValueHashes.Sha256)`).
+  - The §3.7 known-public set (WI-14 (b)) is matched on a detector span's exact value. Confirm that some detector emits a span equal to exactly `devstoreaccount1` and exactly `UseDevelopmentStorage=true`; otherwise those two entries can never fire. Either show the detector and a test, or record which detector change makes them reachable.
 - **Depends on:** WI-R1.
-- **Acceptance:** redaction-spec §8 cases 7, 10–13, 18, 20–28 and 35 pass, and Faramir signs off.
+- **Acceptance:** redaction-spec §8 cases 7, 10–13, 18, 20–28 and 35 pass; case 28 covers all four §3.7 known-public values, including `devstoreaccount1` and `UseDevelopmentStorage=true` in their usual connection-string context, each kept and recorded as INFO `KNOWN_PUBLIC`; and Faramir signs off.
 
 ### WI-08: LLM provider, LiteLLM client, LLM startup check (Galadriel, Lane C)
 - **Deliverables:**
@@ -392,7 +405,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (e) Faramir signs off.
 
 ### WI-10: Validator invariant cases (Samwise, Lane D)
-- **Deliverables:** data-driven cases under `fixtures/synthetic/validator/` (README §9). Every `INV-*` code gets at least one positive and one negative case. Include these edge cases:
+- **Deliverables:** data-driven cases under `fixtures/synthetic/validator/` (README §9). Every `INV-*` code the validator checks gets at least one positive and one negative case (consumer rule INV-RS-4 is exempt: no document can violate it, README §8). Include these edge cases:
   - a selection on a span boundary, and a selection on an empty side;
   - a file-unit change with a selection;
   - a group cycle, a sibling order clash, and parent-and-child double listing;
@@ -400,7 +413,8 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - a `?side=base` link to an added file;
   - a cross-PR `pr://` link;
   - lowercase percent-encoding (which is accepted);
-  - a fingerprint mismatch.
+  - a fingerprint mismatch;
+  - schema-ruling follow-ups (README §2, §9.2): an anchor path ending in '/' gives INV-SCHEMA; a root with `schemaVersion` "2.0" then "1.0" gives INV-SCHEMA only (no INV-VER-1); a duplicated non-version key gives INV-SCHEMA.
 - **Depends on:** WI-01. The case data does not depend on C# types, so it can start on day 1. It informs WI-04.
 - **Acceptance:**
   - (a) A test enumerates the codes and checks that each has both a positive and a negative case.

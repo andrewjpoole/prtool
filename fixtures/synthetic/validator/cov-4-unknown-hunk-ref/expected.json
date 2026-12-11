@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "code": "INV-COV-4",
+      "pointer": "/changes/6/hunkRef"
+    }
+  ]
+}

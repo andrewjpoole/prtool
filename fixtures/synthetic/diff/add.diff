@@ -1,0 +1,11 @@
+diff --git a/src/Greeter.cs b/src/Greeter.cs
+new file mode 100644
+index 0000000..a1b2c3d
+--- /dev/null
++++ b/src/Greeter.cs
+@@ -0,0 +1,5 @@
++namespace Sample;
++
++public static class Greeter
++{
++}

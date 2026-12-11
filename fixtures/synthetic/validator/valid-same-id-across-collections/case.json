@@ -1,0 +1,6 @@
+{
+  "description": "A tour reuses a change id; ids only need to be unique within one collection.",
+  "exercises": [
+    "INV-ID-1"
+  ]
+}

@@ -1,6 +1,6 @@
 # Redaction specification (v1, policy version `1.0.0`)
 
-Status: draft v1, revised 2026-12-09 to reconcile with `docs/adr/ADR-0001-solution-layout-and-stack.md`, `docs/schema/README.md` and `docs/M0-plan.md`; revised again 2026-12-09 by Bilbo to clear Elrond's review, and by Gimli to clear Elrond's re-review RR4 (both pre-implementation, so the policy version stays `1.0.0`). Owner: Faramir. Implementers: Galadriel (the redaction engine, types, detectors and §3.9 limits per `docs/M0-plan.md` WI-R1/WI-R2; LLM egress, response scan, cache, debug capture), Gimli (wiring the fetch-time scan into `prtool fetch` and the file-backed key provider, WI-07s; **[forward]** trace capture). Tests: Samwise. Gate: Elrond.
+Status: draft v1, revised 2026-12-09 to reconcile with `docs/adr/ADR-0001-solution-layout-and-stack.md`, `docs/schema/README.md` and `docs/M0-plan.md`; revised again 2026-12-09 by Bilbo to clear Elrond's review, and by Gimli to clear Elrond's re-review RR4 (both pre-implementation, so the policy version stays `1.0.0`); revised 2026-12-10 by Faramir for the WI-R1 review findings B1-B4 (§2, §3.1, §3.7, §3.8). WI-R1 had not merged or produced any stored, cached or egressed output, so the policy version still stays `1.0.0`; any change after WI-R1 merges bumps it per §4. Owner: Faramir. Implementers: Galadriel (the redaction engine, types, detectors and §3.9 limits per `docs/M0-plan.md` WI-R1/WI-R2; LLM egress, response scan, cache, debug capture), Gimli (wiring the fetch-time scan into `prtool fetch` and the file-backed key provider, WI-07s; **[forward]** trace capture). Tests: Samwise. Gate: Elrond.
 Companion: `docs/security/threat-model.md` (threat IDs referenced as T-xx-n).
 
 ## 1. Principles
@@ -20,7 +20,7 @@ Companion: `docs/security/threat-model.md` (threat IDs referenced as T-xx-n).
 [[REDACTED:<CATEGORY>:<id>]]
 ```
 
-- `CATEGORY`: one of the upper-snake-case categories in §3 (`[A-Z0-9_]+`).
+- `CATEGORY`: one of the upper-snake-case categories in §3 (`[A-Z0-9_]+`), plus `UNSCANNABLE`, `EXCLUDED_FILE` and `KNOWN_PUBLIC`. The set is **closed**: text is recognised as an existing placeholder (for idempotence, the §3.7 allowlist, line-context masking and the §3.9 length cap) only when its category is in this set (`RedactionCategories.All`; a new category must be added there). An open `[A-Z0-9_]+` grammar would let the category field hide a value such as an AWS access key id or a digits-only identifier.
 - `id`: first 8 lowercase hex characters of `HMAC-SHA256(key, utf8(matchedValue))`.
 - `key`: 32 random bytes in `.prtool/redaction.key`, created on first use with mode `0600` inside a `0700` `.prtool/` by the file-backed `IRedactionKeyProvider` in `PrTooling.Cli` (`docs/M0-plan.md` WI-07s), and reused on later runs. Never committed, never logged, never sent, never printed (not even its length). An existing key that cannot be read, or is not 32 bytes, fails closed: the command stops and no new key is generated silently. If the key is deliberately deleted, ids change and the LLM cache misses; nothing else breaks. Exception: `prtool llm ping` uses a temporary in-memory key (§1.6).
 
@@ -29,7 +29,7 @@ Properties:
 - **Stable**: the same value gets the same id across files, the diff, touched-file contents, prompts and runs on this machine, so the model (and a human) can see "the same key is used in three places" without seeing it.
 - **Non-reversible**: the HMAC key stops dictionary attacks on low-entropy values (an unsalted hash of `hunter2` is trivially reversed).
 - **Safe in every carrier**: ASCII only; no `<>` (HTML), no `{}` (format strings, templates), no `"` or `\` (JSON, C# strings), no newline.
-- **Unique enough**: `[[REDACTED:` does not occur in normal C# (nested collection expressions are `[[1, 2]]`, not followed by `REDACTED:`). Placeholders are themselves allowlisted so redaction is idempotent.
+- **Unique enough**: `[[REDACTED:` does not occur in normal C# (nested collection expressions are `[[1, 2]]`, not followed by `REDACTED:`). Placeholders are themselves allowlisted so redaction is idempotent, but only the text they cover: a detected span that lies wholly inside existing placeholders is dropped; a span that also covers text outside them is redacted in each part outside them (each part gets its own placeholder). The id is not checked (it cannot be without the value), so a placeholder-shaped string never protects anything but itself. Exception: the single-line private-key span (§3.1) is kept whole even if it covers a placeholder, so no BEGIN marker survives.
 
 Replacement scope:
 
@@ -41,8 +41,8 @@ Replacement scope:
 Diff handling:
 
 - Lines in a hunk keep their first character (`+`, `-`, space). Scan and replace only `line[1..]`.
-- `diff --git`, `index`, `---`, `+++` lines are not scanned. On `@@ -a,b +c,d @@ <context>` lines, scan only `<context>`.
-- `\r` before `\n` is preserved. `\ No newline at end of file` is untouched.
+- File-header lines are not scanned, and are recognised only in a file header (after `diff --git`, or a `---` line directly followed by `+++`). Path-bearing headers (`diff --git`, `---`, `+++`, `rename from/to`, `copy from/to`, `Binary files … differ`) are recognised by prefix. Headers without a path are recognised only in their exact shape: `index <hex>..<hex>[ <6 octal>]`, `(new file|deleted file|old|new) mode <6 octal>`, `(dis)similarity index <n>%`, `GIT binary patch`, and `literal|delta <n>` inside a binary patch. Any other line is content and is scanned (fail closed). On `@@ -a,b +c,d @@ <context>` lines, scan only `<context>`.
+- `\r` before `\n` is preserved. Only the exact line `\ No newline at end of file` is a marker and left untouched; any other line starting `\` is content and is scanned. Inside a hunk it also ends the hunk, and the rest of the hunk is scanned in full.
 - Base and head file contents are redacted with the same key, so ids match between the diff and the files.
 - HunkRefs and the diff fingerprint are computed by our code over the raw (stored) diff, never by the model. Because redaction preserves line count and prefix characters, the redacted diff gives the same values (§8 test 32).
 
@@ -60,6 +60,11 @@ Severity drives behaviour at fetch (§6): **CRITICAL** (live-looking credential)
 - End: `-----END[A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----`.
 - State machine per file / per hunk side: from the BEGIN line, redact every line through the END line. If there is no END within 200 lines, or before the end of the hunk or file, redact to that boundary (fail closed).
 - Single-line form (escaped `\n` inside a JSON or C# string): if a line contains a BEGIN marker, redact from the marker to the END marker or, if none, to the end of the line.
+- Choosing between the two forms: a BEGIN marker is **closed** when an END marker follows it on the same line. A line whose BEGIN markers are all closed uses the single-line form only. A line with an unclosed BEGIN starts a multi-line block (through END, the 200-line cap, or the hunk side / file boundary):
+  - if an escaped `\n` follows the unclosed BEGIN on that line (a key in a C# / JS string concatenation, or a wrapped JSON string), the BEGIN line keeps its single-line span and the block covers the following lines;
+  - otherwise the BEGIN line is itself the first block line.
+  The block id is computed over the BEGIN line through the last block line. A line that ends one block (its END marker) can start the next one if an unclosed BEGIN follows that END on the same line.
+- Out of scope for v1 (accepted residual, `[forward]` WI-R2): a key body with no BEGIN marker in the scanned view (a hunk that changes only body lines of a key in a non-`.pem` file, or whose BEGIN line appears only in the `@@` function context); a BEGIN marker split across string literals or lines; lowercase markers. `.pem`/`.crt` diffs are covered by §3.8 regardless.
 - Also: lines starting `PuTTY-User-Key-File-`. Redact that line and the following `Private-Lines` block.
 
 ### 3.2 Provider tokens and structured secrets — whole-token
@@ -147,7 +152,7 @@ Not detected by pattern (manual review and `CUSTOM_TERM` only): personal names, 
 Allowlisted values are left in place and produce no finding, except where noted.
 
 - **Placeholders**: a value matching
-  `^(<[^>]*>|\$\{[^}]*\}|\{\{[^}]*\}\}|#\{[^}]*\}#|%[A-Za-z0-9_]+%|__[A-Za-z0-9_]+__|\$\([^)]*\)|\[\[REDACTED:[A-Z0-9_]+:[0-9a-f]{8}\]\])$`,
+  `^(<[^>]*>|\$\{[^}]*\}|\{\{[^}]*\}\}|#\{[^}]*\}#|%[A-Za-z0-9_]+%|__[A-Za-z0-9_]+__|\$\([^)]*\)|\[\[REDACTED:(<CATEGORY>):[0-9a-f]{8}\]\])$`, where `<CATEGORY>` is the alternation of the closed §2 category set (not `[A-Z0-9_]+`),
   or (case-insensitive) one of `changeme`, `change_me`, `replace_me`, `your-secret-here`, `placeholder`, `redacted`, `dummy`, `fake`, `example`, `todo`, `SAS_KEY_VALUE`, or a value made of one repeated character (`xxxxxxxx`, `********`).
 - **Known public emulator values**: the Azurite / Storage Emulator well-known account key, the Cosmos DB emulator well-known key, `UseDevelopmentStorage=true`, `devstoreaccount1`. Store these in source **as SHA-256 hashes of the value, not as literals**, so our own repository does not trip gitleaks, GitHub secret scanning or Aikido. Take the values from Microsoft's documentation when computing the hashes. Recorded as INFO `KNOWN_PUBLIC` in the findings file and not redacted.
 - **Lockfile and integrity hashes**: in `packages.lock.json`, `*.nupkg.metadata`, `pnpm-lock.yaml`, `package-lock.json` and `yarn.lock`, and on any line matching `"contentHash"\s*:` or `integrity` or `sha512-`, skip `AZURE_STORAGE_KEY` and `HIGH_ENTROPY`. SHA-512 base64 hashes are exactly the 88-character `==` shape of a storage key. Every other detector still runs on these files.
@@ -155,7 +160,7 @@ Allowlisted values are left in place and produce no finding, except where noted.
 
 ### 3.8 File-level exclusions (fetch time)
 
-Never stored in a snapshot and never sent: files with extension `.pfx`, `.p12`, `.snk`, `.jks`, `.keystore`, `.key`, `.der`, `.kdbx`, `.ppk`; `.pem` and `.crt` files containing a private-key BEGIN marker; and any file GitHub reports as binary. Each is recorded in the manifest `excludedFiles[]` as `{ path, side, reason }` and omitted from `files/base/**` and `files/head/**`.
+Never stored in a snapshot and never sent: files with extension `.pfx`, `.p12`, `.snk`, `.jks`, `.keystore`, `.key`, `.der`, `.kdbx`, `.ppk`; `.pem` and `.crt` files containing a private-key BEGIN marker; and any file GitHub reports as binary. A `.pem`/`.crt` file whose content is not available counts as containing the marker (fail closed). In a diff, a hunk may show only part of the file, so a `.pem`/`.crt` diff entry is **excluded by default**. It is stored only when every `.pem`/`.crt` path of the entry (both paths of a rename or copy) is affirmatively cleared (`RedactionContext.ClearedPaths` / the `clearedPaths` argument of `ExcludeFiles`), and even then a BEGIN marker anywhere in its hunks (including removed lines and the `@@` context) excludes it. A path may be cleared only from `FileExclusion.Classify(path, isBinary, content) == null` with the file's full content supplied (WI-07s), and the set must use ordinal (case-sensitive) comparison. Extension matching is ASCII case-insensitive. Each is recorded in the manifest `excludedFiles[]` as `{ path, side, reason }` and omitted from `files/base/**` and `files/head/**`.
 
 In the stored `diff.patch` (matches `docs/M0-plan.md` WI-06), an excluded **text** file gets a **line-preserving** replacement:
 
@@ -207,7 +212,7 @@ Construction rules (the type boundary is only as strong as these; enforced by §
 
 | # | Point | Input kinds | Rule | Owner |
 |---|---|---|---|---|
-| E1 | `prtool fetch`, after download, before writing | Diff (from `gh pr diff` or the read-only git fallback), touched files, PR body, commit messages | **Scan only** (detect, record findings, flag the user, §6). Raw snapshot content is stored unredacted under `fixtures/raw/` so anchors stay faithful; it is local, gitignored, owner-only and the content already exists in GitHub. **Exceptions applied before disk**: §3.8 file exclusions (line-preserving in `diff.patch`); commit author and committer emails dropped; Bugbot block stripped from the author-visible body; post-review commits written to `eval-only/` (threat model T-EV-2). | Gimli |
+| E1 | `prtool fetch`, after download, before writing | Diff (from `gh pr diff` or the read-only git fallback), touched files, PR body, commit messages | **Scan only** (detect, record findings, flag the user, §6). Raw snapshot content is stored unredacted under `fixtures/raw/` so anchors stay faithful; it is local, gitignored, owner-only and the content already exists in GitHub. **Exceptions applied before disk**: §3.8 file exclusions (line-preserving in `diff.patch`); commit author and committer emails dropped; only the fields in `docs/security/snapshot-field-allowlist.md` written to snapshot JSON, with email addresses in author-visible text and in commit messages replaced (its rule 5, WI-14 (a)); Bugbot block stripped from the author-visible body; post-review commits written to `eval-only/` (threat model T-EV-2). | Gimli |
 | E2 | Before any LLM request | Every prompt part, including the LLM judge's inputs (story text, human reviewer comments; threat model O-4) | **Redact, mandatory, fail closed.** The client API accepts only `RedactedText`. | Galadriel |
 | E3 | After any LLM response, before use | Response text | **Redact**, then validate against the schema. A finding in a response is logged as a warning (category and count only): the model either echoed a placeholder's neighbour or produced something secret-shaped. | Galadriel |
 | E4 | LLM cache and debug captures (`.prtool/cache/`, `.prtool/debug/`) | Request (already E2) and response (already E3) | Writers accept only `RedactedText`. Debug capture off by default, on per run. | Galadriel |

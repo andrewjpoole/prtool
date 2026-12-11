@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "code": "INV-KIND-3",
+      "pointer": "/changes/0/moveCounterpartId"
+    }
+  ]
+}

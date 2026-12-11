@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "code": "INV-LNK-3",
+      "pointer": "/comments/1/inReplyToId"
+    }
+  ]
+}

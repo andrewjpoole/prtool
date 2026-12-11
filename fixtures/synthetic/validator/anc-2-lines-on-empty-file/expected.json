@@ -1,0 +1,12 @@
+{
+  "violations": [
+    {
+      "code": "INV-ANC-2",
+      "pointer": "/comments/0/anchor"
+    },
+    {
+      "code": "INV-LNK-4",
+      "pointer": "/comments/0/anchor"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "description": "A tour anchor ending on the last line of a file whose content has no final LF (6 lines).",
+  "exercises": [
+    "INV-ANC-2",
+    "INV-TOUR-1"
+  ]
+}

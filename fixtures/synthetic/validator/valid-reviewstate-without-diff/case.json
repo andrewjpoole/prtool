@@ -1,0 +1,7 @@
+{
+  "description": "ReviewState with no diff: INV-RS-3 is not checked.",
+  "exercises": [
+    "INV-RS-1",
+    "INV-RS-2"
+  ]
+}
