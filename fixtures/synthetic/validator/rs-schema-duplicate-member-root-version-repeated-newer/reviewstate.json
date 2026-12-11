@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "2.0",
+  "schemaVersion": "2.0",
+  "prRef": {
+    "owner": "example-org",
+    "repo": "example-repo",
+    "number": 42,
+    "baseSha": "1111111111111111111111111111111111111111",
+    "headSha": "2222222222222222222222222222222222222222"
+  },
+  "reviewer": {
+    "kind": "human",
+    "name": "example-reviewer"
+  },
+  "reviewedRanges": [
+    {
+      "path": "src/Widgets/WidgetService.cs",
+      "side": "head",
+      "intervals": [
+        {
+          "startLine": 10,
+          "endLine": 17
+        }
+      ]
+    },
+    {
+      "path": "tests/Widgets.Tests/WidgetServiceTests.cs",
+      "side": "head",
+      "intervals": [
+        {
+          "startLine": 20,
+          "endLine": 21
+        },
+        {
+          "startLine": 23,
+          "endLine": 29
+        }
+      ]
+    }
+  ],
+  "notes": "Test file line 22 (blank) intentionally not marked.",
+  "updatedAt": "2026-12-09T12:30:00Z"
+}
