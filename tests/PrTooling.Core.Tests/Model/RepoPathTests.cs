@@ -4,9 +4,10 @@ using PrTooling.Core.Model;
 namespace PrTooling.Core.Tests.Model;
 
 /// <summary>
-/// WI-03 (Elrond W3-R1): pins each clause of the schema <c>$defs/path</c> rule that RepoPath states:
-/// the 4096 code-point bound, counting by code points rather than UTF-16 units, the leading-'/'
-/// rejection, and the current acceptance of a trailing '/' by RepoPath (but not by a pr:// link, README §7.1).
+/// WI-03 (Elrond W3-R1) and WI-04 (i): pins each clause of the schema <c>$defs/path</c> rule that
+/// RepoPath states: the 4096 code-point bound, counting by code points rather than UTF-16 units, the
+/// leading-'/' rejection and the trailing-'/' rejection (README §2), which a pr:// link shares (§7.1).
+/// The rest of the pattern is pinned against ECMA results in <see cref="PathPatternVectorTests"/>.
 /// </summary>
 public sealed class RepoPathTests
 {
@@ -87,12 +88,16 @@ public sealed class RepoPathTests
         Assert.Throws<ArgumentException>(() => new PrLink("example-org", "example-repo", 42, Sha, new Anchor { Path = "/a", Side = Side.Head }));
     }
 
-    [Fact]
-    public void Trailing_slash_is_accepted_as_the_schema_pattern_allows()
+    [Theory]
+    [InlineData("a/")]
+    [InlineData("a/b/")]
+    [InlineData("a" + "\u2028" + "/")]
+    public void Trailing_slash_is_rejected_as_the_schema_pattern_requires(string path)
     {
-        // Pins current schema $defs/path behaviour; if the schema forbids a trailing '/', this test changes with it.
-        Assert.True(RepoPath.IsValid("a/"));
-        Assert.True(RepoPath.IsValid("a/b/"));
+        // WI-04 (i): schema $defs/path (?![\s\S]*/$) rejects an empty last segment. Each input has no
+        // other fault (no leading '/', no "//", no dot segment), so only the trailing-'/' clause rejects it.
+        Assert.False(RepoPath.IsValid(path));
+        Assert.True(RepoPath.IsValid(path[..^1]));
     }
 
     [Theory]
@@ -103,8 +108,8 @@ public sealed class RepoPathTests
     [InlineData("a/?side=base#L1-L2")]
     public void Trailing_slash_is_rejected_in_a_pr_link(string suffix)
     {
-        // README §7.1: segment = 1*(...), so an empty last segment does not parse (INV-LNK-1),
-        // even though the schema $defs/path pattern currently accepts it.
+        // README §7.1: segment = 1*(...), so an empty last segment does not parse (INV-LNK-1); the
+        // schema $defs/path pattern rejects it too.
         Assert.False(PrLink.TryParse(Prefix + suffix, out _, out string? error));
         Assert.False(string.IsNullOrEmpty(error));
     }

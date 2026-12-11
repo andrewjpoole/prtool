@@ -1,0 +1,275 @@
+{
+  "description": "Cross-engine vectors for the pattern of docs/schema/prstory.v1.schema.json $defs/path (RA-4). 'valid' is the ECMA-262 result (the JSON Schema dialect: ajv 8, u and non-u modes). Every input is 1 to 4096 code points or empty, so the pattern alone decides except for the empty string, which minLength also rejects. Consumers: RepoPath.IsValid, the diff parser (through RepoPath) and any .NET copy of the pattern, which must end with \\z.",
+  "vectors": [
+    {
+      "input": "a",
+      "valid": true,
+      "note": "single segment"
+    },
+    {
+      "input": "a/b",
+      "valid": true,
+      "note": "two segments"
+    },
+    {
+      "input": "a/b/c.txt",
+      "valid": true,
+      "note": "nested file"
+    },
+    {
+      "input": "a.b",
+      "valid": true,
+      "note": "dot inside a segment"
+    },
+    {
+      "input": ".a",
+      "valid": true,
+      "note": "leading dot segment that is not . or .."
+    },
+    {
+      "input": "a/.b",
+      "valid": true,
+      "note": "dotfile"
+    },
+    {
+      "input": "..a",
+      "valid": true,
+      "note": "segment starting with two dots"
+    },
+    {
+      "input": "a..",
+      "valid": true,
+      "note": "segment ending with two dots"
+    },
+    {
+      "input": "a/...",
+      "valid": true,
+      "note": "three dots is a name"
+    },
+    {
+      "input": "a b",
+      "valid": true,
+      "note": "space (U+0020) is just above the control range"
+    },
+    {
+      "input": " ",
+      "valid": true,
+      "note": "a lone space"
+    },
+    {
+      "input": "a\"b",
+      "valid": true,
+      "note": "quote"
+    },
+    {
+      "input": "#?%2F",
+      "valid": true,
+      "note": "URI-special characters are plain characters here"
+    },
+    {
+      "input": "\u00e9/\u4e2d",
+      "valid": true,
+      "note": "non-ASCII BMP"
+    },
+    {
+      "input": "\ud83d\ude00/x",
+      "valid": true,
+      "note": "astral character"
+    },
+    {
+      "input": "x\u0080",
+      "valid": true,
+      "note": "U+0080 is not in the control range the schema excludes"
+    },
+    {
+      "input": "a\u2028b",
+      "valid": true,
+      "note": "U+2028 inside a segment"
+    },
+    {
+      "input": "\u2028",
+      "valid": true,
+      "note": "U+2028 alone"
+    },
+    {
+      "input": "a\u2029/b",
+      "valid": true,
+      "note": "U+2029 inside a segment"
+    },
+    {
+      "input": "a/\u2028",
+      "valid": true,
+      "note": "U+2028 as a whole last segment"
+    },
+    {
+      "input": "",
+      "valid": false,
+      "note": "empty"
+    },
+    {
+      "input": "/",
+      "valid": false,
+      "note": "root"
+    },
+    {
+      "input": "/a",
+      "valid": false,
+      "note": "leading slash"
+    },
+    {
+      "input": "a/",
+      "valid": false,
+      "note": "trailing slash (empty last segment)"
+    },
+    {
+      "input": "a/b/",
+      "valid": false,
+      "note": "trailing slash after two segments"
+    },
+    {
+      "input": "a//b",
+      "valid": false,
+      "note": "empty middle segment"
+    },
+    {
+      "input": "//",
+      "valid": false,
+      "note": "only slashes"
+    },
+    {
+      "input": ".",
+      "valid": false,
+      "note": "dot segment alone"
+    },
+    {
+      "input": "..",
+      "valid": false,
+      "note": "dot-dot segment alone"
+    },
+    {
+      "input": "./a",
+      "valid": false,
+      "note": "leading dot segment"
+    },
+    {
+      "input": "a/.",
+      "valid": false,
+      "note": "trailing dot segment"
+    },
+    {
+      "input": "a/./b",
+      "valid": false,
+      "note": "middle dot segment"
+    },
+    {
+      "input": "../a",
+      "valid": false,
+      "note": "leading dot-dot segment"
+    },
+    {
+      "input": "a/..",
+      "valid": false,
+      "note": "trailing dot-dot segment"
+    },
+    {
+      "input": "a/../b",
+      "valid": false,
+      "note": "middle dot-dot segment"
+    },
+    {
+      "input": "a\\b",
+      "valid": false,
+      "note": "backslash"
+    },
+    {
+      "input": "\\",
+      "valid": false,
+      "note": "backslash alone"
+    },
+    {
+      "input": "a\u0000b",
+      "valid": false,
+      "note": "NUL"
+    },
+    {
+      "input": "a\tb",
+      "valid": false,
+      "note": "TAB"
+    },
+    {
+      "input": "a\nb",
+      "valid": false,
+      "note": "LF inside"
+    },
+    {
+      "input": "a\n",
+      "valid": false,
+      "note": "trailing LF (.NET and Python '$' match before it; ECMA's does not)"
+    },
+    {
+      "input": "a/b\n",
+      "valid": false,
+      "note": "trailing LF after two segments"
+    },
+    {
+      "input": "\n",
+      "valid": false,
+      "note": "LF alone"
+    },
+    {
+      "input": "a\r",
+      "valid": false,
+      "note": "trailing CR"
+    },
+    {
+      "input": "a\u001f",
+      "valid": false,
+      "note": "U+001F, top of the control range"
+    },
+    {
+      "input": "a\u007f",
+      "valid": false,
+      "note": "DEL"
+    },
+    {
+      "input": "a\u2028/",
+      "valid": false,
+      "note": "U+2028 then trailing slash (PS-R1)"
+    },
+    {
+      "input": "a\u2028//b",
+      "valid": false,
+      "note": "U+2028 then empty segment (PS-R1)"
+    },
+    {
+      "input": "a\u2028/..",
+      "valid": false,
+      "note": "U+2028 then dot-dot segment (PS-R1)"
+    },
+    {
+      "input": "a\u2029/./b",
+      "valid": false,
+      "note": "U+2029 then dot segment (PS-R1)"
+    },
+    {
+      "input": "\u2028/.",
+      "valid": false,
+      "note": "U+2028 segment then dot segment (PS-R1)"
+    },
+    {
+      "input": "x\u2028y/../z",
+      "valid": false,
+      "note": "U+2028 before a middle dot-dot segment (PS-R1)"
+    },
+    {
+      "input": "a\u2028\u2029//",
+      "valid": false,
+      "note": "U+2028 U+2029 then slashes (PS-R1)"
+    },
+    {
+      "input": "a/\u2028/",
+      "valid": false,
+      "note": "U+2028 segment then trailing slash"
+    }
+  ]
+}

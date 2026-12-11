@@ -1,5 +1,6 @@
 using System.Text;
 using PrTooling.Core.Diff;
+using PrTooling.Core.Model;
 
 namespace PrTooling.Core.Tests.Diff;
 
@@ -28,7 +29,7 @@ public sealed class DiffPathRuleTests
     [Fact]
     public void Ascii_path_one_over_the_length_bound_is_rejected()
     {
-        AssertRejectedAtLine1(ModeChange(new string('p', DiffParser.MaxPathLength + 1)));
+        AssertRejectedAtLine1(ModeChange(new string('p', RepoPath.MaxLength + 1)));
     }
 
     [Theory]
@@ -37,7 +38,7 @@ public sealed class DiffPathRuleTests
     public void Astral_path_is_measured_in_code_points_not_utf16_units(int codePoints)
     {
         string path = string.Concat(Enumerable.Repeat(Astral, codePoints));
-        Assert.True(path.Length > DiffParser.MaxPathLength);
+        Assert.True(path.Length > RepoPath.MaxLength);
 
         DiffParseResult result = Parse(ModeChange(path));
 
@@ -48,7 +49,7 @@ public sealed class DiffPathRuleTests
     [Fact]
     public void Mixed_path_of_exactly_4096_code_points_is_accepted()
     {
-        string path = new string('p', DiffParser.MaxPathLength - 1) + Astral;
+        string path = new string('p', RepoPath.MaxLength - 1) + Astral;
 
         Assert.True(Parse(ModeChange(path)).Succeeded);
     }
@@ -99,6 +100,29 @@ public sealed class DiffPathRuleTests
 
         Assert.True(result.Succeeded);
         Assert.Equal("x y", Assert.Single(result.Diff!.Files).NewPath);
+    }
+
+    [Theory]
+    [InlineData("x/", "y")]
+    [InlineData("x", "y/")]
+    [InlineData("x//z", "y")]
+    [InlineData("x", "y//z")]
+    public void Path_rule_applies_to_the_old_and_the_new_path_separately(string from, string to)
+    {
+        // WI-04 (i)/(iii), RA-2: a rename with exactly one invalid side, so each side's check is
+        // needed on its own. The rule is RepoPath's, so a trailing '/' is refused like "//".
+        Assert.True(RepoPath.IsValid(from) != RepoPath.IsValid(to));
+
+        AssertRejectedAtLine1($"diff --git a/{from} b/{to}\nsimilarity index 100%\nrename from {from}\nrename to {to}\n");
+    }
+
+    [Fact]
+    public void Valid_rename_is_accepted()
+    {
+        DiffParseResult result = Parse("diff --git a/x b/y\nsimilarity index 100%\nrename from x\nrename to y\n");
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(("x", "y"), (result.Diff!.Files[0].OldPath, result.Diff.Files[0].NewPath));
     }
 
     private static string ModeChange(string path) => $"diff --git a/{path} b/{path}\nold mode 100644\nnew mode 100755\n";

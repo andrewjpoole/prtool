@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Unicode;
+using PrTooling.Core.Model;
 
 namespace PrTooling.Core.Diff;
 
@@ -17,9 +18,6 @@ public static class DiffParser
 {
     /// <summary>The invariant code every parse error carries.</summary>
     public const string ErrorCode = "INV-DIFF-2";
-
-    /// <summary>Maximum path length in Unicode code points (schema <c>path.maxLength</c>).</summary>
-    public const int MaxPathLength = 4096;
 
     /// <summary>Parses raw diff bytes, exactly as stored in the snapshot.</summary>
     public static DiffParseResult Parse(ReadOnlySpan<byte> diff)
@@ -386,7 +384,9 @@ public static class DiffParser
                 return SetError(entryIndex, "file entry has /dev/null on both sides");
             }
 
-            if ((oldPath != DiffRefs.DevNull && !IsValidPath(oldPath)) || (newPath != DiffRefs.DevNull && !IsValidPath(newPath)))
+            // The schema $defs/path rule (RepoPath, the one path check in Core). Control characters are
+            // refused there, so TAB and LF cannot make the ref and fingerprint encodings ambiguous.
+            if ((oldPath != DiffRefs.DevNull && !RepoPath.IsValid(oldPath)) || (newPath != DiffRefs.DevNull && !RepoPath.IsValid(newPath)))
             {
                 return SetError(entryIndex, "path is not a valid repository-relative path (schema 'path')");
             }
@@ -732,48 +732,5 @@ public static class DiffParser
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// The schema <c>path</c> rule: 1..4096 Unicode code points (JSON Schema <c>maxLength</c>
-    /// counts code points, not UTF-16 units), no leading '/', no empty, '.' or '..' segments, no
-    /// backslash, no control characters (so TAB and LF cannot make the ref and fingerprint
-    /// encodings ambiguous). Paths reach here from validated UTF-8, so surrogates are paired.
-    /// </summary>
-    internal static bool IsValidPath(string path)
-    {
-        if (path.Length == 0)
-        {
-            return false;
-        }
-
-        int codePoints = 0;
-        foreach (char c in path)
-        {
-            if (c < 0x20 || c == 0x7F || c == '\\')
-            {
-                return false;
-            }
-
-            if (!char.IsLowSurrogate(c))
-            {
-                codePoints++;
-            }
-        }
-
-        if (codePoints > MaxPathLength)
-        {
-            return false;
-        }
-
-        foreach (string segment in path.Split('/'))
-        {
-            if (segment is "" or "." or "..")
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

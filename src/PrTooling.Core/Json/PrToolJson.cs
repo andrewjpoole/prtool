@@ -92,53 +92,29 @@ public static class PrToolJson
         utf8Json.StartsWith("﻿"u8) ? utf8Json[3..] : utf8Json;
 
     /// <summary>
-    /// Finds a top-level string <c>schemaVersion</c> and applies INV-VER-1 (README §9.2 stage 1) before
-    /// strict deserialisation. Anything else (malformed JSON, a missing, non-string or non-MAJOR.MINOR
-    /// version) is left for the deserialiser and the post-read schemaVersion check to report.
+    /// README §9.2 stage 1 before strict deserialisation, through the stage-1 function the validator
+    /// shares (<see cref="VersionStage"/>). A root with exactly one MAJOR.MINOR <c>schemaVersion</c>
+    /// that this reader does not support is INV-VER-1. A root with two or more <c>schemaVersion</c>
+    /// members, whatever their values, is INV-SCHEMA and never INV-VER-1. Anything else (malformed
+    /// JSON, a missing, non-string or non-MAJOR.MINOR version) is left for the deserialiser and the
+    /// post-read schemaVersion check to report.
     /// </summary>
     private static void CheckVersionFirst(ReadOnlySpan<byte> utf8Json)
     {
-        var reader = new Utf8JsonReader(utf8Json, new JsonReaderOptions { CommentHandling = JsonCommentHandling.Disallow });
-        try
+        RootVersion root = VersionStage.ScanRoot(utf8Json);
+        if (root.IsUnsupported)
         {
-            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
-            {
-                return;
-            }
-
-            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
-            {
-                bool isVersion = reader.ValueTextEquals("schemaVersion"u8);
-                if (!reader.Read())
-                {
-                    return;
-                }
-
-                if (isVersion)
-                {
-                    // Stage 1 speaks only for MAJOR.MINOR-shaped strings that are too new or not
-                    // major 1. Everything else is a schema error, reported after deserialisation.
-                    if (reader.TokenType == JsonTokenType.String &&
-                        reader.GetString() is { } schemaVersion &&
-                        SchemaVersionPolicy.Classify(schemaVersion) == SchemaVersionStatus.Unsupported)
-                    {
-                        throw new SchemaVersionException(SchemaVersionPolicy.UnsupportedMessage(schemaVersion));
-                    }
-
-                    return;
-                }
-
-                if (!reader.TrySkip())
-                {
-                    return;
-                }
-            }
+            throw new SchemaVersionException(SchemaVersionPolicy.UnsupportedMessage(root.Value!));
         }
-        catch (Exception ex) when (ex is (JsonException and not SchemaVersionException) or InvalidOperationException)
+
+        if (root.IsAmbiguous)
         {
-            // Malformed JSON or invalid UTF-8: the deserialiser reports it with a path.
+            throw new JsonException(AmbiguousVersionMessage);
         }
     }
+
+    internal const string AmbiguousVersionMessage =
+        "The root object has more than one schemaVersion member; a member name may appear only once (INV-SCHEMA).";
 }
 
 /// <summary>
