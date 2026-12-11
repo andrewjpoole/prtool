@@ -41,4 +41,22 @@ public sealed class RedactionBoundaryTests
         Assert.True(friends.Length == 0, $"PrTooling.Redaction.csproj must not grant InternalsVisibleTo to: {string.Join(", ", friends)}");
         Assert.False(assemblyAttributeItems, "Grant InternalsVisibleTo with an <InternalsVisibleTo> item so this test can see it.");
     }
+
+    [Fact]
+    public void RedactedText_is_declared_only_in_the_redaction_assembly()
+    {
+        // Redaction-spec test 40, construction clause (WI-R1): no other src assembly declares a type
+        // named RedactedText, so nothing else can pass off its own type as redacted text. The shape
+        // clauses (sealed, non-record, no visible setter or constructor) are in PrTooling.Redaction.Tests.
+        ReferenceRuleTests.RequireProject(DependencyRules.Redaction);
+
+        string[] declaredIn = RepoLayout.SrcProjects.Keys
+            .Order(StringComparer.Ordinal)
+            .SelectMany(p => LoadedAssemblies.Load(p).GetTypes()
+                .Where(t => t.Name == "RedactedText")
+                .Select(t => $"{p}: {t.FullName}"))
+            .ToArray();
+
+        Assert.Equal([$"{DependencyRules.Redaction}: PrTooling.Redaction.RedactedText"], declaredIn);
+    }
 }
