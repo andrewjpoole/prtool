@@ -270,4 +270,241 @@ public sealed class PurgeCommandTests
         Assert.Equal(PurgeCommand.RefusedExitCode, exitCode);
         Assert.Contains("nothing to purge", error, StringComparison.Ordinal);
     }
+
+    // ---- Faramir WI-06 B2-r: the targets are checked again after the confirmation, immediately
+    // before each delete. Each swap below happens inside ReadLine, i.e. while the prompt waits.
+
+    /// <summary>Runs <paramref name="duringPrompt"/> when purge reads the answer, then answers "purge".</summary>
+    private sealed class SwapWhileWaitingReader(Action duringPrompt) : TextReader
+    {
+        public bool Asked { get; private set; }
+
+        public override string? ReadLine()
+        {
+            Asked = true;
+            duringPrompt();
+            return PurgeCommand.ConfirmationWord;
+        }
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error, bool Asked)> RunSwappingAsync(CliHost host, Action duringPrompt)
+    {
+        var reader = new SwapWhileWaitingReader(duringPrompt);
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        int exitCode = await CliApp.RunAsync(["purge"], stdout, stderr, _ => null, host with { Input = reader });
+        return (exitCode, stdout.ToString(), stderr.ToString(), reader.Asked);
+    }
+
+    /// <summary>A directory outside the solution root holding a file that must survive.</summary>
+    private static (string Directory, string Sentinel) Victim(ConfigTestTree tree, string relative)
+    {
+        string directory = ConfigTestTree.CreatePrivateDirectory(Path.Combine(tree.Root, relative));
+        return (directory, tree.WriteFile(Path.Combine(directory, "precious.txt"), "keep"));
+    }
+
+    [Fact]
+    public async Task A_fixtures_parent_swapped_for_a_link_while_waiting_deletes_nothing_outside_the_root()
+    {
+        // Faramir Q04: fixtures/ becomes a link to victim/ (victim/raw exists) after the check.
+        using var tree = new ConfigTestTree();
+        (_, string prtool) = Populate(tree);
+        string victim = ConfigTestTree.CreatePrivateDirectory(Path.Combine(tree.Root, "victim"));
+        string precious = tree.WriteFile(Path.Combine(victim, "raw", "precious.txt"), "keep");
+        string fixtures = Path.Combine(tree.SolutionRoot, "fixtures");
+        string aside = Path.Combine(tree.Root, "fixtures-aside");
+
+        (int exitCode, string output, string error, bool asked) = await RunSwappingAsync(tree.Host(new FakeProcessRunner()), () =>
+        {
+            Directory.Move(fixtures, aside);
+            Directory.CreateSymbolicLink(fixtures, victim);
+        });
+
+        Assert.True(asked);
+        Assert.Equal(PurgeCommand.RefusedExitCode, exitCode);
+        Assert.True(File.Exists(precious), "victim/raw outside the root must survive");
+        Assert.True(Directory.Exists(Path.Combine(aside, "raw")), "the moved fixtures/raw is not deleted either");
+        Assert.True(File.Exists(Path.Combine(prtool, "redaction.key")), "nothing further is deleted after a refusal");
+        Assert.DoesNotContain("Deleted", output, StringComparison.Ordinal);
+        Assert.Contains(PurgeCommand.RealPath(Path.Combine(victim, "raw"))!, error, StringComparison.Ordinal);
+        Assert.Contains("changed while waiting", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_prtool_target_swapped_for_a_link_while_waiting_is_refused_and_the_link_target_survives()
+    {
+        using var tree = new ConfigTestTree();
+        (string raw, string prtool) = Populate(tree);
+        (string victim, string precious) = Victim(tree, "victim");
+        string aside = Path.Combine(tree.Root, "prtool-aside");
+
+        (int exitCode, string output, string error, bool asked) = await RunSwappingAsync(tree.Host(new FakeProcessRunner()), () =>
+        {
+            Directory.Move(prtool, aside);
+            Directory.CreateSymbolicLink(prtool, victim);
+        });
+
+        Assert.True(asked);
+        Assert.Equal(PurgeCommand.RefusedExitCode, exitCode);
+        Assert.True(File.Exists(precious), "the link target outside the root must survive");
+        Assert.True(File.Exists(Path.Combine(aside, "redaction.key")));
+        Assert.False(Directory.Exists(raw), "fixtures/raw was unchanged and is deleted before .prtool is re-checked");
+        Assert.Contains("Deleted " + Real(tree, "fixtures/raw"), output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Deleted " + Real(tree, ".prtool"), output, StringComparison.Ordinal);
+        Assert.Contains(PurgeCommand.RealPath(victim)!, error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_prtool_target_swapped_for_a_file_while_waiting_is_refused_and_the_file_survives()
+    {
+        using var tree = new ConfigTestTree();
+        (_, string prtool) = Populate(tree);
+        string aside = Path.Combine(tree.Root, "prtool-aside");
+
+        (int exitCode, _, string error, _) = await RunSwappingAsync(tree.Host(new FakeProcessRunner()), () =>
+        {
+            Directory.Move(prtool, aside);
+            File.WriteAllText(prtool, "a file");
+        });
+
+        Assert.Equal(PurgeCommand.RefusedExitCode, exitCode);
+        Assert.True(File.Exists(prtool));
+        Assert.Contains(Real(tree, ".prtool") + " is no longer a directory", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_root_link_retargeted_while_waiting_is_refused_and_nothing_is_deleted()
+    {
+        // The root is reached through a link (legitimate before the prompt); the link is pointed at a
+        // decoy solution while the prompt waits. Neither tree loses anything.
+        using var tree = new ConfigTestTree();
+        (string raw, string prtool) = Populate(tree);
+        string decoy = ConfigTestTree.CreatePrivateDirectory(Path.Combine(tree.Root, "decoy"));
+        string decoyRaw = tree.WriteFile(Path.Combine(decoy, "fixtures", "raw", "precious.txt"), "keep");
+        string decoyKey = tree.WriteFile(Path.Combine(decoy, ".prtool", "precious.txt"), "keep");
+        string linkedSolution = Path.Combine(tree.Root, "linked-solution");
+        Directory.CreateSymbolicLink(linkedSolution, tree.SolutionRoot);
+        string linkedStart = Path.Combine(linkedSolution, Path.GetRelativePath(tree.SolutionRoot, tree.StartDirectory));
+        var host = new CliHost(linkedStart, () => tree.Root, new FakeProcessRunner());
+
+        (int exitCode, string output, string error, bool asked) = await RunSwappingAsync(host, () =>
+        {
+            Directory.Delete(linkedSolution);
+            Directory.CreateSymbolicLink(linkedSolution, decoy);
+        });
+
+        Assert.True(asked);
+        Assert.Equal(PurgeCommand.RefusedExitCode, exitCode);
+        Assert.True(File.Exists(decoyRaw));
+        Assert.True(File.Exists(decoyKey));
+        Assert.True(Directory.Exists(raw));
+        Assert.True(Directory.Exists(prtool));
+        Assert.DoesNotContain("Deleted", output, StringComparison.Ordinal);
+        Assert.Contains(PurgeCommand.RealPath(decoy)!, error, StringComparison.Ordinal);
+    }
+
+    // ---- Elrond WI-06 N1/N2: link destinations that a prefix or case-insensitive compare would
+    // accept. Each is refused before the prompt and, separately, when swapped in while waiting.
+
+    public static TheoryData<string> NearMissDestinations() => ["inside-root", "sibling-root", "case-variant"];
+
+    private static bool CaseSensitive(ConfigTestTree tree)
+    {
+        tree.WriteFile(Path.Combine(tree.Root, "case-probe"), "x");
+        return !File.Exists(Path.Combine(tree.Root, "CASE-PROBE"));
+    }
+
+    /// <summary>
+    /// Makes the spelled fixtures/raw resolve to a near-miss directory holding a sentinel, and returns
+    /// the sentinel and the directory's real path. The caller has already moved any real fixtures/raw.
+    /// </summary>
+    private static (string Sentinel, string RealDestination) MakeNearMiss(ConfigTestTree tree, string kind)
+    {
+        string root = tree.SolutionRoot;
+        string fixtures = ConfigTestTree.CreatePrivateDirectory(Path.Combine(root, "fixtures"));
+        string link = Path.Combine(fixtures, "raw");
+        string destination;
+        switch (kind)
+        {
+            case "inside-root":
+                destination = ConfigTestTree.CreatePrivateDirectory(Path.Combine(root, "src", "keep-me"));
+                Directory.CreateSymbolicLink(link, destination);
+                break;
+            case "sibling-root":
+                // <root>-evil/fixtures/raw: its real path starts with the canonical root's text.
+                destination = ConfigTestTree.CreatePrivateDirectory(root + "-evil/fixtures/raw");
+                Directory.CreateSymbolicLink(link, destination);
+                break;
+            case "case-variant" when CaseSensitive(tree):
+                // Linux: <root>/FIXTURES/RAW is another directory whose path differs only in case.
+                destination = ConfigTestTree.CreatePrivateDirectory(Path.Combine(root, "FIXTURES", "RAW"));
+                Directory.CreateSymbolicLink(link, destination);
+                break;
+            case "case-variant":
+                // Case-insensitive volume (macOS default): the on-disk spelling is Fixtures/RAW, so
+                // the spelled fixtures/raw opens it and realpath returns the other case.
+                Directory.Move(fixtures, fixtures + "-tmp");
+                Directory.Move(fixtures + "-tmp", Path.Combine(root, "Fixtures"));
+                destination = ConfigTestTree.CreatePrivateDirectory(Path.Combine(root, "Fixtures", "RAW"));
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
+        }
+
+        string sentinel = tree.WriteFile(Path.Combine(destination, "precious.txt"), "keep");
+        string realDestination = PurgeCommand.RealPath(destination)!;
+        Assert.NotEqual(Real(tree, "fixtures/raw"), realDestination);
+        // The near-miss property each row relies on: a prefix compare or a case-insensitive compare
+        // would accept the destination.
+        if (kind == "case-variant")
+        {
+            Assert.Equal(Real(tree, "fixtures/raw"), realDestination, ignoreCase: true);
+        }
+        else
+        {
+            Assert.StartsWith(PurgeCommand.RealPath(tree.SolutionRoot)!, realDestination, StringComparison.Ordinal);
+        }
+        return (sentinel, realDestination);
+    }
+
+    [Theory]
+    [MemberData(nameof(NearMissDestinations))]
+    public async Task A_fixtures_raw_that_resolves_to_a_near_miss_is_refused_before_asking(string kind)
+    {
+        using var tree = new ConfigTestTree();
+        string prtool = Path.Combine(tree.SolutionRoot, ".prtool");
+        tree.WriteFile(Path.Combine(prtool, "redaction.key"), "x");
+        (string sentinel, string realDestination) = MakeNearMiss(tree, kind);
+
+        (int exitCode, string output, string error) = await RunAsync(tree, "purge\n");
+
+        AssertRefusedBeforeAsking(exitCode, output);
+        Assert.True(File.Exists(sentinel));
+        Assert.True(File.Exists(Path.Combine(prtool, "redaction.key")));
+        Assert.Contains(realDestination, error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(NearMissDestinations))]
+    public async Task A_fixtures_raw_swapped_for_a_near_miss_while_waiting_is_refused(string kind)
+    {
+        using var tree = new ConfigTestTree();
+        (string raw, string prtool) = Populate(tree);
+        string aside = Path.Combine(tree.Root, "raw-aside");
+        string sentinel = string.Empty;
+        string realDestination = string.Empty;
+
+        (int exitCode, string output, string error, bool asked) = await RunSwappingAsync(tree.Host(new FakeProcessRunner()), () =>
+        {
+            Directory.Move(raw, aside);
+            (sentinel, realDestination) = MakeNearMiss(tree, kind);
+        });
+
+        Assert.True(asked);
+        Assert.Equal(PurgeCommand.RefusedExitCode, exitCode);
+        Assert.True(File.Exists(sentinel), $"{kind}: the near-miss directory must survive");
+        Assert.True(File.Exists(Path.Combine(prtool, "redaction.key")), "nothing further is deleted after a refusal");
+        Assert.DoesNotContain("Deleted", output, StringComparison.Ordinal);
+        Assert.Contains(realDestination, error, StringComparison.Ordinal);
+    }
 }

@@ -67,6 +67,10 @@ public sealed class BugbotBlockTests
         // Isolates the residual-name check after a well-formed strip: two fragments join into a
         // marker once the block between them is removed.
         { "fragments that join into a marker", $"<!-- CURSOR{Start}x{End}_SUMMARY --> LEAK" },
+
+        // Elrond WI-06 N4: both residual-name checks ignore case. Lower case pins each of them.
+        { "malformed marker only, lower case", "A <!-- cursor_summary -> LEAK" },
+        { "fragments that join into a marker, lower case", $"<!-- cursor{Start}x{End}_summary --> LEAK" },
     };
 
     [Theory]

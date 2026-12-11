@@ -16,6 +16,9 @@ namespace PrTooling.Cli;
 /// below the root (for example a linked <c>fixtures/</c>), a target that is a file, or a real path
 /// that cannot be read refuses the whole purge: nothing is deleted, exit code 2, and the real path
 /// is printed so the user sees what the spelled path points at.</item>
+/// <item>After the confirmation, and immediately before each delete, the root and that target are
+/// checked again (<see cref="RecheckBeforeDelete"/>). Any change refuses that target and everything
+/// after it: exit code 2, the new real path is printed, and targets already deleted stay deleted.</item>
 /// <item>The listing and the "Deleted" lines print the real path, which is the path deleted.</item>
 /// <item>Only the exact line <c>purge</c> confirms (no trimming, no case folding). Anything else,
 /// including end of input, deletes nothing. There is no flag that skips the confirmation.</item>
@@ -113,6 +116,15 @@ internal static class PurgeCommand
 
         foreach (string target in existing)
         {
+            // Faramir WI-06 B2-r: the confirmation wait lasts as long as the user takes, so the checks
+            // above do not hold at delete time. Check again immediately before each delete.
+            string? changed = RecheckBeforeDelete(root, canonicalRoot, target);
+            if (changed is not null)
+            {
+                error.WriteLine($"error: refused: {changed}; it changed while waiting for confirmation. Nothing further was deleted.");
+                return RefusedExitCode;
+            }
+
             try
             {
                 Directory.Delete(target, recursive: true);
@@ -127,6 +139,51 @@ internal static class PurgeCommand
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// The re-check run immediately before deleting <paramref name="target"/> (a canonical target
+    /// path accepted before the prompt). The spelled root must still resolve to
+    /// <paramref name="canonicalRoot"/>; the target itself must still be a directory and not a link
+    /// (lstat); and its real path must still be <paramref name="target"/> exactly (ordinal), which
+    /// catches a link at any parent. Returns null when all hold, otherwise what changed, naming the
+    /// new real path. A residual window of microseconds remains between this check and
+    /// Directory.Delete's own walk of the path (threat model §5, purge residual).
+    /// </summary>
+    internal static string? RecheckBeforeDelete(string root, string canonicalRoot, string target)
+    {
+        string? rootNow = RealPath(root);
+        if (!string.Equals(rootNow, canonicalRoot, StringComparison.Ordinal))
+        {
+            return $"the solution root {root} now resolves to {rootNow ?? "(a real path that cannot be read)"}, not {canonicalRoot}";
+        }
+
+        if (!IsDirectoryAndNotLink(target))
+        {
+            return $"{target} is no longer a directory (removed, or replaced by a link or a file); it now resolves to {RealPath(target) ?? "(a real path that cannot be read)"}";
+        }
+
+        string? targetNow = RealPath(target);
+        if (!string.Equals(targetNow, target, StringComparison.Ordinal))
+        {
+            return $"{target} now resolves to {targetNow ?? "(a real path that cannot be read)"} (a symbolic link at a parent)";
+        }
+
+        return null;
+    }
+
+    /// <summary>lstat: true only for a directory that is not itself a symbolic link.</summary>
+    private static bool IsDirectoryAndNotLink(string path)
+    {
+        try
+        {
+            FileAttributes attributes = File.GetAttributes(path);
+            return (attributes & FileAttributes.Directory) != 0 && (attributes & FileAttributes.ReparsePoint) == 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
