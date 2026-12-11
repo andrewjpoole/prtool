@@ -66,12 +66,63 @@ public sealed partial class DetectorTests
         rows.Add(Aws("AKIA followed by '_'", $"key {awsUnderscore}_x", awsUnderscore));
         rows.Add(Keep("AKIA followed by an ASCII letter is kept", $"key {f.AwsAccessKey()}x end"));
         rows.Add(Keep("AKIA followed by a digit is kept", $"key {f.AwsAccessKey()}7 end"));
+        string awsStart = f.AwsAccessKey();
+        rows.Add(Aws("AKIA at the start of the line", $"{awsStart} end", awsStart));
+
+        // Entra: each non-alphanumeric member of the head class and of the body class, inside the secret.
+        foreach (char c in "_~.")
+        {
+            string s = f.NextAlnum(1) + c + f.NextAlnum(1) + "7Q" + "~" + f.NextAlnum(34);
+            rows.Add(Entra($"entra with '{c}' in the first three characters", $"value {s} end", s));
+        }
+
+        foreach (char c in "_~.-")
+        {
+            string s = f.NextAlnum(3) + "7Q" + "~" + f.NextAlnum(15) + c + f.NextAlnum(18);
+            rows.Add(Entra($"entra with '{c}' in the body", $"value {s} end", s));
+        }
+
+        // GitHub: each classic token kind.
+        foreach (char kind in "pousr")
+        {
+            string t = f.GitHubToken(kind);
+            rows.Add(GitHub($"gh{kind}_ token", $"tok {t} end", t));
+        }
+
+        // LLM key at the start of the line (the '^' alternative of the left boundary).
+        string sk = f.LlmKey();
+        rows.Add(Hit("sk- at the start of the line", $"{sk} end", sk, RedactionCategories.LlmApiKey, Severity.Critical, "tok.llm"));
         return Data(rows);
     }
 
     [Theory]
     [MemberData(nameof(TokenBoundRows))]
     public void R1_token_bounds(Row row) => Check(row);
+
+    // ---------------- Faramir tie-break ruling (§3.3, §4 step 4) ----------------
+
+    public static TheoryData<Row> TieBreakRows()
+    {
+        var f = new FakeSecretFactory(5200);
+        var rows = new List<Row>();
+        string storage88 = f.StorageKeyShape();
+        rows.Add(Hit("88-character AccountKey in a Storage string is AZURE_STORAGE_KEY", $"DefaultEndpointsProtocol=https;AccountName=acct;AccountKey={storage88};",
+            storage88, RedactionCategories.AzureStorageKey, Severity.Critical, "tok.azure-storage-key"));
+        string cosmos88 = f.StorageKeyShape();
+        rows.Add(Hit("88-character AccountKey in a Cosmos string is AZURE_STORAGE_KEY", $"AccountEndpoint=https://h.example/;AccountKey={cosmos88};",
+            cosmos88, RedactionCategories.AzureStorageKey, Severity.Critical, "tok.azure-storage-key"));
+        string storageShort = f.NextAlnum(40);
+        rows.Add(Hit("shorter AccountKey in a Storage string is AZURE_STORAGE_CONNSTR", $"DefaultEndpointsProtocol=https;AccountName=acct;AccountKey={storageShort};",
+            storageShort, RedactionCategories.AzureStorageConnectionString, Severity.Critical, RedactionDetectorIds.ConnectionStringAccountKey));
+        string cosmosShort = f.NextAlnum(40);
+        rows.Add(Hit("shorter AccountKey in a Cosmos string is AZURE_COSMOS_KEY", $"AccountEndpoint=https://h.example/;AccountKey={cosmosShort};",
+            cosmosShort, RedactionCategories.AzureCosmosKey, Severity.Critical, RedactionDetectorIds.ConnectionStringAccountKey));
+        return Data(rows);
+    }
+
+    [Theory]
+    [MemberData(nameof(TieBreakRows))]
+    public void Tie_break_section_3_2_wins_at_equal_severity(Row row) => Check(row);
 
     // ---------------- Faramir R2 / Elrond R2-1: §3.4 call and index skip ----------------
 
