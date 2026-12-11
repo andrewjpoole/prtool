@@ -50,18 +50,22 @@ internal static class DocumentStages
 
         using (document)
         {
-            IReadOnlyList<SchemaError> errors = Schemas.Evaluate(schemaId, document!.RootElement);
-            if (errors.Count > 0)
+            // Shape, then the typed-value rules (README §9.2 stage 2), which apply to every well-formed
+            // document whether or not the shape check passes; both are reported together.
+            JsonElement root2 = document!.RootElement;
+            IReadOnlyList<SchemaError> errors = Schemas.Evaluate(schemaId, root2);
+            IReadOnlyList<SchemaError> typed = Schemas.EvaluateTypedValues(schemaId, root2);
+            if (errors.Count > 0 || typed.Count > 0)
             {
-                violations.AddRange(errors.Select(e => new Violation(ViolationCodes.Schema, e.Pointer, e.Message)));
+                violations.AddRange(errors.Concat(typed).Select(e => new Violation(ViolationCodes.Schema, e.Pointer, e.Message)));
                 return null;
             }
         }
 
-        // Schema-valid documents the C# types cannot hold still fail closed as INV-SCHEMA: an integer
-        // above 2147483647 or written as 1.0 or 1e0, and a generatedAt, createdAt or updatedAt that is
-        // not an RFC 3339 date-time with an offset (the schema's "format" is an annotation only). The
-        // PrToolJson reader rejects the same documents, so a document that passes is one the tool can read.
+        // The typed read. The typed-value rules above are the contract, so a document that reaches here
+        // is one the C# types can hold, and this read is expected to succeed. If it ever fails, it still
+        // fails closed as INV-SCHEMA, at the System.Text.Json path of the failing value. The only failure
+        // without a path is one that is not about a value at all (no known input), reported at "".
         try
         {
             T? document2 = JsonSerializer.Deserialize(json, typeInfo);
@@ -70,13 +74,12 @@ internal static class DocumentStages
                 return document2;
             }
         }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException or FormatException or OverflowException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException or FormatException or OverflowException or NotSupportedException)
         {
-            string pointer = ex is JsonException je ? PointerFromPath(je.Path) : string.Empty;
             violations.Add(new Violation(
                 ViolationCodes.Schema,
-                pointer,
-                "is valid against the schema but cannot be read by this tool (an integer above 2147483647 or written with a fraction or exponent, or a date-time that is not RFC 3339 with an offset)."));
+                ex is JsonException je ? PointerFromPath(je.Path) : string.Empty,
+                "is valid against the schema and the typed-value rules but cannot be read by this tool."));
             return null;
         }
 

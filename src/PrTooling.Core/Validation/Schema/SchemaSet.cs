@@ -117,6 +117,31 @@ internal sealed class SchemaSet
         return errors;
     }
 
+    /// <summary>
+    /// README §9.2 stage 2 "Typed values": every instance value that a schema node of type
+    /// <c>integer</c> or with <c>format: date-time</c> applies to must also be one the C# types hold
+    /// exactly (<see cref="TypedValueRules"/>). Runs on any well-formed instance, whether or not
+    /// <see cref="Evaluate"/> passes, and reports each failing value once at its own pointer.
+    /// <para>
+    /// The walk follows every subschema that can apply to a value (<c>$ref</c>, <c>properties</c>,
+    /// <c>additionalProperties</c>, <c>items</c>, <c>allOf</c>, <c>anyOf</c>, <c>oneOf</c>,
+    /// <c>then</c>), without asking whether a branch matches; <c>if</c> and <c>not</c> are tests and are
+    /// not followed. In the v1 schemas a member name has one type wherever it appears, so following
+    /// every branch reports no value a matching branch would not.
+    /// </para>
+    /// </summary>
+    public IReadOnlyList<SchemaError> EvaluateTypedValues(string schemaId, JsonElement instance)
+    {
+        if (!_nodes.TryGetValue((schemaId, string.Empty), out Node? root))
+        {
+            throw new ArgumentException("No schema with that $id is loaded.", nameof(schemaId));
+        }
+
+        var errors = new List<SchemaError>();
+        root.CollectTypedValues(instance, string.Empty, errors, []);
+        return errors;
+    }
+
     internal static string Escape(string name) => name.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
 
     // Code points: a valid surrogate pair counts once; a lone surrogate counts once (ajv's ucs2length).
@@ -267,6 +292,7 @@ internal sealed class SchemaSet
         private Node[]? _oneOf;
         private Node? _not;
         private List<(string Name, string[] Required)>? _dependentRequired;
+        private string? _format;
 
         public string Id { get; } = id;
 
@@ -317,8 +343,12 @@ internal sealed class SchemaSet
                     case "$defs":
                         RequireKind(value, JsonValueKind.Object, name);
                         break;
-                    case "title" or "description" or "format":
+                    case "title" or "description":
                         RequireKind(value, JsonValueKind.String, name);
+                        break;
+                    case "format":
+                        RequireKind(value, JsonValueKind.String, name);
+                        _format = value.GetString();
                         break;
                     case "$ref":
                         RequireKind(value, JsonValueKind.String, name);
@@ -516,6 +546,61 @@ internal sealed class SchemaSet
             }
 
             return EvaluateApplicators(instance, at, errors) && valid;
+        }
+
+        // See EvaluateTypedValues. visited stops a $ref loop that does not descend into the instance.
+        public void CollectTypedValues(JsonElement instance, string at, List<SchemaError> errors, HashSet<(Node, string)> visited)
+        {
+            if (_boolean is not null || !visited.Add((this, at)))
+            {
+                return;
+            }
+
+            if (_types is not null && _types.Contains("integer") && instance.ValueKind == JsonValueKind.Number
+                && JsonNumber.From(instance).IsInteger && !TypedValueRules.IsInt32Literal(instance))
+            {
+                ReportOnce(errors, at, TypedValueRules.IntegerMessage);
+            }
+
+            if (_format == "date-time" && instance.ValueKind == JsonValueKind.String
+                && !TypedValueRules.IsDateTime(instance.GetString()!))
+            {
+                ReportOnce(errors, at, TypedValueRules.DateTimeMessage);
+            }
+
+            _ref?.CollectTypedValues(instance, at, errors, visited);
+            foreach (Node node in (_allOf ?? []).Concat(_anyOf ?? []).Concat(_oneOf ?? []))
+            {
+                node.CollectTypedValues(instance, at, errors, visited);
+            }
+
+            _then?.CollectTypedValues(instance, at, errors, visited);
+            if (instance.ValueKind == JsonValueKind.Object)
+            {
+                foreach (JsonProperty member in instance.EnumerateObject())
+                {
+                    Node? schema = _properties?.FirstOrDefault(p => string.Equals(p.Name, member.Name, StringComparison.Ordinal)).Schema
+                        ?? _additional;
+                    schema?.CollectTypedValues(member.Value, $"{at}/{Escape(member.Name)}", errors, visited);
+                }
+            }
+            else if (instance.ValueKind == JsonValueKind.Array && _items is not null)
+            {
+                int index = 0;
+                foreach (JsonElement item in instance.EnumerateArray())
+                {
+                    _items.CollectTypedValues(item, $"{at}/{index.ToString(CultureInfo.InvariantCulture)}", errors, visited);
+                    index++;
+                }
+            }
+        }
+
+        private static void ReportOnce(List<SchemaError> errors, string at, string message)
+        {
+            if (!errors.Contains(new SchemaError(at, message)))
+            {
+                errors.Add(new SchemaError(at, message));
+            }
         }
 
         private bool EvaluateApplicators(JsonElement instance, string at, List<SchemaError>? errors)

@@ -1688,6 +1688,56 @@
           "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
         },
         {
+          "input": "pr://a\tb",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a\u000bb",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a\fb",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a　b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
           "input": "pr://a😀",
           "valid": true,
           "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"

@@ -14,7 +14,8 @@ namespace PrTooling.Core.Validation;
 /// INV-COV-6 only for it; an anchor that fails INV-ANC-1 gets no line-count or span check; a group
 /// that fails INV-GRP-2 is out of the parent graph; INV-GRP-5 skips a group whose parent chain reaches
 /// an INV-GRP-3 cycle. A reference to an id that appears more than once counts as resolved: INV-ID-1
-/// reports that fault, and the rule following the reference does not.
+/// reports that fault, and the rule following the reference does not. Nor is it followed: a group with a
+/// duplicated parentId leaves the parent graph, and a duplicated inReplyToId ends the reply chain.
 /// </para>
 /// </summary>
 internal sealed class StoryInvariants
@@ -303,16 +304,17 @@ internal sealed class StoryInvariants
         }
     }
 
-    // INV-KIND-1 and INV-KIND-2.
+    // INV-KIND-1 and INV-KIND-2. "Added" and "deleted" are the README §3 definitions (oldPath or
+    // newPath is /dev/null), not the §4 status: a binary added file has status binary and is still added.
     private void CheckKind(Change change, DiffFileEntry file, List<UnitKey> units, string at)
     {
         string pointer = at + "/kind";
         switch (change.Kind)
         {
-            case ChangeKind.Add when !units.All(u => u.IsFile ? file.Status == DiffFileStatus.Added : u.Side == Side.Head):
+            case ChangeKind.Add when !units.All(u => u.IsFile ? file.OldPath == DiffRefs.DevNull : u.Side == Side.Head):
                 Add(ViolationCodes.Kind1, pointer, "is add, but the change covers units other than head-side lines or the file unit of an added file.");
                 break;
-            case ChangeKind.Delete when !units.All(u => u.IsFile ? file.Status == DiffFileStatus.Deleted : u.Side == Side.Base):
+            case ChangeKind.Delete when !units.All(u => u.IsFile ? file.NewPath == DiffRefs.DevNull : u.Side == Side.Base):
                 Add(ViolationCodes.Kind1, pointer, "is delete, but the change covers units other than base-side lines or the file unit of a deleted file.");
                 break;
             case ChangeKind.Rename when file.OldPath == file.NewPath || file.OldPath == DiffRefs.DevNull || file.NewPath == DiffRefs.DevNull:
@@ -377,7 +379,9 @@ internal sealed class StoryInvariants
 
             if (_groupIds.IsDuplicated(parentId))
             {
-                parent[g] = _groupIds.FirstOther(parentId, g);
+                // README §9.3 converse: resolved (INV-ID-1 reports it) but not followed. The group leaves
+                // the parent graph as for INV-GRP-2: no INV-GRP-3, nobody's sibling, no ancestors.
+                excluded[g] = true;
             }
             else if (!_groupIds.TryFirst(parentId, out int p))
             {
@@ -567,13 +571,10 @@ internal sealed class StoryInvariants
                 }
             }
 
+            // README §9.3 converse: a duplicated inReplyToId is resolved (INV-ID-1 reports it) but not
+            // followed, so the comment's reply chain ends here for the cycle check.
             if (comment.InReplyToId is not string parent || _commentIds.IsDuplicated(parent))
             {
-                if (comment.InReplyToId is string duplicated)
-                {
-                    replyTo[i] = _commentIds.FirstOther(duplicated, i);
-                }
-
                 continue;
             }
 
@@ -766,7 +767,4 @@ internal sealed class IdIndex
         index = -1;
         return false;
     }
-
-    /// <summary>For a duplicated id: the first index holding it that is not <paramref name="self"/>.</summary>
-    public int FirstOther(string id, int self) => _indexes[id].First(i => i != self);
 }
