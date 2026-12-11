@@ -1,0 +1,2164 @@
+{
+  "description": "RA-4 vectors for every pattern in docs/schema/prstory.v1.schema.json and reviewstate.v1.schema.json. \"valid\" is ajv 8 (2020-12, unicodeRegExp true, its default). Each location is the JSON pointer of the schema object holding \"pattern\". \"agree\" lists the engines that gave the same result (ajv u, ajv non-u, RegExp u, RegExp non-u). An input with an unpaired surrogate (which System.Text.Json cannot read as a string) is written as \"units\", its UTF-16 code units. Regenerate with node and check with check-pattern-vectors.cjs.",
+  "patterns": [
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/properties/schemaVersion",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$",
+      "vectors": [
+        {
+          "input": "1.0",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.1",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.10",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.01",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.00",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "01.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "2.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": ".0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.99999999999999999999",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "１.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n1.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " 1.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:reviewstate:1",
+      "location": "/properties/schemaVersion",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$",
+      "vectors": [
+        {
+          "input": "1.0",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.10",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.01",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "2.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n1.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " 1.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/properties/diffFingerprint",
+      "pattern": "^dfp1-[0-9a-f]{64}$",
+      "vectors": [
+        {
+          "input": "dfp1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "dfp1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "dfp1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "dfp1-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "dfp2-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "dfp1-0000000000000000000000000000000000000000000000000000000000000000",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "dfp1-0000000000000000000000000000000000000000000000000000000000000000\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "dfp1-0000000000000000000000000000000000000000000000000000000000000000 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\ndfp1-0000000000000000000000000000000000000000000000000000000000000000",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " dfp1-0000000000000000000000000000000000000000000000000000000000000000",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "dfp1-0000000000000000000000000000000000000000000000000000000000000000 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "dfp1-0000000000000000000000000000000000000000000000000000000000000000\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "dfp1-0000000000000000000000000000000000000000000000000000000000000000 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/$defs/id",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+      "vectors": [
+        {
+          "input": "a",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "A",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1a",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "-a",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a-b_c",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a.b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "é",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "c1",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "c1\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "c1 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\nc1",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " c1",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "c1 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "c1\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "c1 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/$defs/sha",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+      "vectors": [
+        {
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "gggggggggggggggggggggggggggggggggggggggg",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1111111111111111111111111111111111111111",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1111111111111111111111111111111111111111\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1111111111111111111111111111111111111111 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n1111111111111111111111111111111111111111",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " 1111111111111111111111111111111111111111",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1111111111111111111111111111111111111111 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1111111111111111111111111111111111111111\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1111111111111111111111111111111111111111 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "2222222222222222222222222222222222222222222222222222222222222222",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "2222222222222222222222222222222222222222222222222222222222222222\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "2222222222222222222222222222222222222222222222222222222222222222 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n2222222222222222222222222222222222222222222222222222222222222222",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " 2222222222222222222222222222222222222222222222222222222222222222",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "2222222222222222222222222222222222222222222222222222222222222222 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "2222222222222222222222222222222222222222222222222222222222222222\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "2222222222222222222222222222222222222222222222222222222222222222 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/$defs/path",
+      "pattern": "^(?!/)(?![\\s\\S]*//)(?![\\s\\S]*/$)(?!([\\s\\S]*/)?\\.{1,2}(/|$))[^\\\\\\u0000-\\u001f\\u007f]+$",
+      "vectors": [
+        {
+          "input": "a",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/b",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "/a",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a//b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": ".",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "..",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/./b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/../b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "..a",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a..",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": ".a",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a\\b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a\tb",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "ab",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "ab",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a😀",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a ",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a /..",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " /../x",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/ ..",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/b\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/b ",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\na/b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " a/b",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/b ",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/b\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/b ",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/$defs/prRef/properties/owner",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+      "vectors": [
+        {
+          "input": "a",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "A1",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a-b",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "-a",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a_b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a.b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "example-org",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "example-org\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "example-org ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\nexample-org",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " example-org",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "example-org ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "example-org\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "example-org ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/$defs/prRef/properties/repo",
+      "pattern": "^[A-Za-z0-9._-]{1,100}$",
+      "vectors": [
+        {
+          "input": "a",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": ".",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "..",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a.b_c-d",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "example-repo",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "example-repo\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "example-repo ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\nexample-repo",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " example-repo",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "example-repo ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "example-repo\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "example-repo ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/$defs/hunkRef",
+      "pattern": "^[hf]1-[0-9a-f]{16}$",
+      "vectors": [
+        {
+          "input": "h1-aaaaaaaaaaaaaaaa",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "f1-0000000000000000",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "g1-aaaaaaaaaaaaaaaa",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "h2-aaaaaaaaaaaaaaaa",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "h1-aaaaaaaaaaaaaaa",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "h1-aaaaaaaaaaaaaaaaa",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "h1-AAAAAAAAAAAAAAAA",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "h1-1111111111111111",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "h1-1111111111111111\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "h1-1111111111111111 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\nh1-1111111111111111",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " h1-1111111111111111",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "h1-1111111111111111 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "h1-1111111111111111\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "h1-1111111111111111 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/$defs/tag/anyOf/1",
+      "pattern": "^x-[a-z0-9]+(-[a-z0-9]+)*$",
+      "vectors": [
+        {
+          "input": "x-a",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x-a-b",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x-a1-2b",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x-",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x--a",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x-a-",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x-A",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "y-a",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x_a",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x-exp",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x-exp\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x-exp ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\nx-exp",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " x-exp",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x-exp ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x-exp\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "x-exp ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/$defs/actor/properties/name",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+      "vectors": [
+        {
+          "input": "a",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "A.b_c-d",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": ".a",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "-a",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a@b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "octocat",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "octocat\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "octocat ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\noctocat",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " octocat",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "octocat ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "octocat\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "octocat ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/$defs/link",
+      "pattern": "^(pr://[^\\s]+|comment://[A-Za-z][A-Za-z0-9_-]{0,63}|group://[A-Za-z][A-Za-z0-9_-]{0,63})$",
+      "vectors": [
+        {
+          "input": "pr://x",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr:// x",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a﻿b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://ab",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a b",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://a😀",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "comment://c1",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "comment://1c",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "comment://cddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "comment://cdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "group://g1",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "group://g.1",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "other://x",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://example-org/example-repo/42@2222222222222222222222222222222222222222/a",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://example-org/example-repo/42@2222222222222222222222222222222222222222/a\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://example-org/example-repo/42@2222222222222222222222222222222222222222/a ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\npr://example-org/example-repo/42@2222222222222222222222222222222222222222/a",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " pr://example-org/example-repo/42@2222222222222222222222222222222222222222/a",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://example-org/example-repo/42@2222222222222222222222222222222222222222/a ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://example-org/example-repo/42@2222222222222222222222222222222222222222/a\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "pr://example-org/example-repo/42@2222222222222222222222222222222222222222/a ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "comment://cm1",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "comment://cm1\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "comment://cm1 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\ncomment://cm1",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " comment://cm1",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "comment://cm1 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "comment://cm1\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "comment://cm1 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "group://g1\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "group://g1 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\ngroup://g1",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " group://g1",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "group://g1 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "group://g1\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "group://g1 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/$defs/producer/properties/promptVersion",
+      "pattern": "^[a-z0-9][a-z0-9-]*/[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "vectors": [
+        {
+          "input": "retro-author/0.1.0",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/1.2.3",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "-a/1.2.3",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "A/1.2.3",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/1.2",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/1.2.3.4",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a//1.2.3",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "a/x.2.3",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "retro-author/0.1.0\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "retro-author/0.1.0 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\nretro-author/0.1.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " retro-author/0.1.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "retro-author/0.1.0 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "retro-author/0.1.0\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "retro-author/0.1.0 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    },
+    {
+      "schema": "urn:prtool:schema:prstory:1",
+      "location": "/$defs/producer/properties/redactionPolicyVersion",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "vectors": [
+        {
+          "input": "1.0.0",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "10.20.30",
+          "valid": true,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0.0.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "v1.0.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0.x",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0.0\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0.0 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n1.0.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " 1.0.0",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0.0 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0.0\r",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "1.0.0 ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "\n",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": " ",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "﻿",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            55296
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "units": [
+            56320
+          ],
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        },
+        {
+          "input": "😀",
+          "valid": false,
+          "agree": "ajv-u ajv-nonu regexp-u regexp-nonu"
+        }
+      ]
+    }
+  ]
+}
