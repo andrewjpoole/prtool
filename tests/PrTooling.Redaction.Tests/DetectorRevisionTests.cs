@@ -261,14 +261,15 @@ public sealed partial class DetectorTests
         string nested = NestedIban(f);
         rows.Add(IbanHit("valid IBAN with a valid prefix is redacted whole", $"iban: {nested} end", nested));
 
-        // Each position of the ISO 13616 shape check: a part that passes mod-97 but has the wrong shape.
+        // Each position of the ISO 13616 shape check: a part that passes mod-97 and breaks exactly one
+        // position of the shape (so removing that one check, and only that one, redacts it).
         // The match starts at a valid-looking "XX12"; the part starts at the second group.
         foreach ((string name, string head) in new[]
         {
-            ("digit in position 1", "1BCD"),
-            ("digit in position 2", "A1CD"),
-            ("letter in position 3", "ABC1"),
-            ("letter in position 4", "AB1C"),
+            ("digit in position 1", "1B23"),
+            ("digit in position 2", "A123"),
+            ("letter in position 3", "ABC3"),
+            ("letter in position 4", "AB1D"),
         })
         {
             string part = FakeSecretFactory.WithMod97Tail(head + f.Chars("0123456789", 10));
@@ -534,4 +535,54 @@ public sealed partial class DetectorTests
     [Theory]
     [MemberData(nameof(EmailBoundRows))]
     public void R2_7_email_bounds_and_members(Row row) => Check(row);
+
+    // ---------------- Rows added from the mutation run (RA-1: each kills one surviving mutant) ----------------
+
+    public static TheoryData<Row> MutationGapRows()
+    {
+        var f = new FakeSecretFactory(6000);
+        var rows = new List<Row>();
+
+        rows.Add(Keep("AKIA after an upper-case letter is kept", $"key X{f.AwsAccessKey()} end"));
+        string cs = f.NextAlnum(20);
+        rows.Add(Hit("§3.3 value stops at whitespace", $"Server=db.example;AccountKey={cs} ;", cs, RedactionCategories.DbPassword, Severity.Critical, RedactionDetectorIds.ConnectionStringAccountKey));
+        rows.Add(Hit("§3.4 value stops at ','", "token = Kq7Wm2xPz9,next", "Kq7Wm2xPz9", RedactionCategories.GenericSecret, Severity.High, RedactionDetectorIds.KeywordAssignment));
+        string b32 = "AbCdEfGhIjKlMnOp" + "pOnMlKjIhGfEdCbA";
+        rows.Add(Hit("single quotes, 32 characters", $"v = '{b32}';", b32, RedactionCategories.HighEntropy, Severity.Low, RedactionDetectorIds.HighEntropyLiteral));
+        rows.Add(Keep("single quotes on an integrity line", $"  integrity: '{f.NextBase64(40)}'"));
+        rows.Add(Keep("single quotes on a PublicKey= line", $"PublicKey='{f.NextBase64(40)}'"));
+        rows.Add(Keep("allowlisted suffix in upper case", "Contact: jane@x.TEST today"));
+        rows.Add(Keep("mobile followed by another digit", "Call 071234567890 now"));
+        rows.Add(Keep("mobile after a letter", "Call x07123456789 now"));
+        rows.Add(Keep("sort code after a letter", "sortCode: x12-34-56"));
+        rows.Add(Keep("IBAN glued to lower-case letters", $"iban: {f.Iban("GB", 18)}xyz end"));
+        rows.Add(Keep("PAN glued to a letter", $"card: {f.LuhnDigits('4', 16)}x end"));
+        rows.Add(Keep("NI number glued to a letter", "ni: AB123456Cx"));
+        return Data(rows);
+    }
+
+    [Theory]
+    [MemberData(nameof(MutationGapRows))]
+    public void Mutation_gap_rows(Row row) => Check(row);
+
+    [Fact]
+    public void A_flag_adjacent_to_a_redacted_span_is_recorded_separately_and_not_redacted()
+    {
+        // A custom term ending at '-' is adjacent to the IP: the §4 merge joins adjacent redacting spans, but a
+        // flag-only span never joins a merge, so the IP stays visible with its own INFO record.
+        RedactedText result = new Redactor(KeyA(), ["acme-"]).Redact("host acme-8.8.4.4 up", File());
+
+        Assert.Matches(@"^host \[\[REDACTED:CUSTOM_TERM:[0-9a-f]{8}\]\]8\.8\.4\.4 up$", result.Text);
+        Assert.Equal(2, result.Records.Count);
+        Assert.Contains(result.Records, r => r.Category == RedactionCategories.PublicIp && !r.Redacted);
+    }
+
+    [Fact]
+    public void Custom_term_matches_do_not_overlap()
+    {
+        // Leftmost, then resume after the match (as a regex alternation would): "abab" in "ababab" is one match.
+        RedactedText result = new Redactor(KeyA(), ["abab"]).Redact("x ababab y", File());
+
+        Assert.Matches(@"^x \[\[REDACTED:CUSTOM_TERM:[0-9a-f]{8}\]\]ab y$", result.Text);
+    }
 }
