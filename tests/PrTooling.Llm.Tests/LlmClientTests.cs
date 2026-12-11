@@ -454,6 +454,22 @@ public sealed class LlmClientTests
     }
 
     [Fact]
+    public void The_production_transport_ignores_proxies_and_injects_no_trace_context()
+    {
+        // Faramir WI-08 B1 and A2. The real-socket check is in ProxyIsolationTests.
+        using SocketsHttpHandler handler = LlmHttp.CreatePrimaryHandler();
+
+        Assert.False(handler.UseProxy);
+        Assert.Null(handler.Proxy);
+
+        using Activity activity = new Activity("propagation-probe").SetIdFormat(ActivityIdFormat.W3C).AddBaggage("probe", "value").Start();
+        var injected = new List<string>();
+        Assert.NotNull(handler.ActivityHeadersPropagator);
+        handler.ActivityHeadersPropagator.Inject(activity, carrier: null, (_, name, _) => injected.Add(name));
+        Assert.Empty(injected);
+    }
+
+    [Fact]
     public async Task The_production_transport_does_not_follow_a_real_redirect_to_another_host()
     {
         // RA-4: verified in the consuming engine. A loopback "gateway" answers 302 with a Location on a

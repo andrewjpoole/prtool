@@ -21,9 +21,7 @@ public sealed class EphemeralKeyCallerTests
     /// <summary>The only allowed caller (with its nested compiler-generated types).</summary>
     private const string AllowedCaller = "PrTooling.Cli.LlmPingCommand";
 
-    private const string TargetNamespace = "PrTooling.Redaction";
-    private const string TargetType = nameof(RedactionKey);
-    private const string TargetMethod = nameof(RedactionKey.CreateEphemeral);
+    private static readonly IlTarget Target = new("PrTooling.Redaction", nameof(RedactionKey), nameof(RedactionKey.CreateEphemeral));
 
     [Fact]
     public void Only_llm_ping_calls_CreateEphemeral()
@@ -72,12 +70,15 @@ public sealed class EphemeralKeyCallerTests
         || caller.StartsWith($"{DependencyRules.Cli}: {AllowedCaller}/", StringComparison.Ordinal);
 
     /// <summary>"Namespace.Type[/Nested]::Method" for every method body that references the target.</summary>
-    internal static IEnumerable<string> Callers(string assemblyPath)
+    internal static IEnumerable<string> Callers(string assemblyPath) => Callers(assemblyPath, Target);
+
+    /// <summary>"Namespace.Type[/Nested]::Method" for every method body that references <paramref name="target"/>.</summary>
+    internal static IEnumerable<string> Callers(string assemblyPath, IlTarget target)
     {
         using FileStream stream = File.OpenRead(assemblyPath);
         using var pe = new PEReader(stream);
         MetadataReader reader = pe.GetMetadataReader();
-        HashSet<int> targets = TargetTokens(reader);
+        HashSet<int> targets = TargetTokens(reader, target);
         if (targets.Count == 0)
         {
             return [];
@@ -101,17 +102,25 @@ public sealed class EphemeralKeyCallerTests
         return callers;
     }
 
-    private static HashSet<int> TargetTokens(MetadataReader reader)
+    private static HashSet<int> TargetTokens(MetadataReader reader, IlTarget target)
     {
         var tokens = new HashSet<int>();
         foreach (MemberReferenceHandle handle in reader.MemberReferences)
         {
             MemberReference member = reader.GetMemberReference(handle);
-            if (reader.StringComparer.Equals(member.Name, TargetMethod)
-                && member.Parent.Kind == HandleKind.TypeReference)
+            if (!reader.StringComparer.Equals(member.Name, target.Member))
+            {
+                continue;
+            }
+
+            if (target.Type is null)
+            {
+                tokens.Add(MetadataTokens.GetToken(handle));
+            }
+            else if (member.Parent.Kind == HandleKind.TypeReference)
             {
                 TypeReference parent = reader.GetTypeReference((TypeReferenceHandle)member.Parent);
-                if (reader.StringComparer.Equals(parent.Namespace, TargetNamespace) && reader.StringComparer.Equals(parent.Name, TargetType))
+                if (reader.StringComparer.Equals(parent.Namespace, target.Namespace!) && reader.StringComparer.Equals(parent.Name, target.Type))
                 {
                     tokens.Add(MetadataTokens.GetToken(handle));
                 }
@@ -121,11 +130,12 @@ public sealed class EphemeralKeyCallerTests
         foreach (TypeDefinitionHandle typeHandle in reader.TypeDefinitions)
         {
             TypeDefinition type = reader.GetTypeDefinition(typeHandle);
-            if (reader.StringComparer.Equals(type.Namespace, TargetNamespace) && reader.StringComparer.Equals(type.Name, TargetType))
+            if (target.Type is null
+                || (reader.StringComparer.Equals(type.Namespace, target.Namespace!) && reader.StringComparer.Equals(type.Name, target.Type)))
             {
                 foreach (MethodDefinitionHandle methodHandle in type.GetMethods())
                 {
-                    if (reader.StringComparer.Equals(reader.GetMethodDefinition(methodHandle).Name, TargetMethod))
+                    if (reader.StringComparer.Equals(reader.GetMethodDefinition(methodHandle).Name, target.Member))
                     {
                         tokens.Add(MetadataTokens.GetToken(methodHandle));
                     }
@@ -200,8 +210,14 @@ public sealed class EphemeralKeyCallerTests
     }
 }
 
+/// <summary>
+/// A member the IL scan looks for. <see cref="Member"/> is the metadata name (a property getter is
+/// <c>get_Name</c>). With a null <see cref="Type"/>, any member of that name on any type matches.
+/// </summary>
+internal sealed record IlTarget(string? Namespace, string? Type, string Member);
+
 #pragma warning disable CA1812, CA1822 // Probe shapes exist only to be scanned.
-/// <summary>Self-test shapes for <see cref="EphemeralKeyCallerTests.Callers"/>. Never run.</summary>
+/// <summary>Self-test shapes for <see cref="EphemeralKeyCallerTests.Callers(string)"/>. Never run.</summary>
 internal sealed class EphemeralProbe
 {
     public RedactionKey Direct() => RedactionKey.CreateEphemeral();
