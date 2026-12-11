@@ -205,7 +205,9 @@ public sealed class PostReviewRuleTests
     [Fact]
     public void The_writer_reads_a_non_string_submitted_at_as_unreadable()
     {
-        JsonObject review = Synthetic.Review(T);
+        // PENDING, so a null-for-wrong-kind reading would be ignored (None) instead of Unknown:
+        // this isolates the "unexpected kind is unreadable" rule from the "null needs PENDING" rule.
+        JsonObject review = Synthetic.Review(T, PostReviewRule.PendingState);
         review["submitted_at"] = 1733054400;
         using var temp = new TempDir();
         SnapshotWriteResult result = SnapshotWriter.Write(temp.Raw, Synthetic.Input(reviews: new JsonArray(review), reviewComments: []));
