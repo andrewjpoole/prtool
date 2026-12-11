@@ -372,14 +372,25 @@ public sealed class PurgeCommandTests
         Assert.Contains(Real(tree, ".prtool") + " is no longer a directory", error, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_root_link_retargeted_while_waiting_is_refused_and_nothing_is_deleted()
+    [Theory]
+    [InlineData("sibling-root")]
+    [InlineData("case-variant")]
+    public async Task A_root_link_retargeted_while_waiting_is_refused_and_nothing_is_deleted(string kind)
     {
         // The root is reached through a link (legitimate before the prompt); the link is pointed at a
-        // decoy solution while the prompt waits. Neither tree loses anything.
+        // decoy solution while the prompt waits. Neither tree loses anything. The decoy's real path is
+        // one a prefix compare (<root>-decoy) or a case-insensitive compare (<parent>/SOLUTION) of
+        // the root would accept.
         using var tree = new ConfigTestTree();
+        if (kind == "case-variant" && !CaseSensitive(tree))
+        {
+            Assert.Skip("A case variant of the root is the same directory on a case-insensitive volume.");
+        }
+
         (string raw, string prtool) = Populate(tree);
-        string decoy = ConfigTestTree.CreatePrivateDirectory(Path.Combine(tree.Root, "decoy"));
+        string decoy = ConfigTestTree.CreatePrivateDirectory(kind == "case-variant"
+            ? Path.Combine(tree.Root, tree.SolutionRoot[(tree.Root.Length + 1)..].ToUpperInvariant())
+            : tree.SolutionRoot + "-decoy");
         string decoyRaw = tree.WriteFile(Path.Combine(decoy, "fixtures", "raw", "precious.txt"), "keep");
         string decoyKey = tree.WriteFile(Path.Combine(decoy, ".prtool", "precious.txt"), "keep");
         string linkedSolution = Path.Combine(tree.Root, "linked-solution");
@@ -416,39 +427,34 @@ public sealed class PurgeCommandTests
 
     /// <summary>
     /// Makes the spelled fixtures/raw resolve to a near-miss directory holding a sentinel, and returns
-    /// the sentinel and the directory's real path. The caller has already moved any real fixtures/raw.
+    /// the sentinel and the directory's real path. fixtures/ must not exist yet. The link is at the
+    /// fixtures/ parent, so the final component stays a real directory and only the real-path compare
+    /// (not the lstat check) can refuse it.
     /// </summary>
     private static (string Sentinel, string RealDestination) MakeNearMiss(ConfigTestTree tree, string kind)
     {
         string root = tree.SolutionRoot;
-        string fixtures = ConfigTestTree.CreatePrivateDirectory(Path.Combine(root, "fixtures"));
-        string link = Path.Combine(fixtures, "raw");
-        string destination;
-        switch (kind)
+        string fixtures = Path.Combine(root, "fixtures");
+        Assert.False(Path.Exists(fixtures));
+        string? linkedParent = kind switch
         {
-            case "inside-root":
-                destination = ConfigTestTree.CreatePrivateDirectory(Path.Combine(root, "src", "keep-me"));
-                Directory.CreateSymbolicLink(link, destination);
-                break;
-            case "sibling-root":
-                // <root>-evil/fixtures/raw: its real path starts with the canonical root's text.
-                destination = ConfigTestTree.CreatePrivateDirectory(root + "-evil/fixtures/raw");
-                Directory.CreateSymbolicLink(link, destination);
-                break;
-            case "case-variant" when CaseSensitive(tree):
-                // Linux: <root>/FIXTURES/RAW is another directory whose path differs only in case.
-                destination = ConfigTestTree.CreatePrivateDirectory(Path.Combine(root, "FIXTURES", "RAW"));
-                Directory.CreateSymbolicLink(link, destination);
-                break;
-            case "case-variant":
-                // Case-insensitive volume (macOS default): the on-disk spelling is Fixtures/RAW, so
-                // the spelled fixtures/raw opens it and realpath returns the other case.
-                Directory.Move(fixtures, fixtures + "-tmp");
-                Directory.Move(fixtures + "-tmp", Path.Combine(root, "Fixtures"));
-                destination = ConfigTestTree.CreatePrivateDirectory(Path.Combine(root, "Fixtures", "RAW"));
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
+            "inside-root" => Path.Combine(root, "src", "keep-me"),
+            "sibling-root" => root + "-evil/fixtures", // its real path starts with the root's text
+            "case-variant" when CaseSensitive(tree) => Path.Combine(root, "FIXTURES"), // Linux
+            "case-variant" => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
+        string destination;
+        if (linkedParent is null)
+        {
+            // Case-insensitive volume (macOS default): the on-disk spelling is Fixtures/RAW, so the
+            // spelled fixtures/raw opens it and realpath returns the other case.
+            destination = ConfigTestTree.CreatePrivateDirectory(Path.Combine(root, "Fixtures", "RAW"));
+        }
+        else
+        {
+            destination = ConfigTestTree.CreatePrivateDirectory(Path.Combine(linkedParent, "raw"));
+            Directory.CreateSymbolicLink(fixtures, linkedParent);
         }
 
         string sentinel = tree.WriteFile(Path.Combine(destination, "precious.txt"), "keep");
@@ -489,20 +495,21 @@ public sealed class PurgeCommandTests
     public async Task A_fixtures_raw_swapped_for_a_near_miss_while_waiting_is_refused(string kind)
     {
         using var tree = new ConfigTestTree();
-        (string raw, string prtool) = Populate(tree);
-        string aside = Path.Combine(tree.Root, "raw-aside");
+        (_, string prtool) = Populate(tree);
+        string aside = Path.Combine(tree.Root, "fixtures-aside");
         string sentinel = string.Empty;
         string realDestination = string.Empty;
 
         (int exitCode, string output, string error, bool asked) = await RunSwappingAsync(tree.Host(new FakeProcessRunner()), () =>
         {
-            Directory.Move(raw, aside);
+            Directory.Move(Path.Combine(tree.SolutionRoot, "fixtures"), aside);
             (sentinel, realDestination) = MakeNearMiss(tree, kind);
         });
 
         Assert.True(asked);
         Assert.Equal(PurgeCommand.RefusedExitCode, exitCode);
         Assert.True(File.Exists(sentinel), $"{kind}: the near-miss directory must survive");
+        Assert.True(Directory.Exists(Path.Combine(aside, "raw")), "the moved fixtures/raw is not deleted either");
         Assert.True(File.Exists(Path.Combine(prtool, "redaction.key")), "nothing further is deleted after a refusal");
         Assert.DoesNotContain("Deleted", output, StringComparison.Ordinal);
         Assert.Contains(realDestination, error, StringComparison.Ordinal);
