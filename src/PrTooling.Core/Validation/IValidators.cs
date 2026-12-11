@@ -23,6 +23,11 @@ public interface IStoryValidator
 /// ReviewState validation (README §8, §9.2): stages 1 and 2 as for a story, then, when a diff is
 /// supplied, INV-DIFF-2 on it (the run stops if it fails), then INV-RS-1 to INV-RS-3. Without a diff
 /// INV-RS-3 is not checked. There is no head-SHA input, so INV-RS-4 (a consumer rule) is never reported.
+/// <para>
+/// Pass <c>null</c> for "no diff". An empty <see cref="ReadOnlyMemory{T}"/> is an empty diff, which fails
+/// INV-RS-3 for every entry. C# converts a null <c>byte[]</c> to an empty, non-null memory (also
+/// inside <c>c ? bytes : null</c>), so never pass a possibly-null array directly.
+/// </para>
 /// </summary>
 public interface IReviewStateValidator
 {

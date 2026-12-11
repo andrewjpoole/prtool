@@ -56,33 +56,38 @@ public sealed class StoryValidator : IStoryValidator
     }
 
     /// <summary>INV-DIFF-3: all five fields equal, exactly (ordinal for strings).</summary>
-    internal static bool SamePrRef(PrRef a, PrRef b) => !PrRefDifferences(a, b).Any();
+    internal static bool SamePrRef(PrRef a, PrRef b) => PrRefDifferences(a, b).Count == 0;
 
-    private static IEnumerable<string> PrRefDifferences(PrRef a, PrRef b)
+    // A list, not an iterator: the compiler-generated iterator references System.Environment, which
+    // Core must not (ADR-0001 §4 purity scan).
+    private static List<string> PrRefDifferences(PrRef a, PrRef b)
     {
+        var differences = new List<string>();
         if (!string.Equals(a.Owner, b.Owner, StringComparison.Ordinal))
         {
-            yield return "owner";
+            differences.Add("owner");
         }
 
         if (!string.Equals(a.Repo, b.Repo, StringComparison.Ordinal))
         {
-            yield return "repo";
+            differences.Add("repo");
         }
 
         if (a.Number != b.Number)
         {
-            yield return "number";
+            differences.Add("number");
         }
 
         if (!string.Equals(a.BaseSha, b.BaseSha, StringComparison.Ordinal))
         {
-            yield return "baseSha";
+            differences.Add("baseSha");
         }
 
         if (!string.Equals(a.HeadSha, b.HeadSha, StringComparison.Ordinal))
         {
-            yield return "headSha";
+            differences.Add("headSha");
         }
+
+        return differences;
     }
 }

@@ -1,0 +1,147 @@
+using System.CommandLine;
+using PrTooling.Core.Validation;
+using PrTooling.Store;
+
+namespace PrTooling.Cli;
+
+/// <summary>
+/// <c>prtool validate</c> (M0-plan WI-04): validates a PrStory or a ReviewState with the Core validator
+/// (README §9).
+/// <list type="bullet">
+/// <item><c>--story &lt;file&gt; --snapshot &lt;dir&gt;</c>: the diff, the file lookup and the manifest
+/// prRef come from the snapshot through <see cref="IAuthorVisibleSnapshotReader"/>, so INV-DIFF-3 is
+/// checked. <c>--story &lt;file&gt; --diff &lt;file&gt;</c>: bare diff input; INV-DIFF-3 is not
+/// checked, and the output says so.</item>
+/// <item><c>--review-state &lt;file&gt;</c> with optional <c>--snapshot</c> or <c>--diff</c>; without
+/// either, INV-RS-3 is not checked.</item>
+/// </list>
+/// Violations go to standard output as <c>code pointer message</c>, one per line, in README §9.4
+/// order. They carry no file content: messages name positions, refs and counts only.
+/// Exit codes: 0 valid, 1 violations, 2 usage or I/O error (including a refused or missing snapshot).
+/// Only this command wires Store to the validator; Core never references Store.
+/// </summary>
+internal static class ValidateCommand
+{
+    public const string Name = "validate";
+    public const int ViolationsExitCode = 1;
+    public const int UsageExitCode = 2;
+
+    /// <summary>Refuse documents and diffs larger than this rather than reading them into memory.</summary>
+    internal const long MaxDocumentBytes = 32L * 1024 * 1024;
+    internal const long MaxDiffBytes = 128L * 1024 * 1024;
+
+    public static Command Create(CliHost host)
+    {
+        var story = new Option<string?>("--story") { Description = "PrStory JSON file to validate." };
+        var reviewState = new Option<string?>("--review-state") { Description = "ReviewState JSON file to validate." };
+        var snapshot = new Option<string?>("--snapshot") { Description = "Snapshot directory (fixtures/raw/<owner>/<repo>/<n>): supplies the diff, file contents and the prRef for INV-DIFF-3." };
+        var diff = new Option<string?>("--diff") { Description = "Bare unified diff file, instead of a snapshot. INV-DIFF-3 is then not checked." };
+
+        var command = new Command(Name, "Validate a PrStory or ReviewState against the schema and every INV-* rule. Exit 0 valid, 1 violations, 2 usage or I/O error.");
+        command.Options.Add(story);
+        command.Options.Add(reviewState);
+        command.Options.Add(snapshot);
+        command.Options.Add(diff);
+        command.SetAction(parseResult => Run(
+            host,
+            new Request(parseResult.GetValue(story), parseResult.GetValue(reviewState), parseResult.GetValue(snapshot), parseResult.GetValue(diff)),
+            parseResult.InvocationConfiguration.Output,
+            parseResult.InvocationConfiguration.Error));
+        return command;
+    }
+
+    internal sealed record Request(string? Story, string? ReviewState, string? Snapshot, string? Diff);
+
+    internal static int Run(CliHost host, Request request, TextWriter output, TextWriter error)
+    {
+        if ((request.Story is null) == (request.ReviewState is null))
+        {
+            return Usage(error, "give exactly one of --story or --review-state.");
+        }
+
+        if (request.Snapshot is not null && request.Diff is not null)
+        {
+            return Usage(error, "give --snapshot or --diff, not both.");
+        }
+
+        if (request.Story is not null && request.Snapshot is null && request.Diff is null)
+        {
+            return Usage(error, "--story needs --snapshot <dir> or --diff <file>.");
+        }
+
+        try
+        {
+            byte[] document = ReadFile(host, (request.Story ?? request.ReviewState)!, MaxDocumentBytes);
+            IAuthorVisibleSnapshotReader? reader = request.Snapshot is null ? null : AuthorVisibleSnapshot.Open(Absolute(host, request.Snapshot));
+            // Not a conditional expression: "c ? bytes : null" converts a null byte[] to an empty,
+            // non-null ReadOnlyMemory, which would mean "an empty diff" rather than "no diff".
+            ReadOnlyMemory<byte>? diff = null;
+            if (reader is not null)
+            {
+                diff = reader.ReadDiff();
+            }
+            else if (request.Diff is not null)
+            {
+                diff = ReadFile(host, request.Diff, MaxDiffBytes);
+            }
+            FileContentLookup? files = reader is null ? null : (side, path) => reader.TryReadFile(side, path);
+
+            ValidationResult result = request.Story is not null
+                ? StoryValidator.Instance.Validate(document, diff!.Value, reader?.PrRef, files)
+                : ReviewStateValidator.Instance.Validate(document, diff, files);
+
+            foreach (Violation violation in result.Violations)
+            {
+                output.WriteLine(violation.ToString());
+            }
+
+            if (request.Story is not null && !result.SnapshotBindingChecked && result.IsValid)
+            {
+                error.WriteLine("note: INV-DIFF-3 was not checked (bare --diff input, no snapshot prRef).");
+            }
+
+            if (request.ReviewState is not null && diff is null)
+            {
+                error.WriteLine("note: INV-RS-3 was not checked (no --snapshot or --diff).");
+            }
+
+            if (result.IsValid)
+            {
+                output.WriteLine("ok: valid");
+                return 0;
+            }
+
+            error.WriteLine($"{result.Violations.Count} violation(s).");
+            return ViolationsExitCode;
+        }
+        catch (Exception ex) when (ex is SnapshotException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            error.WriteLine("error: " + ex.Message);
+            return UsageExitCode;
+        }
+    }
+
+    private static int Usage(TextWriter error, string message)
+    {
+        error.WriteLine("error: " + message);
+        error.WriteLine("usage: prtool validate (--story <file> | --review-state <file>) [--snapshot <dir> | --diff <file>]");
+        return UsageExitCode;
+    }
+
+    private static string Absolute(CliHost host, string path) =>
+        Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(path, host.CurrentDirectory());
+
+    private static byte[] ReadFile(CliHost host, string path, long maxBytes)
+    {
+        string full = Absolute(host, path);
+        using FileStream stream = new(full, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (!stream.CanSeek || stream.Length > maxBytes)
+        {
+            throw new IOException($"{full} is not a regular file of at most {maxBytes} bytes.");
+        }
+
+        byte[] bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
+}

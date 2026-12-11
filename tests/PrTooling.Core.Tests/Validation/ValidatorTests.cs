@@ -30,6 +30,15 @@ public sealed class ValidatorTests
     }
 
     [Fact]
+    public void An_empty_diff_is_not_the_same_as_no_diff_and_fails_closed()
+    {
+        // No diff: INV-RS-3 is not checked. An empty diff: no path resolves, so every entry is INV-RS-3.
+        Assert.Empty(ReviewStateValidator.Instance.Validate(ExampleReviewState, null).Violations);
+        AssertOnly(ReviewStateValidator.Instance.Validate(ExampleReviewState, ReadOnlyMemory<byte>.Empty), ViolationCodes.Rs3);
+        AssertOnly(StoryValidator.Instance.Validate(ExampleStory, ReadOnlyMemory<byte>.Empty), ViolationCodes.Diff1);
+    }
+
+    [Fact]
     public void Matching_snapshot_pr_ref_is_valid_and_says_inv_diff_3_ran()
     {
         ValidationResult result = StoryValidator.Instance.Validate(ExampleStory, ExampleDiff, ExamplePrRef);
