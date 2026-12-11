@@ -1,0 +1,3 @@
+{
+  "description": "changes[2].reason ends with a lone high-surrogate escape at schemaVersion \"1.0\": an unpaired surrogate escape reports INV-SCHEMA at \"\" (README 9.2 stage 2)."
+}

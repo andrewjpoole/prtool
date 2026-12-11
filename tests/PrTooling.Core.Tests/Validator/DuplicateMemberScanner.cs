@@ -47,11 +47,11 @@ internal static class DuplicateMemberScanner
                     AdvanceArrayIndex(frames);
                     break;
                 case JsonTokenType.PropertyName:
-                    pending = new PendingMember(reader.GetString()!, reader.ValueIsEscaped);
+                    pending = new PendingMember(ReadString(ref reader), reader.ValueIsEscaped);
                     break;
                 default:
                     string value = reader.TokenType == JsonTokenType.String
-                        ? reader.GetString()!
+                        ? ReadString(ref reader)
                         : Encoding.UTF8.GetString(reader.ValueSpan);
                     Complete(frames, ref pending, found, value);
                     pending = null;
@@ -61,6 +61,20 @@ internal static class DuplicateMemberScanner
         }
 
         return found;
+    }
+
+    // README 9.2 stage 2: an unpaired surrogate escape is well formed but cannot be decoded, and GetString throws on
+    // it. Fall back to the raw (still escaped) token text, so such a string compares by its spelling.
+    private static string ReadString(ref Utf8JsonReader reader)
+    {
+        try
+        {
+            return reader.GetString()!;
+        }
+        catch (InvalidOperationException)
+        {
+            return Encoding.UTF8.GetString(reader.ValueSpan);
+        }
     }
 
     // Records the member whose name was just read, now that its value is known. The pending name stays set for an
