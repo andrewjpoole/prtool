@@ -28,3 +28,14 @@
 - Learned: a new consumer of a loader adds a dependency edge. Update "Depends on", the lane note and the graph together.
 - Learned: in decision records, attribute only the user's own words to the user. Label coordinator working rules as such in a dated Provenance line, not in the middle of Why.
 - Applied the retro A2 consistency pass (file name, keys, placeholder and test values, exit code, location rule) across PLAN, M0-plan, ADR, threat model and the template before hand-back.
+
+### 2026-12-10: Schema README §9 rulings for the WI-10 corpus (branch m0/schema-clarifications, 2525eac)
+- Learned: a contract that lists rules without saying which codes one fault produces leaves test authors to invent conventions. Every rule that restates another (umbrella codes) or consumes another's output (cascades) needs a stated reporting rule, and the stage order must be checked for unreachable branches (VER-1 MAJOR != 1 was dead behind the schemaVersion pattern; fixed by running VER-1 first).
+- Learned: scope lists ("comments, tour steps, pr:// links") inside a rule silently create asymmetries. Decide by node type: links are not anchors, so link failures are INV-LNK-1 only.
+- Applied: one corpus case changes (lnk-1-side-base-link-to-added-file drops INV-ANC-2). No schemaVersion change. Also aligned PLAN.md with T-CR-1 (prtool never reads the gh token).
+
+### 2026-12-10: W3-R3 revision on WI-03 (7f83314) and schema rulings for WI-04
+- Fixed PrLink: reject an empty last segment in parse (DecodePath) and in the constructor (so Format never emits one); RepoPath unchanged. 490 tests, 475 passed, 15 skipped. Mutations: parse check off -> 5 fail; ctor check off -> 2 fail.
+- Learned: `if (false)` as a mutation fails the -warnaserror build (CS0162 unreachable code) and looks like "0 failed". Mutate to a non-constant condition, and treat any build failure in a mutation run as invalid, never as a survivor.
+- Learned: when a parser builds its result through a validating constructor, removing the parser's own check can surface as an exception escaping TryParse rather than a false return. Keep the explicit parse check so TryParse never throws.
+- Ruled (decision 89a80e4e): $defs/path rejects a trailing '/' (correction to 1.0, pattern contradicted its description); duplicate member names are INV-SCHEMA, and a duplicated root schemaVersion is silent in stage 1. README change goes on m0/schema-clarifications; code goes in WI-04.
