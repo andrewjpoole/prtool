@@ -42,7 +42,7 @@ src/
   PrTooling.Store.Evaluation/    M0. Evaluation-only snapshot types and reader (reviews, inline
                                  comments, issue comments, post-review commits). Separate
                                  assembly so the boundary is enforced by references (section 4).
-  PrTooling.Llm/                 M0. Microsoft.Extensions.AI pipeline over the LiteLLM gateway:
+  PrTooling.Llm/                 M0. BCL-only LLM client (section 5) over the LiteLLM gateway:
                                  config from ANTHROPIC_* environment variables (HTTPS + host
                                  allowlist), retry/timeout, response cache,
                                  token/cost logging, egress audit, redacted capture, endpoint
@@ -63,7 +63,7 @@ tests/
   PrTooling.Redaction.Tests/     detector cases, line-preservation/idempotence properties, fuzz, canaries
   PrTooling.GitHub.Tests/        process wrapper against a fake runner; no live gh in CI
   PrTooling.Store.Tests/         snapshot layout, path-safety, type split
-  PrTooling.Llm.Tests/           pipeline against a fake IChatClient / fake HTTP handler; no live LLM in CI
+  PrTooling.Llm.Tests/           client against a fake HTTP handler; no live LLM in CI
   PrTooling.Cli.Tests/           command parsing, exit codes, error messages
   PrTooling.Architecture.Tests/  assembly-reference rules (section 4)
 docs/
@@ -169,8 +169,8 @@ Packages (versions are pinned by Gimli at scaffold time to the latest stable rel
 
 | Purpose | Package(s) | Why / alternatives rejected |
 |---|---|---|
-| LLM abstraction | `Microsoft.Extensions.AI`, plus one provider adapter behind `IChatClient`: `Microsoft.Extensions.AI.OpenAI` + `OpenAI` if the gateway serves an OpenAI-compatible endpoint, otherwise an Anthropic Messages adapter (package chosen and licence-checked by Galadriel) | PLAN §4.3 prefers `IChatClient`. Galadriel confirms at M0 which format the user's gateway accepts (M0-plan WI-08 acceptance); the rest of the pipeline does not depend on the answer. Middleware (`ChatClientBuilder`) gives us a clean place for the cache, capture and telemetry decorators. Rejected: Semantic Kernel (more surface than we need). |
-| HTTP resilience | `Microsoft.Extensions.Http.Resilience` | Standard retry, timeout and circuit-breaker behaviour. Only one layer may retry: turn off the provider SDK's own retry policy, or ours. Galadriel picks which and documents it. |
+| LLM client | **None (BCL only)**: `HttpClient` over `SocketsHttpHandler` and `System.Text.Json`. The public `PrTooling.Llm.LlmClient` takes prompt content only as `RedactedText`; an internal adapter speaks the gateway's format (Anthropic Messages shipped in WI-08; Galadriel confirms the gateway's format in WI-08 (d)). | Amended 2026-12-11 (Gandalf ruling on the WI-08 deviation; was `Microsoft.Extensions.AI` behind `IChatClient`). `IChatClient` takes `ChatMessage` text as `string`, so a public `IChatClient` cannot carry the redaction-spec E2 type guarantee; it could only sit internal behind a `RedactedText` facade, and then its value is the middleware ecosystem, which M0 would not use: the cache needs our own key (T-EG-4), `UseOpenTelemetry()` puts content in spans if sensitive data is switched on, and a provider SDK brings its own retry and redirect handling. Decorators (cache, capture) wrap an internal interface extracted from `LlmClient`, never an `HttpMessageHandler`. Revisit (ADR amendment, `IChatClient` internal only) if M1 needs tool calls, streaming or `Microsoft.Extensions.AI.Evaluation` for the judge. Rejected: Semantic Kernel (more surface than we need). |
+| HTTP resilience | **None (BCL only)**: `LlmClient`'s own attempt loop is the one retry layer | Amended 2026-12-11 (was `Microsoft.Extensions.Http.Resilience`). The standard pipeline retries POST and timeouts by default, and both would have to be switched off for T-EG-4 (a timed-out call may already be billed). The loop builds a fresh request per attempt, retries at most twice, and retries only a failure to connect and 408, 429, 503 and 529; a timeout, 502 and 504 are not retried. The primary handler does not retry and does not follow redirects. Nothing else may retry; adding a resilience handler or SDK policy needs an ADR amendment. |
 | CLI | `System.CommandLine` (2.x stable) | First-party and now stable. Rejected: Spectre.Console.Cli (nicer output, but a second opinionated framework). |
 | Hosting / DI / config / logging | `Microsoft.Extensions.Hosting` and friends | Gives the same composition model in the CLI now and in Web.Api later. |
 | JSON | `System.Text.Json` with source generation | In the box. Fast. Lets us set strict `JsonUnmappedMemberHandling.Disallow`. |
@@ -187,7 +187,7 @@ Rejected for M0: SQLite. JSON sidecar files are enough for snapshots and stories
 
 - Each library declares one `ActivitySource` and one `Meter`, named after its assembly (`PrTooling.GitHub`, `PrTooling.Llm`, ...). Libraries never configure exporters.
 - `PrTooling.Cli` (and later `Web.Api`) is the only place that configures the OpenTelemetry SDK. By default it uses no exporter. `--otel console` writes to the console, and `OTEL_EXPORTER_OTLP_ENDPOINT` sends to a local collector (for example the Aspire dashboard). Traces can also be written as files under `.prtool/traces/`.
-- Spans: `gh.invoke` (args with sensitive values redacted, exit code, duration), `snapshot.fetch`, `diff.parse`, `story.validate`, `llm.chat` (from `UseOpenTelemetry()` in M.E.AI, with **sensitive data capture disabled**), `llm.cache` (hit or miss).
+- Spans: `gh.invoke` (args with sensitive values redacted, exit code, duration), `snapshot.fetch`, `diff.parse`, `story.validate`, `llm.chat` (from `PrTooling.Llm`'s own `ActivitySource`: `gen_ai.*` model and token tags only, no URL, headers, prompt or reply), `llm.cache` (hit or miss).
 - Metrics: `llm.tokens.input`, `llm.tokens.output`, `llm.cost` (tagged with model and prompt version), `gh.calls`.
 - Telemetry must not carry prompt or response bodies, file contents, headers, tokens or keys (redaction-spec E5). Debug capture of prompts and responses is a separate, redacted, opt-in, local-only channel (`.prtool/debug/`). The egress audit (`.prtool/audit/egress.jsonl`: hashes and counts, no content) is also separate. Neither is telemetry.
 
@@ -244,6 +244,6 @@ Analysis (heuristics classifier, Roslyn), Authoring (retro-author prompts), Scor
 
 ## 11. Consequences
 
-- Positive: invariants are enforced by the compiler and CI rather than by convention. The two-viewer comparison stays fair because neither viewer holds logic. The LLM pipeline can be swapped (`IChatClient`).
+- Positive: invariants are enforced by the compiler and CI rather than by convention. The two-viewer comparison stays fair because neither viewer holds logic. The gateway format can be swapped (an internal adapter behind `LlmClient`).
 - Negative: there are more projects and more ceremony (lock files, CPM) at the start. Gimli carries most of M0 (see the risk note in `docs/M0-plan.md`).
 - Follow-ups: we will need ADR-0002 (viewer comparison criteria, M1) and an ADR on where `PrStory` lives in a real workflow (PLAN §11.2), plus the form-factor ADR (M5).
