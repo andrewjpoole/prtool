@@ -147,8 +147,14 @@ internal static class PurgeCommand
     /// <paramref name="canonicalRoot"/>; the target itself must still be a directory and not a link
     /// (lstat); and its real path must still be <paramref name="target"/> exactly (ordinal), which
     /// catches a link at any parent. Returns null when all hold, otherwise what changed, naming the
-    /// new real path. A residual window of microseconds remains between this check and
-    /// Directory.Delete's own walk of the path (threat model §5, purge residual).
+    /// new real path. A residual window remains after this check, and it lasts as long as
+    /// Directory.Delete's whole recursive walk. A parent swapped for a link during the walk
+    /// redirects the rest of the delete, and the walk follows links at every level, so it can
+    /// reach any directory the user can write. This is accepted only because no other user is
+    /// assumed to be able to write the solution root, fixtures/ or .prtool, and a same-user process
+    /// could already delete those paths. The real fix is a handle-based delete (openat with
+    /// O_NOFOLLOW, then unlinkat relative to the handle), on the hardening backlog (Faramir A-2;
+    /// threat model §5, purge residual).
     /// </summary>
     internal static string? RecheckBeforeDelete(string root, string canonicalRoot, string target)
     {
