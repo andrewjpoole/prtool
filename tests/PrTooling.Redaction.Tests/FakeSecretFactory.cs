@@ -75,6 +75,99 @@ internal sealed class FakeSecretFactory(int seed)
         return [.. lines];
     }
 
+    /// <summary>A random digit string whose last digit makes it pass Luhn. Never a published test PAN by construction of the seed.</summary>
+    public string LuhnDigits(char first, int length)
+    {
+        string body = first + Chars(Digits, length - 2);
+        for (char check = '0'; check <= '9'; check++)
+        {
+            if (LuhnSum(body + check) % 10 == 0)
+            {
+                return body + check;
+            }
+        }
+
+        throw new InvalidOperationException("unreachable");
+    }
+
+    /// <summary>The same digits with the check digit changed, so Luhn fails.</summary>
+    public static string BreakLuhn(string digits) =>
+        digits[..^1] + (char)('0' + ((digits[^1] - '0' + 1) % 10));
+
+    private static int LuhnSum(string digits)
+    {
+        int sum = 0;
+        for (int i = 0; i < digits.Length; i++)
+        {
+            int d = digits[digits.Length - 1 - i] - '0';
+            if (i % 2 == 1)
+            {
+                d = d * 2 > 9 ? (d * 2) - 9 : d * 2;
+            }
+
+            sum += d;
+        }
+
+        return sum;
+    }
+
+    /// <summary>A compact IBAN with correct ISO 13616 check digits over a random upper-alnum BBAN.</summary>
+    public string Iban(string country, int bbanLength, bool digitsOnly = false)
+    {
+        string bban = digitsOnly ? Chars(Digits, bbanLength) : Chars(Upper, 4) + Chars(Digits, bbanLength - 4);
+        string check = (98 - Mod97(bban + country + "00")).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+        return country + check + bban;
+    }
+
+    /// <summary>The same IBAN with its check digits changed, so mod-97 fails.</summary>
+    public static string BreakIban(string iban)
+    {
+        int check = int.Parse(iban.AsSpan(2, 2), System.Globalization.CultureInfo.InvariantCulture);
+        return iban[..2] + ((check % 97) + 1).ToString("00", System.Globalization.CultureInfo.InvariantCulture) + iban[4..];
+    }
+
+    /// <summary>Groups a compact value in fours, separated by <paramref name="separator"/>.</summary>
+    public static string Grouped(string compact, char separator = ' ') =>
+        string.Join(separator, compact.Chunk(4).Select(c => new string(c)));
+
+    /// <summary>
+    /// ISO 13616 check computed independently of the implementation (BigInteger over the rearranged
+    /// digits), so test data never depends on the code under test.
+    /// </summary>
+    public static bool IsMod97Valid(string compact) => compact.Length > 4 && Mod97(compact[4..] + compact[..4]) == 1;
+
+    /// <summary>
+    /// Appends the two digits that make <c>head + body + dd</c> pass mod-97 (any four leading characters,
+    /// so parts with a digit or letter in an unusual position can be built).
+    /// </summary>
+    public static string WithMod97Tail(string headAndBody)
+    {
+        for (int dd = 0; dd < 100; dd++)
+        {
+            string candidate = headAndBody + dd.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+            if (IsMod97Valid(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new InvalidOperationException("unreachable: 100 consecutive values cover every residue mod 97");
+    }
+
+    /// <summary>A Luhn check over any digit string (independent of the implementation).</summary>
+    public static bool IsLuhnValid(string digits) => LuhnSum(digits) % 10 == 0;
+
+    private static int Mod97(string value)
+    {
+        var digits = new StringBuilder();
+        foreach (char c in value)
+        {
+            digits.Append(char.IsAsciiDigit(c) ? c.ToString() : (c - 'A' + 10).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        return (int)(System.Numerics.BigInteger.Parse(digits.ToString(), System.Globalization.CultureInfo.InvariantCulture) % 97);
+    }
+
     public static string PemBegin(string kind = "") => Dashes + "BEGIN " + kind + "PRIVATE" + " KEY" + Dashes;
 
     public static string PemEnd(string kind = "") => Dashes + "END " + kind + "PRIVATE" + " KEY" + Dashes;

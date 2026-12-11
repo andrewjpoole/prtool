@@ -7,7 +7,7 @@ public static class RedactionPolicy
     /// The redaction policy version. Bump the minor version for any detector, allowlist or limit
     /// change, and the major version for a placeholder-format change.
     /// </summary>
-    public const string RedactionPolicyVersion = "1.0.0";
+    public const string RedactionPolicyVersion = "1.1.0";
 
     /// <summary>
     /// Line length cap in UTF-16 code units (§3.9). Longer lines are UNSCANNABLE. Placeholders
