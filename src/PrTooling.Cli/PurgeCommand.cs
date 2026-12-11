@@ -59,7 +59,9 @@ internal static class PurgeCommand
         foreach (string target in Targets)
         {
             string spelled = root + "/" + target;
-            if (!ExistsWithoutFollowing(spelled) && !Directory.Exists(spelled) && !File.Exists(spelled))
+            // File.Exists is also true for a dangling link (.NET falls back to lstat), which then
+            // fails realpath below and refuses the purge.
+            if (!Directory.Exists(spelled) && !File.Exists(spelled))
             {
                 continue;
             }
@@ -126,8 +128,6 @@ internal static class PurgeCommand
 
         return 0;
     }
-
-    private static bool ExistsWithoutFollowing(string path) => new FileInfo(path).LinkTarget is not null;
 
     /// <summary>
     /// realpath(3): every link resolved, on-disk spelling. Null when it fails or on an operating
