@@ -1,0 +1,3 @@
+{
+  "description": "A ReviewState root with schemaVersion \"1.0\" then \"2.0\": INV-SCHEMA only, never INV-VER-1. A last-member-wins reader would see 2.0 (README 1, 9.2)."
+}

@@ -1,0 +1,3 @@
+{
+  "description": "A ReviewState root with schemaVersion \"1.0\" twice: stage 1 is silent when the root has two or more schemaVersion members, and the duplicate reports INV-SCHEMA even though every value is supported (README 1, 9.2)."
+}
