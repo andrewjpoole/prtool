@@ -136,6 +136,20 @@ public sealed class MalformedInputTests
 
     [Theory]
     [MemberData(nameof(Kinds))]
+    public void A_64_deep_version_1_0_document_reaches_the_schema_check(DocumentKind kind)
+    {
+        // Elrond A4: stage 2's own load must accept 64 levels too, so the failure is the schema's
+        // (an unknown member), not "malformed".
+        string text = ExampleText(kind).TrimEnd();
+        string document = text[..^1] + ",\"x\":" + new string('[', 63) + new string(']', 63) + "}";
+
+        Violation violation = Assert.Single(Validate(kind, document).Violations);
+        Assert.Equal((ViolationCodes.Schema, string.Empty), (violation.Code, violation.Pointer));
+        Assert.Contains("does not allow", violation.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
     public void Nesting_65_deep_in_objects_is_inv_schema(DocumentKind kind)
     {
         static string Nested(int objects) => "{\"schemaVersion\":\"2.0\",\"x\":" + string.Concat(Enumerable.Repeat("{\"a\":", objects - 1)) + "{}" + new string('}', objects - 1) + "}";

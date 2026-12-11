@@ -301,6 +301,12 @@ public sealed class ValidateCommandTests : IDisposable
 
         Assert.Equal(exitCode, actual);
         Assert.Equal(exitCode == 2, error.Contains("is not a regular file of at most 33554432 bytes", StringComparison.Ordinal));
+        if (exitCode == 2)
+        {
+            // The whole of standard error: the message and nothing else (no stack trace, no content).
+            Assert.Equal($"error: {story} is not a regular file of at most 33554432 bytes.\n", error);
+        }
+
         Assert.Equal(exitCode == 1, output.StartsWith("INV-SCHEMA \"\" ", StringComparison.Ordinal));
     }
 

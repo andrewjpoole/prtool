@@ -218,12 +218,14 @@ public sealed class TypedValueTests
                 "if": { "if": { "type": "integer" } },
                 "not": { "not": { "type": "integer" } },
                 "items": { "items": { "type": "integer" } },
-                "extra": { "additionalProperties": { "type": "integer" } }
+                "extra": { "additionalProperties": { "type": "integer" } },
+                "email": { "format": "email" },
+                "number": { "type": "number" }
               }
             }
             """]);
         using JsonDocument instance = JsonDocument.Parse("""
-            {"ref":1.0,"all":1.0,"any":1.0,"one":"x","then":"y","if":1.0,"not":1.0,"items":[1,2e0],"extra":{"k":3.0}}
+            {"ref":1.0,"all":1.0,"any":1.0,"one":"x","then":"y","if":1.0,"not":1.0,"items":[1,2e0],"extra":{"k":3.0},"email":"x","number":1.0}
             """);
 
         Assert.Equal(
@@ -240,6 +242,17 @@ public sealed class TypedValueTests
         using JsonDocument instance = JsonDocument.Parse("1.0");
 
         Assert.Equal([string.Empty], set.EvaluateTypedValues("urn:test:twice", instance.RootElement).Select(e => e.Pointer));
+    }
+
+    [Fact]
+    public void The_typed_value_walk_stops_on_a_ref_loop_that_does_not_descend()
+    {
+        SchemaSet set = SchemaSet.Load(["""
+            { "$id": "urn:test:loop", "type": "integer", "anyOf": [ { "$ref": "#" } ] }
+            """]);
+        using JsonDocument instance = JsonDocument.Parse("1.0");
+
+        Assert.Equal([string.Empty], set.EvaluateTypedValues("urn:test:loop", instance.RootElement).Select(e => e.Pointer));
     }
 
     [Fact]

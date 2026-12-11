@@ -104,6 +104,39 @@ public sealed class EvaluatorClauseTests
         Assert.Contains("does not match the schema pattern", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Dependent_required_checks_every_need()
+    {
+        // Elrond A5 (not reachable with the v1 schemas, which name one need each).
+        SchemaSet set = Load("""{ "dependentRequired": { "s": ["a", "b"] } }""");
+
+        Assert.Empty(Evaluate(set, """{"s":1,"a":1,"b":1}"""));
+        Assert.Contains("must also have \"b\"", Assert.Single(Evaluate(set, """{"s":1,"a":1}""")).Message, StringComparison.Ordinal);
+        Assert.Contains("must also have \"a\"", Assert.Single(Evaluate(set, """{"s":1,"b":1}""")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Boolean_type_accepts_true_and_false()
+    {
+        // Elrond A5: boolean false.
+        SchemaSet set = Load("""{ "type": "boolean" }""");
+
+        Assert.Empty(Evaluate(set, "true"));
+        Assert.Empty(Evaluate(set, "false"));
+        Assert.Single(Evaluate(set, "0"));
+    }
+
+    [Fact]
+    public void Additional_properties_never_apply_to_a_declared_member()
+    {
+        // Whatever the member name's length: a declared member is checked by its own schema only.
+        string name = new('n', 1001);
+        SchemaSet set = Load($$"""{ "properties": { "{{name}}": { "type": "integer" } }, "additionalProperties": false }""");
+
+        Assert.Empty(Evaluate(set, $$"""{"{{name}}":1}"""));
+        Assert.Single(Evaluate(set, $$"""{"{{name}}":1,"x":1}"""));
+    }
+
     private static string WithTour(string tour)
     {
         JsonObject root = JsonNode.Parse(ExampleStory)!.AsObject();
