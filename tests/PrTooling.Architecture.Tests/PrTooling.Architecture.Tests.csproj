@@ -13,4 +13,9 @@
     <ProjectReference Include="..\..\src\PrTooling.Llm\PrTooling.Llm.csproj" />
     <ProjectReference Include="..\..\src\PrTooling.Cli\PrTooling.Cli.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The one snapshot-field-allowlist parser, shared with Store.Tests (WI-06 (h)). -->
+    <Compile Include="..\Shared\SnapshotFieldAllowlistDoc.cs" Link="Shared\SnapshotFieldAllowlistDoc.cs" />
+  </ItemGroup>
 </Project>
