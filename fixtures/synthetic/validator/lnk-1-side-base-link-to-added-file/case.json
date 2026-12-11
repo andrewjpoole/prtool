@@ -1,0 +1,3 @@
+{
+  "description": "A ?side=base link to an added file: the file has no base side. A link is not an anchor in the document, so this reports INV-LNK-1 only, never INV-ANC-2 (README 7.3, 9.3)."
+}

@@ -1,0 +1,11 @@
+{
+  "violations": [
+    {
+      "code": "INV-ANC-1",
+      "pointer": "/tours/0/steps/2/anchor"
+    },
+    {
+      "code": "INV-TOUR-1"
+    }
+  ]
+}

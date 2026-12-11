@@ -1,0 +1,11 @@
+{
+  "violations": [
+    {
+      "code": "INV-LNK-1"
+    },
+    {
+      "code": "INV-LNK-2",
+      "pointer": "/comments/1/bodyMarkdown"
+    }
+  ]
+}

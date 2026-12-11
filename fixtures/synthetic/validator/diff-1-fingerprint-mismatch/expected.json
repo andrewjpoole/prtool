@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "code": "INV-DIFF-1",
+      "pointer": "/diffFingerprint"
+    }
+  ]
+}

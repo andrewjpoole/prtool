@@ -1,0 +1,7 @@
+{
+  "description": "An interval ending on the last line of a file, and the same path on both sides.",
+  "exercises": [
+    "INV-RS-2",
+    "INV-RS-3"
+  ]
+}

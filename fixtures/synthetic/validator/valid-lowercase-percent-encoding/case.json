@@ -1,0 +1,7 @@
+{
+  "description": "A pr:// link with lowercase percent-encoding (%2b) is accepted by the parser (README 7.1).",
+  "exercises": [
+    "INV-LNK-1",
+    "INV-LNK-2"
+  ]
+}

@@ -1,0 +1,3 @@
+{
+  "description": "An f1- ref that names no file unit in the diff, with a selection: INV-COV-4 for the ref and INV-COV-6 for the selection, nothing else (README 9.3 no cascades)."
+}

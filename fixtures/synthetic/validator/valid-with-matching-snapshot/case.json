@@ -1,0 +1,6 @@
+{
+  "description": "Example story validated against a snapshot whose manifest prRef equals the story prRef.",
+  "exercises": [
+    "INV-DIFF-3"
+  ]
+}

@@ -1,0 +1,3 @@
+{
+  "description": "Links in code spans are extracted too (no markdown parsing)."
+}

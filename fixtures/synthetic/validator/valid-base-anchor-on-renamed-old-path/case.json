@@ -1,0 +1,8 @@
+{
+  "description": "Base-side anchors address a renamed file by its old path.",
+  "exercises": [
+    "INV-ANC-2",
+    "INV-LNK-4",
+    "INV-TOUR-1"
+  ]
+}

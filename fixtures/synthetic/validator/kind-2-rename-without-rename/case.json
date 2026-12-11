@@ -1,0 +1,3 @@
+{
+  "description": "kind rename on a hunk of a file whose oldPath equals newPath."
+}

@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "code": "INV-RS-2",
+      "pointer": "/reviewedRanges/2"
+    }
+  ]
+}

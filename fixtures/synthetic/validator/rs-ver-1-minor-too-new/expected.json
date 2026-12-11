@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "code": "INV-VER-1",
+      "pointer": "/schemaVersion"
+    }
+  ]
+}

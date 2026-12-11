@@ -1,0 +1,14 @@
+{
+  "description": "File units (empty-file add, binary, mode-only), a deleted file, an omitted hunk count and a no-newline marker; canonical uppercase percent-encoding.",
+  "exercises": [
+    "INV-DIFF-1",
+    "INV-DIFF-2",
+    "INV-COV-1",
+    "INV-COV-4",
+    "INV-COV-6",
+    "INV-KIND-1",
+    "INV-ANC-3",
+    "INV-LNK-1",
+    "INV-LNK-2"
+  ]
+}

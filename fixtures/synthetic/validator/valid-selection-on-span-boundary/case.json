@@ -1,0 +1,8 @@
+{
+  "description": "Selections that start and end exactly on the hunk span boundaries (context lines included, they add no units).",
+  "exercises": [
+    "INV-COV-5",
+    "INV-COV-1",
+    "INV-ANC-3"
+  ]
+}

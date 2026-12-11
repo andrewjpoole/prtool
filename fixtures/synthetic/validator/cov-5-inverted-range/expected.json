@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "code": "INV-COV-5",
+      "pointer": "/changes/4/selection/1"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "description": "Two touching (adjacent, non-overlapping) selection ranges on the same side; a delete change with base-only units.",
+  "exercises": [
+    "INV-COV-7",
+    "INV-COV-2",
+    "INV-KIND-1",
+    "INV-ANC-3"
+  ]
+}
