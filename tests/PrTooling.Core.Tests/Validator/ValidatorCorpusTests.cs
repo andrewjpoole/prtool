@@ -1,11 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using PrTooling.Core.Validation;
 
 namespace PrTooling.Core.Tests.Validator;
 
 /// <summary>
 /// WI-10: checks the validator case corpus itself (coverage of every INV-* code, layout, synthetic data),
-/// and runs every case through the validator once WI-04 lands.
+/// and runs every case through the WI-04 validator.
 /// </summary>
 public sealed class ValidatorCorpusTests
 {
@@ -21,9 +22,6 @@ public sealed class ValidatorCorpusTests
     private static readonly string[] Sides = ["base", "head"];
 
     private const string ExamplePrefix = "pr://example-org/example-repo/";
-
-    private const string WaitingForValidator =
-        "Needs IStoryValidator / IReviewStateValidator (WI-04, Gimli), which builds on the diff parser (WI-02) and core types (WI-03). Replace the body with a validator call when WI-04 lands.";
 
     public static TheoryData<string> CaseNames => new(ValidatorCorpus.CaseNames);
 
@@ -160,15 +158,20 @@ public sealed class ValidatorCorpusTests
         }
     }
 
-    [Theory(Skip = WaitingForValidator)]
+    [Theory]
     [MemberData(nameof(CaseNames))]
     public void Validator_reports_the_expected_violations(string name)
     {
-        // WI-10 acceptance (c): all cases green once WI-04 lands. Inputs per case (README in the corpus):
-        // the document, diff.patch bytes, snapshot.json prRef (optional), files/<side>/<path> lookup (optional).
-        // Compare with ViolationMatcher.Mismatches(c.ExpectedViolations, actual) and assert it is empty.
+        // WI-10 acceptance (c) and WI-04 acceptance (a): every case is green. Inputs per case (README §9.5):
+        // the raw document bytes, diff.patch bytes, the snapshot.json prRef (optional) and the files/<side>/<path> lookup.
         ValidatorCase c = ValidatorCorpus.Load(name);
-        Assert.Fail($"{c.Name}: validator not available yet.");
+        IReadOnlyList<Violation> violations = CorpusRunner.Run(c).Violations;
+
+        IReadOnlyList<string> mismatches = ViolationMatcher.Mismatches(
+            c.ExpectedViolations,
+            violations.Select(v => new ActualViolation(v.Code, v.Pointer)).ToArray());
+
+        Assert.True(mismatches.Count == 0, $"{c.Name}: {string.Join("; ", mismatches)}\nreported:\n{string.Join("\n", violations)}");
     }
 
     private static void AssertPlaceholderPrRef(string path)

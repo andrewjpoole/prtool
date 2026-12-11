@@ -11,5 +11,8 @@ namespace PrTooling.Cli;
 /// <param name="ProcessRunner">Starts gh (and, from WI-07, git).</param>
 internal sealed record CliHost(string StartDirectory, Func<string> CurrentDirectory, IProcessRunner ProcessRunner)
 {
+    /// <summary>Where interactive confirmations are read from (production: standard input).</summary>
+    public TextReader Input { get; init; } = Console.In;
+
     public static CliHost Default { get; } = new(AppContext.BaseDirectory, Directory.GetCurrentDirectory, new ProcessRunner());
 }

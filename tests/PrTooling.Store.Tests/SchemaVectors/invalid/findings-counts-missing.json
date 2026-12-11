@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1",
+  "redactionPolicyVersion": "1.0.0",
+  "pr": {
+    "owner": "example-org",
+    "repo": "example-repo",
+    "number": 42,
+    "headSha": "2222222222222222222222222222222222222222"
+  },
+  "scannedAt": "2026-12-09T12:00:00Z",
+  "findings": [
+    {
+      "id": "F-0001",
+      "category": "AZURE_STORAGE_KEY",
+      "severity": "CRITICAL",
+      "detectorId": "tok.azure-storage-key",
+      "path": "src/Foo/appsettings.json",
+      "side": "head",
+      "line": 42,
+      "diffChange": "added",
+      "placeholderId": "3f1a9c0e"
+    },
+    {
+      "id": "F-0002",
+      "category": "AZURE_STORAGE_KEY",
+      "severity": "CRITICAL",
+      "detectorId": "tok.azure-storage-key",
+      "path": "src/Foo/appsettings.json",
+      "side": "base",
+      "line": 40,
+      "diffChange": "removed",
+      "placeholderId": "3f1a9c0e"
+    },
+    {
+      "id": "F-0003",
+      "category": "KNOWN_PUBLIC",
+      "severity": "INFO",
+      "detectorId": "tok.known-public",
+      "path": "src/Foo/local.json",
+      "side": "head",
+      "line": 3,
+      "diffChange": "file-only",
+      "placeholderId": "0badc0de"
+    }
+  ],
+  "excludedFiles": [
+    {
+      "path": "certs/client.pfx",
+      "side": "head",
+      "reason": "key-material-extension"
+    }
+  ]
+}
