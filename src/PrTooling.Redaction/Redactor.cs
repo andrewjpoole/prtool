@@ -16,9 +16,21 @@ public sealed class Redactor : IRedactor
     private readonly RedactionKey _key;
     private readonly IReadOnlySet<string> _knownPublicSha256;
     private readonly int _maxRounds;
+    private readonly IReadOnlyList<LineDetector> _detectors;
 
     public Redactor(RedactionKey key)
         : this(key, KnownPublicValues.DefaultSha256)
+    {
+    }
+
+    /// <summary>
+    /// A redactor that also redacts the user's <c>CUSTOM_TERM</c> denylist (§3.6): each term is matched
+    /// case-insensitively as a literal anywhere in a line. Terms are trimmed and blank terms ignored. A
+    /// term containing a line break can never match a line, so it is refused (fail closed). Exception
+    /// messages never quote a term.
+    /// </summary>
+    public Redactor(RedactionKey key, IEnumerable<string> customTerms)
+        : this(key, KnownPublicValues.DefaultSha256, DefaultMaxRounds, customTerms ?? throw new ArgumentNullException(nameof(customTerms)))
     {
     }
 
@@ -29,7 +41,7 @@ public sealed class Redactor : IRedactor
     }
 
     /// <summary>Test seam: also lowers the per-line round bound so the UNSCANNABLE fallback can be exercised.</summary>
-    internal Redactor(RedactionKey key, IReadOnlySet<string> knownPublicSha256, int maxRounds)
+    internal Redactor(RedactionKey key, IReadOnlySet<string> knownPublicSha256, int maxRounds, IEnumerable<string>? customTerms = null)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(knownPublicSha256);
@@ -37,6 +49,43 @@ public sealed class Redactor : IRedactor
         _key = key;
         _knownPublicSha256 = knownPublicSha256;
         _maxRounds = maxRounds;
+        _detectors = Detectors.WithCustomTerms(CustomTerms(customTerms));
+    }
+
+    private static List<string> CustomTerms(IEnumerable<string>? terms)
+    {
+        var result = new List<string>();
+        if (terms is null)
+        {
+            return result;
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string? raw in terms)
+        {
+            if (raw is null)
+            {
+                throw new ArgumentException("A custom term is null.", nameof(terms));
+            }
+
+            string term = raw.Trim();
+            if (term.Length == 0)
+            {
+                continue;
+            }
+
+            if (term.AsSpan().ContainsAny('\n', '\r'))
+            {
+                throw new ArgumentException("A custom term contains a line break; terms are matched within one line.", nameof(terms));
+            }
+
+            if (seen.Add(term))
+            {
+                result.Add(term);
+            }
+        }
+
+        return result;
     }
 
     public RedactedText Redact(string text, RedactionContext context)
@@ -54,7 +103,7 @@ public sealed class Redactor : IRedactor
         return FailClosed(() =>
         {
             CheckSize(diff);
-            var engine = new Engine(_key, _knownPublicSha256, _maxRounds, diff, context);
+            var engine = new Engine(_key, _knownPublicSha256, _maxRounds, _detectors, diff, context);
             string output = engine.Execute(Mode.ExcludeOnly);
             return new ExcludedDiff(output, DiffLayout.ExcludedFiles(engine.Entries));
         });
@@ -67,7 +116,7 @@ public sealed class Redactor : IRedactor
         return FailClosed(() =>
         {
             CheckSize(text);
-            var engine = new Engine(_key, _knownPublicSha256, _maxRounds, text, context);
+            var engine = new Engine(_key, _knownPublicSha256, _maxRounds, _detectors, text, context);
             string output = engine.Execute(mode);
             return (output, engine.Records);
         });
@@ -106,7 +155,7 @@ public sealed class Redactor : IRedactor
         ExcludeOnly,
     }
 
-    private readonly record struct Span(int Start, int End, string Category, Severity Severity, string DetectorId, int Order, bool Redact);
+    private readonly record struct Span(int Start, int End, string Category, Severity Severity, string DetectorId, int Order, bool Redact, bool Probe = false);
 
     private readonly record struct Block(string Id, string DetectorId);
 
@@ -125,6 +174,7 @@ public sealed class Redactor : IRedactor
         private readonly int _maxRounds;
         private readonly RedactionKey _key;
         private readonly IReadOnlySet<string> _knownPublic;
+        private readonly IReadOnlyList<LineDetector> _detectors;
         private readonly RedactionContext _context;
         private readonly string _input;
         private readonly string[] _lines;
@@ -132,9 +182,10 @@ public sealed class Redactor : IRedactor
         private readonly LineInfo[] _infos;
         private readonly Block?[] _blocks;
 
-        public Engine(RedactionKey key, IReadOnlySet<string> knownPublic, int maxRounds, string input, RedactionContext context)
+        public Engine(RedactionKey key, IReadOnlySet<string> knownPublic, int maxRounds, IReadOnlyList<LineDetector> detectors, string input, RedactionContext context)
         {
             _key = key;
+            _detectors = detectors;
             _maxRounds = maxRounds;
             _knownPublic = knownPublic;
             _context = context;
@@ -563,12 +614,12 @@ public sealed class Redactor : IRedactor
             // filter on a second pass, or redaction would not be idempotent (§8 test 31).
             string lineContext = MaskPlaceholders(content);
 
-            // §3.2, in table order.
+            // §3.2 to §3.6, in table order.
             bool? integrity = null;
-            for (int d = 0; d < Detectors.Section32.Count; d++)
+            for (int d = 0; d < _detectors.Count; d++)
             {
-                LineDetector detector = Detectors.Section32[d];
-                if (detector.LineFilter is not null && !detector.LineFilter.IsMatch(lineContext))
+                LineDetector detector = _detectors[d];
+                if (detector.LineGate is not null && !detector.LineGate(lineContext))
                 {
                     continue;
                 }
@@ -578,11 +629,17 @@ public sealed class Redactor : IRedactor
                     continue;
                 }
 
+                if (detector.SkipOnPublicKeyLine && Allowlists.IsPublicKeyLine(lineContext))
+                {
+                    continue;
+                }
+
+                string text = detector.MatchMasked ? lineContext : content;
                 Severity severity = detector.SeverityFor(lineContext);
                 int position = 0;
-                while (position <= content.Length)
+                while (position <= text.Length)
                 {
-                    Match m = detector.Pattern.Match(content, position);
+                    Match m = detector.Pattern.Match(text, position);
                     if (!m.Success)
                     {
                         break;
@@ -591,7 +648,12 @@ public sealed class Redactor : IRedactor
                     Group g = m.Groups[detector.Group];
                     if (g.Success && g.Length > 0)
                     {
-                        candidates.Add(new Span(g.Index, g.Index + g.Length, detector.Category, severity, detector.Id, d + 1, true));
+                        var found = new Candidate(g.Index, g.Length, detector.Category, severity, detector.Id);
+                        if ((detector.Refine is null ? found : detector.Refine(text, lineContext, m, found)) is Candidate kept && kept.Length > 0)
+                        {
+                            candidates.Add(new Span(kept.Start, kept.Start + kept.Length, kept.Category, kept.Severity, kept.DetectorId, d + 1,
+                                Redact: !detector.FlagOnly, Probe: detector.KnownPublicProbe));
+                        }
                     }
 
                     // Resume at the end of the replaced group, so that a boundary character consumed
@@ -675,6 +737,13 @@ public sealed class Redactor : IRedactor
 
             void Consider(Span span)
             {
+                // Flag-only detectors (PUBLIC_IP) record without redacting; no value allowlist applies.
+                if (!span.Redact && !span.Probe)
+                {
+                    flags.Add(span);
+                    return;
+                }
+
                 ReadOnlySpan<char> value = content.AsSpan(span.Start, span.End - span.Start);
                 if (Allowlists.IsPlaceholderValue(value))
                 {
@@ -683,7 +752,13 @@ public sealed class Redactor : IRedactor
 
                 if (KnownPublicValues.Contains(_knownPublic, value))
                 {
-                    flags.Add(span with { Category = RedactionCategories.KnownPublic, Severity = Severity.Info, DetectorId = KnownPublicDetector, Redact = false });
+                    flags.Add(span with { Category = RedactionCategories.KnownPublic, Severity = Severity.Info, DetectorId = KnownPublicDetector, Redact = false, Probe = false });
+                    return;
+                }
+
+                // A known-public probe span that is not known-public is neither redacted nor recorded.
+                if (span.Probe)
+                {
                     return;
                 }
 
@@ -693,6 +768,8 @@ public sealed class Redactor : IRedactor
             List<Span> merged = Merge(redact);
             foreach (Span flag in flags)
             {
+                // Flags already added are in merged too, so a second detector flagging the same value
+                // (an emulator key found by both the storage-key shape and AccountKey=) is recorded once.
                 if (!merged.Exists(m => flag.Start < m.End && m.Start < flag.End))
                 {
                     merged.Add(flag);

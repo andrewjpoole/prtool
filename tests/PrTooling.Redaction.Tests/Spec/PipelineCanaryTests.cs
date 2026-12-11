@@ -18,10 +18,11 @@ public sealed class PipelineCanaryTests
     // ---- live: the canary fixture is valid ----
 
     [Fact]
-    public void Case38_fixture_plants_one_value_per_implemented_category_on_both_sides()
+    public void Case38_fixture_plants_one_value_per_category_on_both_sides()
     {
         (_, IReadOnlyList<PlantedValue> plants) = CanaryFixture.Build();
 
+        Assert.Equal(RedactionCategories.All.Order(StringComparer.Ordinal), CanaryFixture.PlantedCategories.Order(StringComparer.Ordinal));
         Assert.Equal(CanaryFixture.PlantedCategories.Order(StringComparer.Ordinal), plants.Select(p => p.Category).Distinct().Order(StringComparer.Ordinal));
         Assert.All(plants, p => Assert.Contains(p.Category, RedactionCategories.All));
         Assert.Contains(plants, p => p.Change == DiffChange.Removed);
@@ -31,10 +32,11 @@ public sealed class PipelineCanaryTests
     [Fact]
     public void Case38_redacted_fixture_holds_no_planted_value_in_any_encoding()
     {
-        (string diff, IReadOnlyList<PlantedValue> plants) = CanaryFixture.Build();
-        Assert.NotEmpty(PlantedValueScanner.Find([("raw diff", Encoding.UTF8.GetBytes(diff))], plants));
+        (string diff, IReadOnlyList<PlantedValue> all) = CanaryFixture.Build();
+        PlantedValue[] plants = [.. all.Where(p => p.MustBeRedacted)];
+        Assert.Equal(plants.Length, PlantedValueScanner.Find([("raw diff", Encoding.UTF8.GetBytes(diff))], plants).Select(l => l.Split('[')[0]).Distinct().Count());
 
-        string redacted = Redactor().Redact(diff, Diff).Text;
+        string redacted = CanaryFixture.Redactor().Redact(diff, Diff).Text;
 
         IReadOnlyList<string> leaks = PlantedValueScanner.Find(
             [("redacted diff utf-8", Encoding.UTF8.GetBytes(redacted)), ("redacted diff as json", JsonSerializer.SerializeToUtf8Bytes(redacted))],
@@ -49,13 +51,28 @@ public sealed class PipelineCanaryTests
         // to security-findings.json, line-only. Line numbers are file lines on the planted side.
         (string diff, IReadOnlyList<PlantedValue> plants) = CanaryFixture.Build();
 
-        IReadOnlyList<RedactionRecord> records = Redactor().Scan(diff, Diff);
+        IReadOnlyList<RedactionRecord> records = CanaryFixture.Redactor().Scan(diff, Diff);
 
         Assert.All(plants.Where(p => p.Severity == Severity.Critical), p =>
             Assert.True(
                 records.Any(r => r.Redacted && r.Category == p.Category && r.Severity == Severity.Critical
                     && r.Path == CanaryFixture.Path && r.FileLine == p.FileLine && r.Side == p.Side && r.Change == p.Change),
                 $"seed {CanaryFixture.Seed}: no CRITICAL finding for {p.Label} at {p.Side} line {p.FileLine}"));
+    }
+
+    [Fact]
+    public void Case38_every_planted_category_is_detected()
+    {
+        // WI-R3b: each plant is caught by its own category, so a canary line cannot pass "no leak"
+        // only because some other detector happened to cover it. Redacted categories must appear as
+        // placeholders; flag-only categories as records.
+        (string diff, IReadOnlyList<PlantedValue> plants) = CanaryFixture.Build();
+        RedactedText result = CanaryFixture.Redactor().Redact(diff, Diff);
+        HashSet<string> placeholders = [.. Categories(result.Text)];
+        HashSet<string> recorded = [.. result.Records.Select(r => r.Category)];
+
+        string[] missing = [.. plants.Where(p => p.MustBeRedacted ? !placeholders.Contains(p.Category) : !recorded.Contains(p.Category)).Select(p => p.Label)];
+        Assert.True(missing.Length == 0, $"seed {CanaryFixture.Seed}: not detected as their own category: {string.Join(", ", missing)}");
     }
 
     // ---- live: the byte scanner cannot pass vacuously ----
@@ -140,7 +157,7 @@ public sealed class PipelineCanaryTests
         // cache write, debug capture and logging (in-memory logger and OTel exporter). Add every sink's
         // bytes to `captured`: requests, cache files, debug captures, log output, spans, the egress
         // audit file and security-findings.json.
-        (_, IReadOnlyList<PlantedValue> plants) = CanaryFixture.Build();
+        IReadOnlyList<PlantedValue> plants = [.. CanaryFixture.Build().Plants.Where(p => p.MustBeRedacted)];
         var captured = new List<(string Sink, byte[] Bytes)>();
 
         Assert.True(captured.Count >= 7, "WI-09 must capture every sink before un-skipping");

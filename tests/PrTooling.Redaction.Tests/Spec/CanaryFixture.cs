@@ -6,6 +6,8 @@ namespace PrTooling.Redaction.Tests.Spec;
 /// <summary>
 /// A planted fake value: what must never appear (<c>Secrets</c>; for a PEM block, every key line), and
 /// the finding it must produce. <c>Label</c> names the plant in failure messages; the value is never printed.
+/// <c>MustBeRedacted</c> is false only for the flag-only categories (<c>PUBLIC_IP</c>, <c>KNOWN_PUBLIC</c>),
+/// whose values stay in the text by design (§3.6, §3.7) and are therefore not leak-checked.
 /// </summary>
 internal sealed record PlantedValue(
     string Label,
@@ -14,12 +16,13 @@ internal sealed record PlantedValue(
     IReadOnlyList<string> Secrets,
     int FileLine,
     DiffSide Side,
-    DiffChange Change);
+    DiffChange Change,
+    bool MustBeRedacted = true);
 
 /// <summary>
-/// The synthetic PR diff for the redaction-spec §8 test 38 canary: one planted fake value per §3
-/// category that WI-R1 implements, on known lines, on both diff sides. WI-R3b adds one plant per
-/// WI-R2 category and moves <see cref="PlantedCategories"/> to the full category set.
+/// The synthetic PR diff for the redaction-spec §8 test 38 canary: one planted fake value per category
+/// in <see cref="RedactionCategories.All"/> (WI-R1 §3.1/§3.2 and WI-R2 §3.3 to §3.6 detectors, plus
+/// UNSCANNABLE, EXCLUDED_FILE and KNOWN_PUBLIC), on known lines, on both diff sides.
 /// All values come from <see cref="FakeSecretFactory"/> (seed <see cref="Seed"/>).
 /// </summary>
 internal static class CanaryFixture
@@ -28,14 +31,17 @@ internal static class CanaryFixture
 
     public const string Path = "src/Canary/Settings.cs";
 
-    /// <summary>The §3.1 and §3.2 detector categories (WI-R1). Not UNSCANNABLE, EXCLUDED_FILE or KNOWN_PUBLIC.</summary>
-    public static IReadOnlySet<string> PlantedCategories { get; } = new HashSet<string>(StringComparer.Ordinal)
-    {
-        RedactionCategories.PrivateKey, RedactionCategories.Jwt, RedactionCategories.GitHubToken, RedactionCategories.LlmApiKey,
-        RedactionCategories.AwsAccessKey, RedactionCategories.WebhookSecret, RedactionCategories.AzureClientSecret,
-        RedactionCategories.AzureStorageKey, RedactionCategories.AzureSas, RedactionCategories.AzureFunctionKey,
-        RedactionCategories.AuthHeader, RedactionCategories.UrlCredentials, RedactionCategories.CertificateBlob,
-    };
+    /// <summary>Every category (WI-R3b): the closed placeholder set, so a new category without a plant fails.</summary>
+    public static IReadOnlySet<string> PlantedCategories { get; } = new HashSet<string>(RedactionCategories.All, StringComparer.Ordinal);
+
+    /// <summary>The CUSTOM_TERM denylist the canary redactor is built with (§3.6, passed in as data).</summary>
+    public static IReadOnlyList<string> CustomTerms { get; } = ["Northwind Canary"];
+
+    /// <summary>The second, excluded file of the diff (§3.8: <c>.key</c> is a key-material extension).</summary>
+    public const string ExcludedPath = "certs/canary.key";
+
+    /// <summary>The redactor every canary test uses: the fixed test key and <see cref="CustomTerms"/>.</summary>
+    public static Redactor Redactor() => new(TestRedaction.KeyA(), CustomTerms);
 
     public static (string Diff, IReadOnlyList<PlantedValue> Plants) Build()
     {
@@ -83,6 +89,57 @@ internal static class CanaryFixture
         plants.Add(new("pem key", RedactionCategories.PrivateKey, Severity.Critical, pem, 11 + added.Count, DiffSide.Head, DiffChange.Added));
         added.AddRange(pem);
 
+        // WI-R3b: the §3.3 to §3.6 categories.
+        string cfgId = f.NextAlnum(4) + "-l0-s0:" + f.NextAlnum(20);
+        string cfgSecret = f.NextBase64(64);
+        Add("app configuration secret", RedactionCategories.AzureAppConfigConnectionString, Severity.Critical, cfgSecret, $"    var cfg = \"Endpoint=https://cfg-canary.azconfig.io;Id={cfgId};Secret={cfgSecret}\";");
+        plants[^1] = plants[^1] with { Secrets = [cfgSecret, cfgId] };
+        string sbKey = f.NextBase64(64);
+        Add("service bus key", RedactionCategories.AzureServiceBusConnectionString, Severity.Critical, sbKey, $"    var sb = \"Endpoint=sb://ns-canary.servicebus.windows.net/;SharedAccessKeyName=send;SharedAccessKey={sbKey}\";");
+        string cosmosKey = f.NextBase64(64);
+        Add("cosmos key", RedactionCategories.AzureCosmosKey, Severity.Critical, cosmosKey, $"    var cosmos = \"AccountEndpoint=https://canary-db.documents.azure.com:443/;AccountKey={cosmosKey};\";");
+        string storageConnKey = f.NextBase64(64);
+        Add("storage connection string key", RedactionCategories.AzureStorageConnectionString, Severity.Critical, storageConnKey, $"    var blob = \"DefaultEndpointsProtocol=https;AccountName=canaryacct;AccountKey={storageConnKey};EndpointSuffix=core.windows.net\";");
+        string dbPassword = f.NextAlnum(18);
+        Add("db password", RedactionCategories.DbPassword, Severity.Critical, dbPassword, $"    var db = \"Server=tcp:db-canary.example,1433;User Id=svc;Password={dbPassword};\";");
+        string connSecret = f.NextBase64(64);
+        Add("connection string secret", RedactionCategories.ConnectionStringSecret, Severity.High, connSecret, $"    var api = \"Endpoint=https://api-canary.example/;AccessKey={connSecret}\";");
+        string generic = f.NextAlnum(14);
+        Add("keyword assignment", RedactionCategories.GenericSecret, Severity.High, generic, $"    var password = \"{generic}\";");
+        string entropy = f.NextBase64(40);
+        Add("high-entropy literal", RedactionCategories.HighEntropy, Severity.Low, entropy, $"    var nonce = \"{entropy}\";");
+        string email = f.Chars("abcdefghijklmnopqrstuvwxyz", 6) + "." + f.Chars("abcdefghijklmnopqrstuvwxyz", 6) + "@canary-corp.co.uk";
+        Add("email", RedactionCategories.Email, Severity.Medium, email, $"    // owner: {email}");
+        string phone = "079" + f.Chars("0123456789", 8);
+        Add("uk mobile", RedactionCategories.PhoneUk, Severity.Medium, phone, $"    // phone: {phone}");
+        string sortCode = f.Chars("0123456789", 2) + "-" + f.Chars("0123456789", 2) + "-" + f.Chars("0123456789", 2);
+        Add("sort code", RedactionCategories.UkSortCode, Severity.Medium, sortCode, $"    var sortCode = \"{sortCode}\";");
+        string account = f.Chars("123456789", 8);
+        Add("account number", RedactionCategories.UkAccountNumber, Severity.Medium, account, $"    var accountNumber = \"{account}\";");
+        string iban = f.Iban("GB", 18);
+        Add("iban", RedactionCategories.Iban, Severity.Medium, iban, $"    var iban = \"{iban}\";");
+        string pan = f.LuhnDigits('4', 16);
+        Add("card pan", RedactionCategories.CardPan, Severity.Medium, pan, $"    var card = \"{pan}\";");
+        string ni = "CE" + f.Chars("0123456789", 6) + "B";
+        Add("ni number", RedactionCategories.NiNumber, Severity.Medium, ni, $"    var ni = \"{ni}\";");
+        string guid = f.Chars("0123456789ab", 8) + "-" + f.Chars("0123456789ab", 4) + "-" + f.Chars("0123456789ab", 4) + "-" + f.Chars("0123456789ab", 4) + "-" + f.Chars("0123456789ab", 12);
+        Add("tenant id", RedactionCategories.AzureId, Severity.Low, guid, $"    var tenantId = \"{guid}\";");
+        Add("custom term", RedactionCategories.CustomTerm, Severity.Medium, CustomTerms[0], $"    // migrated for {CustomTerms[0]}");
+
+        // Flag-only: recorded, not redacted (not leak-checked).
+        string ip = "52." + f.Chars("123456789", 2) + "." + f.Chars("123456789", 2) + "." + f.Chars("123456789", 2);
+        Add("public ip", RedactionCategories.PublicIp, Severity.Info, ip, $"    // egress via {ip}");
+        plants[^1] = plants[^1] with { MustBeRedacted = false };
+        string shortcut = "UseDevelopment" + "Storage=true";
+        Add("known public", RedactionCategories.KnownPublic, Severity.Info, shortcut, $"    var dev = \"{shortcut}\";");
+        plants[^1] = plants[^1] with { MustBeRedacted = false };
+
+        // Engine categories: an over-length line (§3.9) hiding a token, and an excluded key file (§3.8).
+        string hidden = f.GitHubToken('s');
+        Add("unscannable line", RedactionCategories.Unscannable, Severity.Info, hidden, "    // " + f.NextAlnum(8_200) + " " + hidden);
+        string keyLine = f.NextBase64(64);
+        plants.Add(new("excluded key file", RedactionCategories.ExcludedFile, Severity.Info, [keyLine], 1, DiffSide.Head, DiffChange.Added));
+
         string diff = string.Join('\n', new[]
         {
             $"diff --git a/{Path} b/{Path}",
@@ -92,7 +149,16 @@ internal static class CanaryFixture
             $"@@ -10,3 +10,{added.Count + 2} @@ class Settings",
             $"-    var gh = \"{removedToken}\";",
             " {",
-        }.Concat(added.Select(l => "+" + l)).Append(" }")) + "\n";
+        }.Concat(added.Select(l => "+" + l)).Append(" }").Concat(new[]
+        {
+            $"diff --git a/{ExcludedPath} b/{ExcludedPath}",
+            "new file mode 100644",
+            "index 0000000..3333333",
+            "--- /dev/null",
+            $"+++ b/{ExcludedPath}",
+            "@@ -0,0 +1 @@",
+            "+" + keyLine,
+        })) + "\n";
 
         return (diff, plants);
     }
