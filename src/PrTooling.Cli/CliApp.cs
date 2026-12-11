@@ -5,22 +5,33 @@ using System.Reflection;
 namespace PrTooling.Cli;
 
 /// <summary>
-/// The prtool command tree. M0 WI-01 ships only <c>--version</c>, <c>--help</c> and the
-/// <c>--otel</c> switch; commands arrive with their work items.
+/// The prtool command tree: <c>--version</c>, <c>--help</c>, the <c>--otel</c> and
+/// <c>--config</c> switches, and <c>check</c> (WI-05). Other commands arrive with their work items.
 /// </summary>
 internal static class CliApp
 {
+    public static Task<int> RunAsync(
+        string[] args,
+        TextWriter output,
+        TextWriter error,
+        Func<string, string?> getEnvironmentVariable) =>
+        RunAsync(args, output, error, getEnvironmentVariable, CliHost.Default);
+
     public static async Task<int> RunAsync(
         string[] args,
         TextWriter output,
         TextWriter error,
-        Func<string, string?> getEnvironmentVariable)
+        Func<string, string?> getEnvironmentVariable,
+        CliHost host)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(getEnvironmentVariable);
+        ArgumentNullException.ThrowIfNull(host);
 
         Option<string?> otelOption = CreateOtelOption();
-        RootCommand root = BuildRootCommand(otelOption);
+        Option<string?> configOption = CreateConfigOption();
+        RootCommand root = BuildRootCommand(otelOption, configOption);
+        root.Subcommands.Add(CheckCommand.Create(configOption, host, getEnvironmentVariable));
         ParseResult parseResult = root.Parse(args);
 
         // On a parse error, invocation prints the error and usage; never read an invalid value (it throws).
@@ -51,15 +62,23 @@ internal static class CliApp
         return option;
     }
 
+    private static Option<string?> CreateConfigOption() => new(Configuration.CliConfiguration.OptionName)
+    {
+        Description = "Path to the local configuration file. Default: prtool.local.json in the prtool solution root. "
+            + "The default never comes from the current directory or an environment variable; a relative --config path is resolved against the current directory.",
+        Recursive = true,
+    };
+
     internal static string Version =>
         typeof(CliApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         ?? typeof(CliApp).Assembly.GetName().Version?.ToString()
         ?? "unknown";
 
-    private static RootCommand BuildRootCommand(Option<string?> otelOption)
+    private static RootCommand BuildRootCommand(Option<string?> otelOption, Option<string?> configOption)
     {
         var root = new RootCommand("prtool: PR story tooling (M0). Review aid only; not regulatory guidance.");
         root.Options.Add(otelOption);
+        root.Options.Add(configOption);
 
         // Report this assembly's version, not the entry assembly's (which is the test host under test).
         foreach (Option option in root.Options)
