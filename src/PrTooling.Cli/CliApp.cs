@@ -6,7 +6,7 @@ namespace PrTooling.Cli;
 
 /// <summary>
 /// The prtool command tree: <c>--version</c>, <c>--help</c>, the <c>--otel</c> and
-/// <c>--config</c> switches, and <c>check</c> (WI-05). Other commands arrive with their work items.
+/// <c>--config</c> switches, <c>check</c> (WI-05) and <c>llm ping</c> (WI-08). Other commands arrive with their work items.
 /// </summary>
 internal static class CliApp
 {
@@ -32,6 +32,7 @@ internal static class CliApp
         Option<string?> configOption = CreateConfigOption();
         RootCommand root = BuildRootCommand(otelOption, configOption);
         root.Subcommands.Add(CheckCommand.Create(configOption, host, getEnvironmentVariable));
+        root.Subcommands.Add(LlmPingCommand.Create(configOption, host, getEnvironmentVariable));
         ParseResult parseResult = root.Parse(args);
 
         // On a parse error, invocation prints the error and usage; never read an invalid value (it throws).
