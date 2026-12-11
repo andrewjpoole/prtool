@@ -88,7 +88,7 @@ public sealed class PathPatternVectorTests
         string[] required =
         [
             "", "/a", "a/", "a//b", ".", "..", "a/./b", "a/../b", "a\\b", "a\u0000b", "a\u001f", "a\u007f",
-            "a\n", "a\u2028/", "a\u2028//b", "a\u2028/..", "a\u2029/./b",
+            "a\n", "a/\n", ".\n", "a/..\n", "a\u2028/", "a\u2028//b", "a\u2028/..", "a\u2029/./b",
         ];
         Assert.All(required, r => Assert.Contains(r, rejected));
 

@@ -78,8 +78,11 @@ public sealed class AmbiguousSchemaVersionTests
     public void Malformed_json_with_one_unsupported_version_is_not_inv_ver_1(string json)
     {
         // Stage 1 needs a well-formed root object; otherwise the deserialiser reports the JSON error.
+        // Only the deserialiser sets Path; the stage-1 scan's own reader error has none, so this
+        // fails if the scan's error escapes instead (Gimli G-7).
         JsonException ex = Assert.ThrowsAny<JsonException>(() => PrToolJson.ReadPrStory(json));
         Assert.IsNotType<SchemaVersionException>(ex);
+        Assert.NotNull(ex.Path);
     }
 
     [Theory]
@@ -90,6 +93,7 @@ public sealed class AmbiguousSchemaVersionTests
     {
         JsonException ex = Assert.ThrowsAny<JsonException>(() => PrToolJson.ReadPrStory(json));
         Assert.IsNotType<SchemaVersionException>(ex);
+        Assert.NotNull(ex.Path);
     }
 
     [Fact]
@@ -99,6 +103,7 @@ public sealed class AmbiguousSchemaVersionTests
 
         JsonException ex = Assert.ThrowsAny<JsonException>(() => PrToolJson.ReadPrStory(json));
         Assert.IsNotType<SchemaVersionException>(ex);
+        Assert.NotNull(ex.Path);
     }
 
     [Theory]

@@ -212,6 +212,21 @@
       "note": "trailing LF after two segments"
     },
     {
+      "input": "a/\n",
+      "valid": false,
+      "note": "trailing '/' then LF (a .NET/Python lookahead '$' blocks it; ECMA's does not)"
+    },
+    {
+      "input": ".\n",
+      "valid": false,
+      "note": "dot segment then LF (a .NET/Python lookahead '$' blocks it; ECMA's does not)"
+    },
+    {
+      "input": "a/..\n",
+      "valid": false,
+      "note": "dot-dot segment then LF (a .NET/Python lookahead '$' blocks it; ECMA's does not)"
+    },
+    {
       "input": "\n",
       "valid": false,
       "note": "LF alone"
