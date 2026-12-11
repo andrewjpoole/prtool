@@ -39,9 +39,7 @@ public sealed class LlmClientTests
     [Theory]
     [InlineData(408)]
     [InlineData(429)]
-    [InlineData(502)]
     [InlineData(503)]
-    [InlineData(504)]
     [InlineData(529)]
     public async Task Retryable_statuses_are_retried_then_succeed(int status)
     {
@@ -58,7 +56,28 @@ public sealed class LlmClientTests
 
     [Fact]
     public void The_retryable_set_has_exactly_the_listed_members() =>
-        Assert.True(LlmClient.RetryableStatuses.SetEquals([408, 429, 502, 503, 504, 529]));
+        Assert.True(LlmClient.RetryableStatuses.SetEquals([408, 429, 503, 529]));
+
+    /// <summary>
+    /// R1 (ruling 69c18d74, T-EG-4): a 502 or 504 may follow a partly processed upstream call that the
+    /// gateway has billed, so each is sent exactly once, like a timed-out attempt.
+    /// </summary>
+    [Theory]
+    [InlineData(502)]
+    [InlineData(504)]
+    public async Task Bad_gateway_and_gateway_timeout_are_sent_exactly_once(int status)
+    {
+        var delays = new List<TimeSpan>();
+        var handler = FakeHandler.Answering(n => n == 1 ? TestValues.Status(status) : TestValues.Json(TestValues.ValidResponse));
+        using LlmClient client = Client(handler, TestValues.Canary("g"), TestValues.NoWait(delays));
+
+        LlmException ex = await Assert.ThrowsAsync<LlmException>(() => client.CompleteAsync(TestValues.Prompt(), 16, TestValues.Ct));
+
+        Assert.Single(handler.Requests);
+        Assert.Empty(delays);
+        Assert.Equal(LlmFailureKind.ServerError, ex.Kind);
+        Assert.Contains($"HTTP {status}, 1 attempts", ex.Message, StringComparison.Ordinal);
+    }
 
     /// <summary>RA-2: non-retryable statuses (one per mapped kind), each sent exactly once.</summary>
     [Theory]

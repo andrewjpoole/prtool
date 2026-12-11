@@ -11,11 +11,12 @@ namespace PrTooling.Llm;
 /// The LLM client (M0-plan WI-08). Prompt content enters only as <see cref="RedactedText"/>
 /// (redaction-spec E2). Requests go only to the validated base URL, through <see cref="GatewayGuardHandler"/>.
 /// <para>
-/// Retry: this class is the one retry layer (ADR-0001 §5). It retries HTTP 408, 429, 502, 503, 504
-/// and 529 and a failure to connect, at most <see cref="LlmClientOptions.MaxRetries"/> times, building
-/// a fresh request each time. Nothing else retries: there is no provider SDK and no resilience handler,
-/// and the primary handler does not retry. A timed-out attempt is not retried, because the gateway may
-/// already have billed it (T-EG-4).
+/// Retry: this class is the one retry layer (ADR-0001 §5). It retries HTTP 408, 429, 503 and 529 and a
+/// failure to connect, at most <see cref="LlmClientOptions.MaxRetries"/> times, building a fresh request
+/// each time. Nothing else retries: there is no provider SDK and no resilience handler, and the primary
+/// handler does not retry. A timed-out attempt is not retried, and neither is a 502 or 504: a 504 is the
+/// gateway's own upstream timeout and a 502 can follow a partly processed upstream call, so the gateway
+/// may already have billed any of them (T-EG-4).
 /// </para>
 /// <para>
 /// Errors are <see cref="LlmException"/> with one fixed line. Response bodies of failed calls are never
@@ -24,8 +25,9 @@ namespace PrTooling.Llm;
 /// </summary>
 public sealed class LlmClient : IDisposable
 {
-    /// <summary>Statuses worth another attempt. 529 is the Anthropic "overloaded" status.</summary>
-    internal static readonly IReadOnlySet<int> RetryableStatuses = new HashSet<int> { 408, 429, 502, 503, 504, 529 };
+    /// <summary>Statuses worth another attempt. 529 is the Anthropic "overloaded" status. 502 and 504 are
+    /// deliberately absent (possibly billed, T-EG-4).</summary>
+    internal static readonly IReadOnlySet<int> RetryableStatuses = new HashSet<int> { 408, 429, 503, 529 };
 
     private static readonly Counter<long> InputTokens = LlmTelemetry.Meter.CreateCounter<long>("llm.tokens.input", "{token}");
     private static readonly Counter<long> OutputTokens = LlmTelemetry.Meter.CreateCounter<long>("llm.tokens.output", "{token}");
