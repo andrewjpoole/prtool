@@ -60,7 +60,9 @@ public sealed class AnthropicMessagesTests
         { "not JSON", "<html>bad gateway</html>" },
         { "JSON array", "[]" },
         { "JSON string", "\"message\"" },
-        { "duplicate member", Valid().Replace("\"type\":\"message\",", "\"type\":\"message\",\"type\":\"error\",", StringComparison.Ordinal) },
+        // Both orders: whichever occurrence a lenient reader picks, one row is valid apart from the duplicate.
+        { "duplicate member, bad value second", Valid().Replace("\"type\":\"message\",", "\"type\":\"message\",\"type\":\"error\",", StringComparison.Ordinal) },
+        { "duplicate member, bad value first", Valid().Replace("\"type\":\"message\",", "\"type\":\"error\",\"type\":\"message\",", StringComparison.Ordinal) },
         { "type missing", Valid().Replace("\"type\":\"message\",", string.Empty, StringComparison.Ordinal) },
         { "type is error", Valid().Replace("\"type\":\"message\"", "\"type\":\"error\"", StringComparison.Ordinal) },
         { "type has other case", Valid().Replace("\"type\":\"message\"", "\"type\":\"Message\"", StringComparison.Ordinal) },

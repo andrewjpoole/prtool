@@ -101,6 +101,38 @@ public sealed class LlmClientTests
     }
 
     [Fact]
+    public async Task Backoff_doubles_on_each_retry()
+    {
+        // Three retries separate exponential (1, 2, 4) from linear (1, 2, 3) backoff.
+        var delays = new List<TimeSpan>();
+        var handler = FakeHandler.Always(() => TestValues.Status(503));
+        var options = new LlmClientOptions { MaxRetries = 3, Delay = (d, _) => { delays.Add(d); return Task.CompletedTask; } };
+        using LlmClient client = Client(handler, TestValues.Canary("x"), options);
+
+        await Assert.ThrowsAsync<LlmException>(() => client.CompleteAsync(TestValues.Prompt(), 16, TestValues.Ct));
+
+        Assert.Equal([TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)], delays);
+    }
+
+    [Fact]
+    public async Task A_declared_oversize_body_is_refused_without_reading_it()
+    {
+        var handler = FakeHandler.Always(() =>
+        {
+            var content = new StreamContent(new ThrowingStream());
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            content.Headers.ContentLength = 2048;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        });
+        using LlmClient client = Client(handler, TestValues.Canary("big"), new LlmClientOptions { MaxResponseBytes = 1024, Delay = (_, _) => Task.CompletedTask });
+
+        LlmException ex = await Assert.ThrowsAsync<LlmException>(() => client.CompleteAsync(TestValues.Prompt(), 16, TestValues.Ct));
+
+        // A read would throw IOException and be reported as Unreachable.
+        Assert.Equal(LlmFailureKind.MalformedResponse, ex.Kind);
+    }
+
+    [Fact]
     public async Task Rate_limiting_reports_after_the_retries_are_used()
     {
         var handler = FakeHandler.Always(() => TestValues.Status(429));
@@ -539,6 +571,16 @@ public sealed class LlmClientTests
         await stream.WriteAsync(Encoding.ASCII.GetBytes(response));
         await stream.FlushAsync();
         listener.Stop();
+    }
+
+    /// <summary>A body that fails if anything reads it.</summary>
+    private sealed class ThrowingStream : MemoryStream
+    {
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("read");
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("read");
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => throw new IOException("read");
     }
 
     /// <summary>A stream that cannot report its length, so the content has no Content-Length.</summary>
