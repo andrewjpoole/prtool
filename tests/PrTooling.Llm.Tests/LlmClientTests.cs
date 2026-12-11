@@ -67,9 +67,10 @@ public sealed class LlmClientTests
     [InlineData(504)]
     public async Task Bad_gateway_and_gateway_timeout_are_sent_exactly_once(int status)
     {
+        string secret = TestValues.Canary("g");
         var delays = new List<TimeSpan>();
         var handler = FakeHandler.Answering(n => n == 1 ? TestValues.Status(status) : TestValues.Json(TestValues.ValidResponse));
-        using LlmClient client = Client(handler, TestValues.Canary("g"), TestValues.NoWait(delays));
+        using LlmClient client = Client(handler, secret, TestValues.NoWait(delays));
 
         LlmException ex = await Assert.ThrowsAsync<LlmException>(() => client.CompleteAsync(TestValues.Prompt(), 16, TestValues.Ct));
 
@@ -77,6 +78,7 @@ public sealed class LlmClientTests
         Assert.Empty(delays);
         Assert.Equal(LlmFailureKind.ServerError, ex.Kind);
         Assert.Contains($"HTTP {status}, 1 attempts", ex.Message, StringComparison.Ordinal);
+        AssertOneSafeLine(ex, secret);
     }
 
     /// <summary>RA-2: non-retryable statuses (one per mapped kind), each sent exactly once.</summary>
@@ -187,6 +189,114 @@ public sealed class LlmClientTests
         Assert.Equal(LlmFailureKind.RateLimited, ex.Kind);
         Assert.Single(handler.Requests);
         Assert.Empty(delays);
+    }
+
+    /// <summary>
+    /// RC-2 (Elrond WI-16 on 3d616d9): the cap applies to every retryable status, not only 429. One row per
+    /// member of the retry set; an hour-long Retry-After ends the call after one request, with no wait.
+    /// </summary>
+    [Theory]
+    [InlineData(408, LlmFailureKind.Rejected)]
+    [InlineData(429, LlmFailureKind.RateLimited)]
+    [InlineData(503, LlmFailureKind.ServerError)]
+    [InlineData(529, LlmFailureKind.ServerError)]
+    public async Task A_retry_after_over_the_cap_ends_the_call_for_every_retryable_status(int status, LlmFailureKind kind)
+    {
+        string secret = TestValues.Canary("cap");
+        var delays = new List<TimeSpan>();
+        var handler = FakeHandler.Always(() => TestValues.Status(status).WithRetryAfter(TimeSpan.FromSeconds(3600)));
+        using LlmClient client = Client(handler, secret, TestValues.NoWait(delays));
+
+        LlmException ex = await Assert.ThrowsAsync<LlmException>(() => client.CompleteAsync(TestValues.Prompt(), 16, TestValues.Ct));
+
+        Assert.Equal(kind, ex.Kind);
+        Assert.Single(handler.Requests);
+        Assert.Empty(delays);
+        AssertOneSafeLine(ex, secret);
+    }
+
+    /// <summary>
+    /// RC-1: Retry-After in its HTTP-date form. WI-08 ("A Retry-After above a fixed cap ends the call") and
+    /// ADR-0001 do not distinguish the two wire forms, so the date form obeys the same cap. The client
+    /// reads the real clock (there is no clock seam in src), so a date an hour ahead leaves a wide margin.
+    /// </summary>
+    [Fact]
+    public async Task A_retry_after_date_beyond_the_cap_ends_the_call_without_waiting()
+    {
+        var delays = new List<TimeSpan>();
+        var handler = FakeHandler.Always(() => TestValues.Status(503).WithRetryAfterDate(DateTimeOffset.UtcNow.AddHours(1)));
+        using LlmClient client = Client(handler, TestValues.Canary("date"), TestValues.NoWait(delays));
+
+        LlmException ex = await Assert.ThrowsAsync<LlmException>(() => client.CompleteAsync(TestValues.Prompt(), 16, TestValues.Ct));
+
+        Assert.Equal(LlmFailureKind.ServerError, ex.Kind);
+        Assert.Single(handler.Requests);
+        Assert.Empty(delays);
+    }
+
+    /// <summary>
+    /// RC-1: a date within the cap is waited for. The header carries whole seconds, so a date 20 s ahead
+    /// gives a wait in (19 s, 20 s] less the elapsed time; the lower bound of 10 s tolerates a slow host and
+    /// still separates it from the 1 s backoff and from zero (the sign of date - now flipped and clamped).
+    /// </summary>
+    [Fact]
+    public async Task A_retry_after_date_within_the_cap_is_waited_for()
+    {
+        var delays = new List<TimeSpan>();
+        var handler = FakeHandler.Answering(n => n == 1
+            ? TestValues.Status(503).WithRetryAfterDate(DateTimeOffset.UtcNow.AddSeconds(20))
+            : TestValues.Json(TestValues.ValidResponse));
+        using LlmClient client = Client(handler, TestValues.Canary("date"), TestValues.NoWait(delays));
+
+        LlmCompletion completion = await client.CompleteAsync(TestValues.Prompt(), 16, TestValues.Ct);
+
+        Assert.Equal(2, completion.Attempts);
+        TimeSpan wait = Assert.Single(delays);
+        Assert.InRange(wait, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20));
+    }
+
+    /// <summary>
+    /// RC-1: a date in the past. The plan and ADR-0001 are silent on it; RFC 9110 gives no meaning beyond
+    /// "retry after this time", which has already passed. Pinned as the code behaves today: it is under the
+    /// cap, so the call is retried at once with a wait of exactly zero (never a negative TimeSpan, which
+    /// Task.Delay would reject with a non-LlmException). This is the fail-safe reading: the retry set holds
+    /// only statuses that say the request was not processed (so no double billing, T-EG-4), the number of
+    /// retries stays bounded at 2, and nothing waits longer than the cap.
+    /// </summary>
+    [Fact]
+    public async Task A_retry_after_date_in_the_past_is_retried_without_waiting()
+    {
+        var delays = new List<TimeSpan>();
+        var handler = FakeHandler.Answering(n => n == 1
+            ? TestValues.Status(503).WithRetryAfterDate(DateTimeOffset.UtcNow.AddHours(-1))
+            : TestValues.Json(TestValues.ValidResponse));
+        using LlmClient client = Client(handler, TestValues.Canary("date"), TestValues.NoWait(delays));
+
+        LlmCompletion completion = await client.CompleteAsync(TestValues.Prompt(), 16, TestValues.Ct);
+
+        Assert.Equal(2, completion.Attempts);
+        Assert.Equal([TimeSpan.Zero], delays);
+    }
+
+    /// <summary>
+    /// RC-4: the production limits, written as literals so a change to a constant or default fails here.
+    /// The CLI uses <see cref="LlmClientOptions.Default"/> and <see cref="LlmHttp.CreatePrimaryHandler"/>
+    /// (CliHost). Ruling A1's worst-case budget and Faramir's "cut at 4 MiB" rely on these values.
+    /// </summary>
+    [Fact]
+    public void The_production_limits_are_the_documented_values()
+    {
+        LlmClientOptions defaults = LlmClientOptions.Default;
+        using SocketsHttpHandler handler = LlmHttp.CreatePrimaryHandler();
+
+        Assert.Equal(16384, GatewayCredentials.MaxTotalLength);
+        Assert.Equal(32, GatewayCredentials.MaxHeaders);
+        Assert.Equal(4194304, defaults.MaxResponseBytes);
+        Assert.Equal(TimeSpan.FromSeconds(100), defaults.AttemptTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(15), handler.ConnectTimeout);
+        Assert.Equal(2, defaults.MaxRetries);
+        Assert.Equal(TimeSpan.FromSeconds(1), defaults.BaseBackoff);
+        Assert.Equal(TimeSpan.FromSeconds(30), defaults.MaxRetryAfter);
     }
 
     [Fact]

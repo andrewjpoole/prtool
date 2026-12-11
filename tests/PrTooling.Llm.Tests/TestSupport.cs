@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -117,6 +118,16 @@ internal static class ResponseExtensions
     public static HttpResponseMessage WithRetryAfter(this HttpResponseMessage response, TimeSpan delta)
     {
         response.Headers.RetryAfter = new RetryConditionHeaderValue(delta);
+        return response;
+    }
+
+    /// <summary>
+    /// Retry-After in its HTTP-date form (RFC 9110 §10.2.3), added as raw header text so the client sees
+    /// what the BCL parses off the wire (IMF-fixdate, whole seconds), not a pre-built typed value.
+    /// </summary>
+    public static HttpResponseMessage WithRetryAfterDate(this HttpResponseMessage response, DateTimeOffset date)
+    {
+        Assert.True(response.Headers.TryAddWithoutValidation("Retry-After", date.ToUniversalTime().ToString("r", CultureInfo.InvariantCulture)));
         return response;
     }
 

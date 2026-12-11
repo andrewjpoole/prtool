@@ -67,19 +67,27 @@ public sealed class AnthropicMessagesTests
         { "type is error", Valid().Replace("\"type\":\"message\"", "\"type\":\"error\"", StringComparison.Ordinal) },
         { "type has other case", Valid().Replace("\"type\":\"message\"", "\"type\":\"Message\"", StringComparison.Ordinal) },
         { "role is user", Valid().Replace("\"role\":\"assistant\"", "\"role\":\"user\"", StringComparison.Ordinal) },
-        { "role missing", Valid().Replace("\"role\":\"assistant\",", string.Empty, StringComparison.Ordinal) },
+        { "role has other case", Valid().Replace("\"role\":\"assistant\"", "\"role\":\"Assistant\"", StringComparison.Ordinal) },
+        { "role missing",Valid().Replace("\"role\":\"assistant\",", string.Empty, StringComparison.Ordinal) },
         { "model missing", Valid().Replace("\"model\":\"model-under-test\",", string.Empty, StringComparison.Ordinal) },
         { "model is a number", Valid().Replace("\"model\":\"model-under-test\"", "\"model\":7", StringComparison.Ordinal) },
         { "model empty", Valid().Replace("\"model\":\"model-under-test\"", "\"model\":\"\"", StringComparison.Ordinal) },
         { "model has a space", Valid().Replace("\"model\":\"model-under-test\"", "\"model\":\"model x\"", StringComparison.Ordinal) },
         { "model has a control character", Valid().Replace("\"model\":\"model-under-test\"", "\"model\":\"model\\u001b[31m\"", StringComparison.Ordinal) },
+        // RC-3: the model is printed and put on a span, so the upper bound (0x7E) needs its own rows: DEL
+        // just above it, a C1 control (U+009B, CSI) and a bidi override (U+202E). JSON escapes keep the
+        // source ASCII; the parser sees the decoded characters.
+        { "model has DEL", Valid().Replace("\"model\":\"model-under-test\"", "\"model\":\"model\\u007f\"", StringComparison.Ordinal) },
+        { "model has a C1 control", Valid().Replace("\"model\":\"model-under-test\"", "\"model\":\"model\\u009b31m\"", StringComparison.Ordinal) },
+        { "model has a bidi override", Valid().Replace("\"model\":\"model-under-test\"", "\"model\":\"model\\u202etset\"", StringComparison.Ordinal) },
         { "model over 200 characters", Valid().Replace("\"model\":\"model-under-test\"", $"\"model\":\"{new string('m', 201)}\"", StringComparison.Ordinal) },
         { "content missing", Valid().Replace("\"content\":[{\"type\":\"text\",\"text\":\"pong\"}],", string.Empty, StringComparison.Ordinal) },
         { "content is a string", Valid().Replace("[{\"type\":\"text\",\"text\":\"pong\"}]", "\"pong\"", StringComparison.Ordinal) },
         { "block is not an object", Valid().Replace("[{\"type\":\"text\",\"text\":\"pong\"}]", "[\"pong\"]", StringComparison.Ordinal) },
         { "block type tool_use", Valid().Replace("{\"type\":\"text\",\"text\":\"pong\"}", "{\"type\":\"tool_use\",\"text\":\"pong\"}", StringComparison.Ordinal) },
         { "block type thinking after a text block", Valid().Replace("{\"type\":\"text\",\"text\":\"pong\"}", "{\"type\":\"text\",\"text\":\"pong\"},{\"type\":\"thinking\",\"thinking\":\"x\"}", StringComparison.Ordinal) },
-        { "block type missing", Valid().Replace("{\"type\":\"text\",\"text\":\"pong\"}", "{\"text\":\"pong\"}", StringComparison.Ordinal) },
+        { "block type has other case", Valid().Replace("{\"type\":\"text\",\"text\":\"pong\"}", "{\"type\":\"Text\",\"text\":\"pong\"}", StringComparison.Ordinal) },
+        { "block type missing",Valid().Replace("{\"type\":\"text\",\"text\":\"pong\"}", "{\"text\":\"pong\"}", StringComparison.Ordinal) },
         { "block text missing", Valid().Replace("{\"type\":\"text\",\"text\":\"pong\"}", "{\"type\":\"text\"}", StringComparison.Ordinal) },
         { "block text is a number", Valid().Replace("\"text\":\"pong\"", "\"text\":1", StringComparison.Ordinal) },
         { "usage missing", Valid().Replace(",\"usage\":{\"input_tokens\":12,\"output_tokens\":3}", string.Empty, StringComparison.Ordinal) },
@@ -91,7 +99,27 @@ public sealed class AnthropicMessagesTests
         { "input_tokens fractional", Valid().Replace("\"input_tokens\":12", "\"input_tokens\":1.5", StringComparison.Ordinal) },
         { "output_tokens a string", Valid().Replace("\"output_tokens\":3", "\"output_tokens\":\"3\"", StringComparison.Ordinal) },
         { "nesting deeper than 16", Valid().Replace("\"stop_reason\":\"end_turn\"", "\"stop_reason\":" + new string('[', 20) + new string(']', 20), StringComparison.Ordinal) },
+        // A2: the root object is level 1, so 16 nested arrays make 17 levels, one past the bound.
+        { "nesting of exactly 17", Nested(16) },
     };
+
+    /// <summary>A3: the model bound is inclusive; 200 characters is a model name.</summary>
+    [Fact]
+    public void A_model_of_exactly_200_characters_is_accepted()
+    {
+        string model = new('m', 200);
+        string body = Valid().Replace("\"model\":\"model-under-test\"", $"\"model\":\"{model}\"", StringComparison.Ordinal);
+
+        Assert.Equal(model, AnthropicMessages.ParseResponse(Encoding.UTF8.GetBytes(body)).Model);
+    }
+
+    /// <summary>A2: the other side of the depth bound; 16 levels (the root object and 15 arrays) are read.</summary>
+    [Fact]
+    public void Nesting_of_exactly_16_is_accepted() =>
+        Assert.Equal("pong", AnthropicMessages.ParseResponse(Encoding.UTF8.GetBytes(Nested(15))).Text);
+
+    private static string Nested(int arrays) =>
+        Valid().Replace("\"stop_reason\":\"end_turn\"", "\"stop_reason\":" + new string('[', arrays) + new string(']', arrays), StringComparison.Ordinal);
 
     [Theory]
     [MemberData(nameof(MalformedBodies))]

@@ -10,7 +10,9 @@ namespace PrTooling.Cli.Tests.Llm;
 /// authenticated requests to the allowlisted host; GH_TOKEN must appear nowhere and is never read.
 /// Checked sinks: stdout, stderr, every span from any ActivitySource (System.Net.Http included), every
 /// request's method, URI and body, the probe's headers, files under the test tree, and .squad/.
-/// The cache, debug capture and egress audit do not exist until WI-09, which extends this test (test 38).
+/// The response cache, debug captures and egress audit do not exist until WI-09. Extending this test
+/// (redaction-spec test 39, the credential canary) to those outputs is WI-09 work, tracked in the M0 plan.
+/// It is not WI-09's test 38, which plants source values rather than credentials.
 /// </summary>
 public sealed class CredentialCanaryTests
 {
