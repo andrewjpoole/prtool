@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\..\src\PrTooling.Store\PrTooling.Store.csproj" />
+    <ProjectReference Include="..\..\src\PrTooling.Store.Evaluation\PrTooling.Store.Evaluation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The one snapshot-field-allowlist parser, shared with Architecture.Tests. -->
+    <Compile Include="..\Shared\SnapshotFieldAllowlistDoc.cs" Link="Shared\SnapshotFieldAllowlistDoc.cs" />
   </ItemGroup>
 </Project>

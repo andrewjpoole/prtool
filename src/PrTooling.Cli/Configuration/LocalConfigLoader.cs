@@ -48,6 +48,30 @@ public static partial class LocalConfigLoader
     /// <summary>Finds prtool.local.json in the nearest directory at or above the start directory holding PrTooling.slnx.</summary>
     internal static string SolutionRootFile(string startDirectory)
     {
+        string? root = SolutionRoot(startDirectory);
+        if (root is null)
+        {
+            throw new LocalConfigException(LocalConfigException.Format(
+                null,
+                null,
+                $"no {SolutionFileName} at or above the prtool binary, so there is no default {FileName}; pass --config <path>"));
+        }
+
+        string file = Path.Combine(root, FileName);
+        if (!File.Exists(file) && new FileInfo(file).LinkTarget is null)
+        {
+            throw new LocalConfigException(LocalConfigException.Format(
+                file,
+                null,
+                $"the file does not exist; copy {LocalConfigException.ExampleFileName} to {FileName} in the prtool solution root and edit it, or pass --config <path>"));
+        }
+
+        return file;
+    }
+
+    /// <summary>The nearest directory at or above the start directory holding PrTooling.slnx, or null.</summary>
+    internal static string? SolutionRoot(string startDirectory)
+    {
         if (!Path.IsPathFullyQualified(startDirectory))
         {
             throw new ArgumentException("The start directory must be absolute.", nameof(startDirectory));
@@ -57,23 +81,11 @@ public static partial class LocalConfigLoader
         {
             if (File.Exists(Path.Combine(directory.FullName, SolutionFileName)))
             {
-                string file = Path.Combine(directory.FullName, FileName);
-                if (!File.Exists(file) && new FileInfo(file).LinkTarget is null)
-                {
-                    throw new LocalConfigException(LocalConfigException.Format(
-                        file,
-                        null,
-                        $"the file does not exist; copy {LocalConfigException.ExampleFileName} to {FileName} in the prtool solution root and edit it, or pass --config <path>"));
-                }
-
-                return file;
+                return directory.FullName;
             }
         }
 
-        throw new LocalConfigException(LocalConfigException.Format(
-            null,
-            null,
-            $"no {SolutionFileName} at or above the prtool binary, so there is no default {FileName}; pass --config <path>"));
+        return null;
     }
 
     private static LocalConfig Parse(string path, string sha256, byte[] bytes, ConfigKeys requiredKeys)

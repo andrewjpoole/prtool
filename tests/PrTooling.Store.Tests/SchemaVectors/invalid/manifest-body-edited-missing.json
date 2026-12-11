@@ -1,0 +1,78 @@
+{
+  "snapshotFormatVersion": "1",
+  "prRef": {
+    "owner": "example-org",
+    "repo": "example-repo",
+    "number": 42,
+    "baseSha": "1111111111111111111111111111111111111111",
+    "headSha": "2222222222222222222222222222222222222222"
+  },
+  "diffSha256": "5e0647df6e4d4e6a56a40a25993bbb157e4bb7e81dd8d39f2b102e897cf7bef5",
+  "fetchedAt": "2026-12-09T12:00:00Z",
+  "toolVersion": "0.1.0",
+  "diffSource": {
+    "method": "gh-pr-diff"
+  },
+  "redactionPolicyVersion": "1.0.0",
+  "emailsDropped": true,
+  "firstReviewAt": "2026-12-01T12:00:00Z",
+  "files": [
+    {
+      "path": "author-visible/commits.json",
+      "partition": "author-visible",
+      "sha256": "5263539733a25d7e5398526cb6f9ca4bbc33f2494cb4af6bfe7ce928ddf3b138"
+    },
+    {
+      "path": "author-visible/diff.patch",
+      "partition": "author-visible",
+      "sha256": "5e0647df6e4d4e6a56a40a25993bbb157e4bb7e81dd8d39f2b102e897cf7bef5"
+    },
+    {
+      "path": "author-visible/files/base/src/a.cs",
+      "partition": "author-visible",
+      "sha256": "e9024f1a07d29d52ad3aa5e1a18e94db1f3a9fd32b89e39d47c472cd99071e13"
+    },
+    {
+      "path": "author-visible/files/head/src/a.cs",
+      "partition": "author-visible",
+      "sha256": "b6918043ab948905ec9ed1240dac1d49be458588b57c437067a2c66627ba08aa"
+    },
+    {
+      "path": "author-visible/pr.json",
+      "partition": "author-visible",
+      "sha256": "670be994bc86a336749d52575c86fcd2a108dbba23b201ae68166fb920d018c1"
+    },
+    {
+      "path": "eval-only/issue-comments.json",
+      "partition": "eval-only",
+      "sha256": "63bc66dd806913e82912d4c15c0affcff97d95d5cc44adbdd54cf9e2e6112347"
+    },
+    {
+      "path": "eval-only/post-review-commits.json",
+      "partition": "eval-only",
+      "sha256": "385fc2ed088f990c7c9511ab5238fba1ab83d35b007365aacf4bb6a8bc63b8a7"
+    },
+    {
+      "path": "eval-only/pr-raw.json",
+      "partition": "eval-only",
+      "sha256": "d992a1012cd19bff949ce7f5e2ef14cebb2bfb4333f1420042133e2dd18f89b5"
+    },
+    {
+      "path": "eval-only/review-comments.json",
+      "partition": "eval-only",
+      "sha256": "47c265aaafe0fc865a0409518f996723e2d826452590633b5805ed3db1e4352c"
+    },
+    {
+      "path": "eval-only/reviews.json",
+      "partition": "eval-only",
+      "sha256": "bf03959c74c7b7dae1a6e152d246528d07d6b2e421be107bbe63cfe32de4ce77"
+    }
+  ],
+  "excludedFiles": [
+    {
+      "path": "certs/client.pfx",
+      "side": "head",
+      "reason": "key-material-extension"
+    }
+  ]
+}
