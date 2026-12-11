@@ -1,0 +1,3 @@
+{
+  "description": "valid-binary-added-file-unit-kind-add with kind delete: \"added\" is decided by oldPath /dev/null, not by status binary, so INV-KIND-1 (README 5 INV-KIND-1)."
+}

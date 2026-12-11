@@ -1,0 +1,45 @@
+diff --git a/src/Widgets/WidgetService.cs b/src/Widgets/WidgetService.cs
+index 1111111..2222222 100644
+--- a/src/Widgets/WidgetService.cs
++++ b/src/Widgets/WidgetService.cs
+@@ -10,6 +10,8 @@ public sealed class WidgetService
+     public Widget Create(string name)
+     {
+-        var widget = new Widget(name);
++        ArgumentException.ThrowIfNullOrWhiteSpace(name);
++        var widget = new Widget(name, _options.DefaultColour);
++        _logger.LogInformation("Created widget");
+         return widget;
+     }
+ 
+diff --git a/src/Widgets/WidgetOptions.cs b/src/Widgets/WidgetOptions.cs
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/src/Widgets/WidgetOptions.cs
+@@ -0,0 +1,6 @@
++namespace Example.Widgets;
++
++public sealed class WidgetOptions
++{
++    public string DefaultColour { get; init; } = "blue";
++}
+diff --git a/tests/Widgets.Tests/WidgetServiceTests.cs b/tests/Widgets.Tests/WidgetServiceTests.cs
+index 4444444..5555555 100644
+--- a/tests/Widgets.Tests/WidgetServiceTests.cs
++++ b/tests/Widgets.Tests/WidgetServiceTests.cs
+@@ -20,3 +20,10 @@ public sealed class WidgetServiceTests
+         Assert.Equal("a", widget.Name);
+     }
++
++    [Fact]
++    public void Create_rejects_blank_name()
++    {
++        var service = CreateService();
++        Assert.Throws<ArgumentException>(() => service.Create(" "));
++    }
+ }
+diff --git a/docs/old-name.md b/docs/new-name.md
+similarity index 100%
+rename from docs/old-name.md
+rename to docs/new-name.md

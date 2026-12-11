@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "code": "INV-SCHEMA",
+      "pointer": "/reviewedRanges/0/intervals/0/startLine"
+    }
+  ]
+}

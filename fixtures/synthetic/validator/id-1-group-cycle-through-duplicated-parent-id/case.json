@@ -1,0 +1,3 @@
+{
+  "description": "Two groups g3 both have parentId g4, and g4 has parentId g3. Following g4 to either g3 would close a cycle, but g3 is duplicated, so the reference counts as resolved and is not followed: INV-ID-1 only, no INV-GRP-2, INV-GRP-3, INV-GRP-4 or INV-GRP-5 (README 9.3 converse)."
+}

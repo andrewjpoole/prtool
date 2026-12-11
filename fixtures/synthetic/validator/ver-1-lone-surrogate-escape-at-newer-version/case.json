@@ -1,0 +1,3 @@
+{
+  "description": "schema-lone-high-surrogate-escape at schemaVersion \"2.0\": the surrogate rule is a stage-2 rule that stage 1 does not check, so INV-VER-1 only (README 9.2 stage 2)."
+}

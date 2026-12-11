@@ -1,0 +1,4 @@
+{
+  "description": "The example ReviewState cut off after a \"2.0\" schemaVersion line: truncated input is malformed, so stage 1 reads no version and only INV-SCHEMA at \"\" is reported, not INV-VER-1 (README 1, 9.2).",
+  "malformed": true
+}
