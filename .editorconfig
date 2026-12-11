@@ -16,6 +16,14 @@ indent_size = 2
 [*.md]
 trim_trailing_whitespace = false
 
+# Diffs are byte-exact test vectors (.gitattributes -text): a blank context line is a single
+# space, CRLF content is deliberate, and the final newline is significant (M0-plan WI-02).
+[*.{diff,patch}]
+trim_trailing_whitespace = false
+insert_final_newline = unset
+end_of_line = unset
+charset = unset
+
 [*.cs]
 # Namespaces and usings
 csharp_style_namespace_declarations = file_scoped:warning

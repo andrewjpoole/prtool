@@ -1,0 +1,13 @@
+diff --git a/src/OldName.cs b/src/NewName.cs
+similarity index 75%
+rename from src/OldName.cs
+rename to src/NewName.cs
+index 1a2b3c4..5d6e7f8 100644
+--- a/src/OldName.cs
++++ b/src/NewName.cs
+@@ -1,4 +1,4 @@
+ namespace Sample;
+ 
+-public sealed class OldName
++public sealed class NewName
+ {
