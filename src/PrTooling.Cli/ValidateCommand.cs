@@ -17,7 +17,9 @@ namespace PrTooling.Cli;
 /// </list>
 /// Violations go to standard output as <c>code pointer message</c>, one per line, in README §9.4
 /// order. They carry no file content: messages name positions, refs and counts only.
-/// Exit codes: 0 valid, 1 violations, 2 usage or I/O error (including a refused or missing snapshot).
+/// Exit codes: 0 valid, 1 violations, 2 usage or I/O error (including a refused or missing snapshot, an
+/// input that is not a regular file within the size cap, and any unexpected exception: an internal fault
+/// exits 2 with only the exception type, never 1, so "violations found" is never a crash).
 /// Only this command wires Store to the validator; Core never references Store.
 /// </summary>
 internal static class ValidateCommand
@@ -37,7 +39,7 @@ internal static class ValidateCommand
         var snapshot = new Option<string?>("--snapshot") { Description = "Snapshot directory (fixtures/raw/<owner>/<repo>/<n>): supplies the diff, file contents and the prRef for INV-DIFF-3." };
         var diff = new Option<string?>("--diff") { Description = "Bare unified diff file, instead of a snapshot. INV-DIFF-3 is then not checked." };
 
-        var command = new Command(Name, "Validate a PrStory or ReviewState against the schema and every INV-* rule. Exit 0 valid, 1 violations, 2 usage or I/O error.");
+        var command = new Command(Name, "Validate a PrStory or ReviewState against the schema and every INV-* rule. Exit 0 valid, 1 violations, 2 usage, I/O or internal error.");
         command.Options.Add(story);
         command.Options.Add(reviewState);
         command.Options.Add(snapshot);
@@ -95,7 +97,8 @@ internal static class ValidateCommand
                 output.WriteLine(violation.ToString());
             }
 
-            if (request.Story is not null && !result.SnapshotBindingChecked && result.IsValid)
+            // Every bare --diff story run, valid or not: the result never covers the snapshot binding.
+            if (request.Story is not null && reader is null)
             {
                 error.WriteLine("note: INV-DIFF-3 was not checked (bare --diff input, no snapshot prRef).");
             }
@@ -116,7 +119,14 @@ internal static class ValidateCommand
         }
         catch (Exception ex) when (ex is SnapshotException or IOException or UnauthorizedAccessException or ArgumentException)
         {
+            // ArgumentException: a path the OS refuses to name, such as one containing NUL.
             error.WriteLine("error: " + ex.Message);
+            return UsageExitCode;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // An internal fault. The type only: an unexpected exception's message is not known to be content-free.
+            error.WriteLine($"error: internal error ({ex.GetType().Name}); the input was not validated.");
             return UsageExitCode;
         }
     }
@@ -131,6 +141,10 @@ internal static class ValidateCommand
     private static string Absolute(CliHost host, string path) =>
         Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(path, host.CurrentDirectory());
 
+    // A regular file of at most maxBytes. A pipe or FIFO is refused because it cannot seek; a device that
+    // can seek but reports a length its reads do not match (/dev/zero reports 0 and never ends) is
+    // refused by reading one byte past the reported length. A file that grows while it is read is
+    // refused the same way.
     private static byte[] ReadFile(CliHost host, string path, long maxBytes)
     {
         string full = Absolute(host, path);
@@ -142,6 +156,11 @@ internal static class ValidateCommand
 
         byte[] bytes = new byte[stream.Length];
         stream.ReadExactly(bytes);
+        if (stream.ReadByte() >= 0)
+        {
+            throw new IOException($"{full} is not a regular file of at most {maxBytes} bytes (it has more bytes than its length).");
+        }
+
         return bytes;
     }
 }

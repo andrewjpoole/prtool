@@ -8,7 +8,7 @@ using PrTooling.Store;
 namespace PrTooling.Cli.Tests;
 
 /// <summary>
-/// <c>prtool validate</c> (M0-plan WI-04): exit codes 0 valid, 1 violations, 2 usage or I/O error;
+/// <c>prtool validate</c> (M0-plan WI-04): exit codes 0 valid, 1 violations, 2 usage, I/O or internal error;
 /// violations printed as <c>code pointer message</c> with no file content. Acceptance (f): an end-to-end
 /// run against a synthetic snapshot written by the WI-06 writer and read through the real
 /// <see cref="IAuthorVisibleSnapshotReader"/>. Everything runs in a temporary directory.
@@ -268,5 +268,230 @@ public sealed class ValidateCommandTests : IDisposable
 
         Assert.Equal(2, exitCode);
         Assert.Equal(string.Empty, output);
+    }
+
+    // ---- Elrond RC4 (REJECT 438d5dbd) and advisories A1 to A3.
+
+    private string Sparse(string name, long length)
+    {
+        string path = Write(name, string.Empty);
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Write))
+        {
+            stream.SetLength(length);
+        }
+
+        return path;
+    }
+
+    public static TheoryData<long, int> DocumentCapRows => new()
+    {
+        // A document of zero bytes at the cap is read and fails stage 2 (exit 1); one byte more is refused (exit 2).
+        { 32L * 1024 * 1024, 1 },
+        { (32L * 1024 * 1024) + 1, 2 },
+    };
+
+    [Theory]
+    [MemberData(nameof(DocumentCapRows))]
+    public async Task The_document_cap_is_32_mib(long length, int exitCode)
+    {
+        string story = Sparse("big.json", length);
+        string diff = Write("diff.patch", ExampleDiff);
+
+        (int actual, string output, string error) = await RunAsync("--story", story, "--diff", diff);
+
+        Assert.Equal(exitCode, actual);
+        Assert.Equal(exitCode == 2, error.Contains("is not a regular file of at most 33554432 bytes", StringComparison.Ordinal));
+        Assert.Equal(exitCode == 1, output.StartsWith("INV-SCHEMA \"\" ", StringComparison.Ordinal));
+    }
+
+    public static TheoryData<long, int> DiffCapRows => new()
+    {
+        { 128L * 1024 * 1024, 1 },
+        { (128L * 1024 * 1024) + 1, 2 },
+    };
+
+    [Theory]
+    [MemberData(nameof(DiffCapRows))]
+    public async Task The_diff_cap_is_128_mib(long length, int exitCode)
+    {
+        // The story fails stage 2, so the diff is read but never parsed.
+        string story = Write("story.json", "{}");
+        string diff = Sparse("big.patch", length);
+
+        (int actual, _, string error) = await RunAsync("--story", story, "--diff", diff);
+
+        Assert.Equal(exitCode, actual);
+        Assert.Equal(exitCode == 2, error.Contains("is not a regular file of at most 134217728 bytes", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_review_state_document_has_the_document_cap()
+    {
+        string state = Sparse("big.json", (32L * 1024 * 1024) + 1);
+
+        Assert.Equal(2, (await RunAsync("--review-state", state)).ExitCode);
+    }
+
+    [Fact]
+    public async Task A_non_seekable_input_exits_2()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // FIFOs are a Unix feature; CI runs on Linux.
+        }
+
+        string fifo = Path.Combine(_tree.Root, "work", "story.fifo");
+        Directory.CreateDirectory(Path.GetDirectoryName(fifo)!);
+        using (var mkfifo = System.Diagnostics.Process.Start("/usr/bin/mkfifo", [fifo]))
+        {
+            await mkfifo.WaitForExitAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(0, mkfifo.ExitCode);
+        }
+
+        // Opening a FIFO for reading blocks until a writer opens it.
+        // The CLI may close its end before the writer finishes (EPIPE); that is fine here.
+        string content = ExampleStory().ToJsonString();
+        Task writer = Task.Run(
+            () =>
+            {
+                try
+                {
+                    File.WriteAllText(fifo, content);
+                }
+                catch (IOException)
+                {
+                }
+            },
+            TestContext.Current.CancellationToken);
+        string diff = Write("diff.patch", ExampleDiff);
+
+        (int exitCode, string output, string error) = await RunAsync("--story", fifo, "--diff", diff);
+        await writer.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal(string.Empty, output);
+        Assert.Contains("is not a regular file", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_device_that_seeks_but_never_ends_exits_2()
+    {
+        // Elrond A2: /dev/zero seeks and reports length 0; it used to be read as an empty document (exit 1).
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string diff = Write("diff.patch", ExampleDiff);
+
+        (int exitCode, string output, string error) = await RunAsync("--story", "/dev/zero", "--diff", diff);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal(string.Empty, output);
+        Assert.Contains("is not a regular file", error, StringComparison.Ordinal);
+        Assert.Equal(2, (await RunAsync("--story", Write("story.json", ExampleStory().ToJsonString()), "--diff", "/dev/zero")).ExitCode);
+    }
+
+    public static TheoryData<string> NulOptions => ["--story", "--diff", "--snapshot"];
+
+    [Theory]
+    [MemberData(nameof(NulOptions))]
+    public async Task A_path_containing_nul_exits_2(string option)
+    {
+        string story = Write("story.json", ExampleStory().ToJsonString());
+        string diff = Write("diff.patch", ExampleDiff);
+        string nul = Path.Combine(_tree.Root, "work", "a\0b");
+        string[] args = option switch
+        {
+            "--story" => ["--story", nul, "--diff", diff],
+            "--diff" => ["--story", story, "--diff", nul],
+            _ => ["--story", story, "--snapshot", nul],
+        };
+
+        (int exitCode, string output, string error) = await RunAsync(args);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal(string.Empty, output);
+        Assert.StartsWith("error: ", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("internal error", error, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string, string> UsageErrorsWithRealFiles => new()
+    {
+        // Each row would otherwise run (the files exist and the story is valid); only the usage check stops it.
+        { "--story {story} --review-state {story} --diff {diff}", "give exactly one of --story or --review-state." },
+        { "--story {story}", "--story needs --snapshot <dir> or --diff <file>." },
+        { "--story {story} --snapshot {snapshot} --diff {diff}", "give --snapshot or --diff, not both." },
+        { "--review-state {state} --snapshot {snapshot} --diff {diff}", "give --snapshot or --diff, not both." },
+    };
+
+    [Theory]
+    [MemberData(nameof(UsageErrorsWithRealFiles))]
+    public async Task Usage_errors_with_real_files_exit_2_with_their_own_message(string template, string message)
+    {
+        string story = Write("story.json", ExampleStory().ToJsonString());
+        string state = Write("reviewstate.json", File.ReadAllText(SchemaFile("examples/reviewstate.example.json")));
+        string diff = Write("diff.patch", ExampleDiff);
+        string snapshot = WriteSnapshot();
+        Assert.Equal(0, (await RunAsync("--story", story, "--diff", diff)).ExitCode); // control: the files are good
+
+        string[] args = [.. template.Split(' ').Select(a => a.Replace("{story}", story, StringComparison.Ordinal)
+            .Replace("{state}", state, StringComparison.Ordinal)
+            .Replace("{diff}", diff, StringComparison.Ordinal)
+            .Replace("{snapshot}", snapshot, StringComparison.Ordinal))];
+
+        (int exitCode, string output, string error) = await RunAsync(args);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal(string.Empty, output);
+        Assert.StartsWith("error: " + message + "\n", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_inv_diff_3_note_prints_on_every_bare_diff_story_run()
+    {
+        // Elrond A1: also when the story has violations.
+        JsonObject root = ExampleStory();
+        root["groups"]![2]!["order"] = 0;
+        string story = Write("story.json", root.ToJsonString());
+        string diff = Write("diff.patch", ExampleDiff);
+
+        (int exitCode, string output, string error) = await RunAsync("--story", story, "--diff", diff);
+
+        Assert.Equal(1, exitCode);
+        Assert.StartsWith("INV-GRP-4 ", output, StringComparison.Ordinal);
+        Assert.Contains("INV-DIFF-3 was not checked", error, StringComparison.Ordinal);
+
+        string malformed = Write("malformed.json", "{");
+        Assert.Contains("INV-DIFF-3 was not checked", (await RunAsync("--story", malformed, "--diff", diff)).Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_inv_diff_3_note_never_prints_with_a_snapshot()
+    {
+        // With a snapshot the binding is checked, or the story stopped before stage 3; either way no bare-diff note.
+        string snapshot = WriteSnapshot();
+        string malformed = Write("malformed.json", "{");
+
+        (int exitCode, _, string error) = await RunAsync("--story", malformed, "--snapshot", snapshot);
+
+        Assert.Equal(1, exitCode);
+        Assert.DoesNotContain("INV-DIFF-3 was not checked", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_unexpected_exception_exits_2_and_prints_only_its_type()
+    {
+        // Elrond A3: never 1 (the "violations" code), and no exception message, which may carry content.
+        CliHost host = new(_tree.Root, () => throw new InvalidOperationException("S3CRET-MARKER"), new FakeProcessRunner());
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exitCode = await CliApp.RunAsync(["validate", "--story", "relative.json", "--diff", "relative.patch"], stdout, stderr, _ => null, host);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal(string.Empty, stdout.ToString());
+        Assert.Contains("error: internal error (InvalidOperationException)", stderr.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("S3CRET-MARKER", stderr.ToString(), StringComparison.Ordinal);
     }
 }
