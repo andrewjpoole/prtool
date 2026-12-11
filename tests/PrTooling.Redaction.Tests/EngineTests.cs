@@ -303,8 +303,20 @@ public sealed class EngineTests
     }
 
     [Fact]
-    public void Built_in_known_public_set_is_empty_until_wi14_delivers_it() =>
-        Assert.Empty(KnownPublicValues.DefaultSha256);
+    public void Built_in_known_public_set_is_exactly_the_wi14_hashes() =>
+        Assert.True(KnownPublicValues.DefaultSha256.SetEquals(KnownPublicValueHashes.Sha256));
+
+    [Fact]
+    public void The_public_redactor_uses_the_built_in_known_public_set()
+    {
+        // The two emulator values that are not secret-shaped are built at runtime from split parts.
+        string account = "devstore" + "account1";
+
+        RedactedText result = Redactor().Redact($"DefaultEndpointsProtocol=http;AccountName={account};", File("local.settings.json"));
+
+        RedactionRecord record = Assert.Single(result.Records);
+        Assert.Equal((RedactionCategories.KnownPublic, Severity.Info, false), (record.Category, record.Severity, record.Redacted));
+    }
 
     [Fact]
     public void Redacted_text_carries_text_records_and_policy_version()
@@ -314,9 +326,9 @@ public sealed class EngineTests
         Assert.Equal("plain text", result.Text);
         Assert.Equal("plain text", result.ToString());
         Assert.Empty(result.Records);
-        Assert.Equal("1.0.0", result.PolicyVersion);
-        Assert.Equal("1.0.0", RedactionPolicy.RedactionPolicyVersion);
-        Assert.Equal("1.0.0", File().PolicyVersion);
+        Assert.Equal("1.1.0", result.PolicyVersion);
+        Assert.Equal("1.1.0", RedactionPolicy.RedactionPolicyVersion);
+        Assert.Equal("1.1.0", File().PolicyVersion);
     }
 
     [Fact]
