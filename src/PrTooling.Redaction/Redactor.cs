@@ -636,13 +636,39 @@ public sealed class Redactor : IRedactor
 
                 string text = detector.MatchMasked ? lineContext : content;
                 Severity severity = detector.SeverityFor(lineContext);
+                if (detector.Terms is { } terms)
+                {
+                    foreach ((int start, int length) in terms.Matches(text))
+                    {
+                        candidates.Add(new Span(start, start + length, detector.Category, severity, detector.Id, d + 1, Redact: true));
+                    }
+
+                    continue;
+                }
+
+                Regex pattern = detector.Pattern ?? throw new InvalidOperationException("A detector has neither a pattern nor terms.");
                 int position = 0;
                 while (position <= text.Length)
                 {
-                    Match m = detector.Pattern.Match(text, position);
+                    Match m = pattern.Match(text, position);
                     if (!m.Success)
                     {
                         break;
+                    }
+
+                    if (detector.Parts is { } rule)
+                    {
+                        // §3.6 window coverage: every disjoint passing part is a span, and scanning resumes
+                        // after the first separator in the match, so a number that the match cap cut off (or
+                        // that follows a swallowed word or digit group) is reached by a later match.
+                        foreach (Candidate part in FinancialData.PassingParts(text, new Candidate(m.Index, m.Length, detector.Category, severity, detector.Id), rule))
+                        {
+                            candidates.Add(new Span(part.Start, part.Start + part.Length, part.Category, part.Severity, part.DetectorId, d + 1, Redact: true));
+                        }
+
+                        int separator = text.AsSpan(m.Index, m.Length).IndexOfAny(rule.Separators);
+                        position = separator >= 0 ? m.Index + separator + 1 : m.Index + Math.Max(m.Length, 1);
+                        continue;
                     }
 
                     Group g = m.Groups[detector.Group];
@@ -741,6 +767,14 @@ public sealed class Redactor : IRedactor
                 if (!span.Redact && !span.Probe)
                 {
                     flags.Add(span);
+                    return;
+                }
+
+                // WI-R2 (Faramir R4): the user's denylist wins over the §3.7 value allowlists, so a term such as
+                // "Example", "Todo" or "zz" is redacted, not dropped as a placeholder or known-public value.
+                if (span.DetectorId == RedactionDetectorIds.CustomTerm)
+                {
+                    redact.Add(span);
                     return;
                 }
 

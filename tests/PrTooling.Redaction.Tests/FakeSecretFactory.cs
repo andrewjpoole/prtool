@@ -130,6 +130,33 @@ internal sealed class FakeSecretFactory(int seed)
     public static string Grouped(string compact, char separator = ' ') =>
         string.Join(separator, compact.Chunk(4).Select(c => new string(c)));
 
+    /// <summary>
+    /// ISO 13616 check computed independently of the implementation (BigInteger over the rearranged
+    /// digits), so test data never depends on the code under test.
+    /// </summary>
+    public static bool IsMod97Valid(string compact) => compact.Length > 4 && Mod97(compact[4..] + compact[..4]) == 1;
+
+    /// <summary>
+    /// Appends the two digits that make <c>head + body + dd</c> pass mod-97 (any four leading characters,
+    /// so parts with a digit or letter in an unusual position can be built).
+    /// </summary>
+    public static string WithMod97Tail(string headAndBody)
+    {
+        for (int dd = 0; dd < 100; dd++)
+        {
+            string candidate = headAndBody + dd.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+            if (IsMod97Valid(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new InvalidOperationException("unreachable: 100 consecutive values cover every residue mod 97");
+    }
+
+    /// <summary>A Luhn check over any digit string (independent of the implementation).</summary>
+    public static bool IsLuhnValid(string digits) => LuhnSum(digits) % 10 == 0;
+
     private static int Mod97(string value)
     {
         var digits = new StringBuilder();
