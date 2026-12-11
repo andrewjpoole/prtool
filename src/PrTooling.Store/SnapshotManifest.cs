@@ -7,7 +7,8 @@ using PrTooling.Store.Json;
 namespace PrTooling.Store;
 
 /// <summary>
-/// The parts of <c>manifest.json</c> the readers need, read strictly: duplicate members, an unknown
+/// The fields of <c>manifest.json</c> the readers use, each read strictly (members the readers do not
+/// use are not checked here; the schema covers them): duplicate members, an unknown
 /// <c>snapshotFormatVersion</c>, a value of the wrong type or pattern, or a <c>files[]</c> entry whose
 /// path does not lie in its stated partition are all refused (RA-3).
 /// </summary>
@@ -58,7 +59,7 @@ internal sealed record SnapshotManifest(PrRef PrRef, string DiffSha256, IReadOnl
             string? path = String(file, "path");
             string? partition = String(file, "partition");
             string? sha256 = String(file, "sha256");
-            Require(path is not null && ValueRules.IsPath(path), "$.files[].path");
+            Require(path is not null && ValueRules.IsStoredPath(path), "$.files[].path");
             Require(partition is SnapshotLayout.AuthorVisible or SnapshotLayout.EvalOnly, "$.files[].partition");
             Require(path!.StartsWith(partition + "/", StringComparison.Ordinal), "$.files[].path (outside its partition)");
             Require(sha256 is not null && ValueRules.Sha256().IsMatch(sha256), "$.files[].sha256");

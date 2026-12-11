@@ -48,9 +48,12 @@ public sealed class WriterTests
     }
 
     [Theory]
-    [InlineData(UnixFileMode.GroupRead | UnixFileMode.GroupExecute)]
-    [InlineData(UnixFileMode.OtherRead | UnixFileMode.OtherExecute)]
+    [InlineData(UnixFileMode.GroupRead)]
     [InlineData(UnixFileMode.GroupWrite)]
+    [InlineData(UnixFileMode.GroupExecute)]
+    [InlineData(UnixFileMode.OtherRead)]
+    [InlineData(UnixFileMode.OtherWrite)]
+    [InlineData(UnixFileMode.OtherExecute)]
     public void An_existing_raw_root_open_to_group_or_other_is_refused(UnixFileMode extra)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix modes");
@@ -141,13 +144,31 @@ public sealed class WriterTests
         Assert.Throws<SnapshotException>(() => SnapshotWriter.Write(temp.Raw, input));
     }
 
-    [Fact]
-    public void An_excluded_file_on_the_other_side_does_not_block_the_stored_side()
+    [Theory]
+    [InlineData(Side.Base, DiffSide.Head)]
+    [InlineData(Side.Head, DiffSide.Base)]
+    [InlineData(Side.Base, DiffSide.Base)]
+    [InlineData(Side.Head, DiffSide.Head)]
+    public void A_touched_file_whose_path_is_excluded_on_either_side_is_refused(Side touched, DiffSide excludedSide)
     {
-        // Exclusion is per (side, path): isolates the side member of the key.
+        // Faramir WI-06 B3 (redaction-spec §3.8): an excluded path is omitted from files/base/** and
+        // files/head/**, so the guard keys on the path alone. One row per (touched, excluded) side pair.
         using var temp = new TempDir();
         SnapshotInput input = Synthetic.Input(
-            files: [new TouchedFile(Side.Base, "certs/client.pfx", "x"u8.ToArray())],
+            files: [new TouchedFile(touched, "certs/client.pfx", "x"u8.ToArray())],
+            excluded: [new ExcludedFile("certs/client.pfx", excludedSide, FileExclusion.KeyMaterialExtension)]);
+        SnapshotException ex = Assert.Throws<SnapshotException>(() => SnapshotWriter.Write(temp.Raw, input));
+        Assert.Contains("excluded file", ex.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(temp.Raw, "example-org", "example-repo", "42")));
+    }
+
+    [Fact]
+    public void An_excluded_path_does_not_block_a_different_touched_path()
+    {
+        // The guard compares the whole path, ordinal: a neighbour of an excluded file is stored.
+        using var temp = new TempDir();
+        SnapshotInput input = Synthetic.Input(
+            files: [new TouchedFile(Side.Head, "certs/client.pfx.md", "x"u8.ToArray())],
             excluded: [new ExcludedFile("certs/client.pfx", DiffSide.Head, FileExclusion.KeyMaterialExtension)]);
         Assert.NotNull(SnapshotWriter.Write(temp.Raw, input));
     }
@@ -175,6 +196,20 @@ public sealed class WriterTests
         Assert.Equal("Summary.", Synthetic.ReadJson(Path.Combine(result.SnapshotDirectory, "author-visible/pr.json")).GetProperty("body").GetString());
         Assert.Equal(body, Synthetic.ReadJson(Path.Combine(result.SnapshotDirectory, "eval-only/pr-raw.json")).GetProperty("body").GetString());
         Assert.Equal(Partition.BugbotStripOutcome.Stripped, result.Bugbot);
+    }
+
+    [Fact]
+    public void An_unrecognised_Bugbot_shape_writes_a_null_author_visible_body_and_the_raw_body_keeps_it()
+    {
+        // Faramir WI-06 B1 probe, end to end: nothing of the body reaches author-visible/pr.json.
+        string body = "pre <!-- CURSOR_SUMMARY --> s1 <!-- /CURSOR_SUMMARY --> LEAK_MID <!-- /CURSOR_SUMMARY --> tail";
+        using var temp = new TempDir();
+        SnapshotWriteResult result = SnapshotWriter.Write(temp.Raw, Synthetic.Input(pullRequest: Synthetic.PullRequest(body)));
+
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, Synthetic.ReadJson(Path.Combine(result.SnapshotDirectory, "author-visible/pr.json")).GetProperty("body").ValueKind);
+        Assert.DoesNotContain("LEAK_MID", File.ReadAllText(Path.Combine(result.SnapshotDirectory, "author-visible/pr.json")), StringComparison.Ordinal);
+        Assert.Equal(body, Synthetic.ReadJson(Path.Combine(result.SnapshotDirectory, "eval-only/pr-raw.json")).GetProperty("body").GetString());
+        Assert.Equal(Partition.BugbotStripOutcome.Unrecognised, result.Bugbot);
     }
 
     [Theory]

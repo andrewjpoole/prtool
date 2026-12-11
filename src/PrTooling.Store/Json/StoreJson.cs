@@ -77,8 +77,15 @@ internal static partial class StoreJson
     }
 
     /// <summary>Canonical UTC form: <c>yyyy-MM-ddTHH:mm:ss[.fffffff]Z</c>, fraction only when non-zero.</summary>
-    public static string FormatTimestamp(DateTimeOffset value) =>
-        value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture).TrimEnd('.') + "Z";
+    public static string FormatTimestamp(DateTimeOffset value)
+    {
+        string text = value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture).TrimEnd('.') + "Z";
+
+        // Never false for a DateTimeOffset (four-digit year, at most seven fraction digits); kept so
+        // the written value is checked against the schema port like every other value.
+        ValueRules.Require(ValueRules.Timestamp().IsMatch(text), "a timestamp");
+        return text;
+    }
 
     [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,7})?([Zz]|[+-][0-9]{2}:[0-9]{2})\z", RegexOptions.CultureInvariant)]
     private static partial Regex Rfc3339();

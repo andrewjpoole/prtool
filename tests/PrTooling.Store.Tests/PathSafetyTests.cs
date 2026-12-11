@@ -155,6 +155,96 @@ public sealed class PathSafetyTests
     }
 
     [Fact]
+    public void A_refused_write_puts_no_bytes_at_the_out_of_root_target()
+    {
+        // Elrond WI-06 A3: the canonical check runs before any byte is written. The root is swapped
+        // for a link after its canonical path was taken, so the create lands outside; the refusal
+        // must come before stream.Write.
+        using var temp = new TempDir();
+        string outside = Path.Combine(temp.Path, "outside");
+        Directory.CreateDirectory(outside);
+        string other = Path.Combine(temp.Path, "other");
+        Directory.CreateDirectory(other);
+        SafeDirectory directory = SafeDirectory.Open(other);
+        Directory.Delete(other);
+        Directory.CreateSymbolicLink(other, outside);
+
+        SnapshotException ex = Assert.Throws<SnapshotException>(() => directory.CreateFile("f.txt", "SECRET-BYTES"u8));
+        Assert.Contains("real path", ex.Message, StringComparison.Ordinal);
+        string landed = Path.Combine(outside, "f.txt");
+        Assert.True(!File.Exists(landed) || new FileInfo(landed).Length == 0, "no bytes are written once the canonical check refuses");
+    }
+
+    [Fact]
+    public void A_fifo_in_a_snapshot_is_refused_without_blocking()
+    {
+        // Faramir WI-06 A1, Elrond A2: a planted FIFO must not hang the reader (O_NONBLOCK), and is
+        // refused as not a regular file.
+        using var temp = new TempDir();
+        string fifo = Path.Combine(temp.Path, "f.txt");
+        MakeFifo(fifo);
+        SafeDirectory directory = SafeDirectory.Open(temp.Path);
+
+        Exception? thrown = null;
+        var reader = new Thread(() =>
+        {
+            try
+            {
+                directory.ReadFile("f.txt", 1024);
+            }
+            catch (Exception ex)
+            {
+                thrown = ex;
+            }
+        })
+        { IsBackground = true };
+        reader.Start();
+        bool finished = reader.Join(TimeSpan.FromSeconds(10));
+        if (!finished)
+        {
+            // Release the blocked open (a writer opening the FIFO unblocks the reader), then fail.
+            using (new FileStream(fifo, FileMode.Open, FileAccess.Write))
+            {
+            }
+
+            reader.Join(TimeSpan.FromSeconds(10));
+        }
+
+        Assert.True(finished, "reading a FIFO blocked: the open is not O_NONBLOCK");
+        Assert.IsType<SnapshotException>(thrown);
+    }
+
+    [Fact]
+    public void The_no_follow_open_refuses_a_final_link_on_its_own()
+    {
+        // Isolates O_NOFOLLOW from the component pre-check and the canonical check, which both
+        // also refuse this link when reached through ReadFile.
+        using var temp = new TempDir();
+        string target = Path.Combine(temp.Path, "target.txt");
+        File.WriteAllText(target, "x");
+        string link = Path.Combine(temp.Path, "link.txt");
+        File.CreateSymbolicLink(link, target);
+
+        using (Microsoft.Win32.SafeHandles.SafeFileHandle? regular = NoFollowOpen.ForRead(target))
+        {
+            Assert.NotNull(regular);
+        }
+
+        Assert.Null(NoFollowOpen.ForRead(link));
+    }
+
+    private static void MakeFifo(string path)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("mkfifo") { UseShellExecute = false };
+        start.ArgumentList.Add("-m");
+        start.ArgumentList.Add("600");
+        start.ArgumentList.Add(path);
+        using System.Diagnostics.Process process = System.Diagnostics.Process.Start(start)!;
+        Assert.True(process.WaitForExit(TimeSpan.FromSeconds(30)), "mkfifo did not finish");
+        Assert.Equal(0, process.ExitCode);
+    }
+
+    [Fact]
     public void A_case_folded_alias_is_refused_where_the_filesystem_folds_case()
     {
         // APFS (default) folds case: "SRC/A.CS" opens the stored "src/a.cs". The handle's real path

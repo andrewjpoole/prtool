@@ -102,15 +102,11 @@ internal sealed class SafeDirectory
     {
         string full = FullPath(relative);
         RefuseLinks(relative);
-        SafeFileHandle handle;
-        try
-        {
-            handle = File.OpenHandle(full, System.IO.FileMode.Open, FileAccess.Read, FileShare.Read);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            throw new SnapshotException($"the snapshot file '{relative}' cannot be opened.", ex);
-        }
+
+        // O_NOFOLLOW | O_NONBLOCK: a link swapped in after the pre-check fails the open, and a FIFO
+        // planted in a snapshot opens without blocking and is then refused as not a regular file.
+        SafeFileHandle handle = NoFollowOpen.ForRead(full)
+            ?? throw new SnapshotException($"the snapshot file '{relative}' cannot be opened (missing, a symbolic link, or not readable).");
 
         using (handle)
         {

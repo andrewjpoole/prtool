@@ -29,6 +29,45 @@ internal static partial class ValueRules
     /// </summary>
     public static bool IsPath(string? path) => RepoPath.IsValid(path) && !path!.EndsWith('/');
 
+    /// <summary>The manifest's <c>files[].path</c> limit (snapshot-manifest.v1 <c>$defs/storedFile</c>).</summary>
+    public const int MaxStoredPathCodePoints = 4200;
+
+    /// <summary>
+    /// The manifest <c>files[].path</c> rule: the same pattern as <see cref="IsPath"/>, but 1 to
+    /// <see cref="MaxStoredPathCodePoints"/> code points (a snapshot-relative path is a partition
+    /// prefix plus a repository path of up to 4096 code points).
+    /// </summary>
+    public static bool IsStoredPath(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || path[0] == '/' || path.EndsWith('/') || path.Contains("//", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        foreach (char c in path)
+        {
+            if (c <= '\u001f' || c == '\u007f' || c == '\\')
+            {
+                return false;
+            }
+        }
+
+        if (CodePoints(path) > MaxStoredPathCodePoints)
+        {
+            return false;
+        }
+
+        foreach (string segment in path.Split('/'))
+        {
+            if (segment is "." or "..")
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public static string SideName(DiffSide side) => side switch
     {
         DiffSide.Base => "base",
@@ -90,6 +129,10 @@ internal static partial class ValueRules
 
     [GeneratedRegex(@"\A[a-z][a-z0-9-]{0,63}\z", RegexOptions.CultureInvariant)]
     public static partial Regex Reason();
+
+    /// <summary>The schemas' UTC timestamp pattern (<c>$defs/timestamp</c>, <c>scannedAt</c>).</summary>
+    [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,7})?Z\z", RegexOptions.CultureInvariant)]
+    public static partial Regex Timestamp();
 
     [GeneratedRegex(@"\A[0-9]+(?:\.[0-9]+)+(?:[.+-][0-9A-Za-z.-]+)?\z", RegexOptions.CultureInvariant)]
     public static partial Regex GitVersion();

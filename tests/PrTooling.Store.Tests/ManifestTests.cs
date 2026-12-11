@@ -208,10 +208,28 @@ public sealed class ManifestTests
         using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(VectorDirectory, "pattern-vectors.json")));
         foreach (JsonElement v in document.RootElement.EnumerateArray())
         {
-            data.Add(v.GetProperty("rule").GetString()!, v.GetProperty("value").GetString()!, v.GetProperty("valid").GetBoolean());
+            data.Add(v.GetProperty("rule").GetString()!, VectorValue(v), v.GetProperty("valid").GetBoolean());
         }
 
         return data;
+    }
+
+    /// <summary>
+    /// A vector's value: either "value", or "repeat" {prefix, unit, count} for long boundary values
+    /// (prefix + unit repeated count times). Anything else is an error (fail closed). check-with-ajv.cjs
+    /// builds the same string.
+    /// </summary>
+    internal static string VectorValue(JsonElement vector)
+    {
+        if (vector.TryGetProperty("value", out JsonElement value))
+        {
+            return value.GetString()!;
+        }
+
+        JsonElement repeat = vector.GetProperty("repeat");
+        string unit = repeat.GetProperty("unit").GetString()!;
+        int count = repeat.GetProperty("count").GetInt32();
+        return repeat.GetProperty("prefix").GetString() + string.Concat(Enumerable.Repeat(unit, count));
     }
 
     [Theory]
@@ -230,6 +248,8 @@ public sealed class ManifestTests
             "gitVersion" => ValueRules.GitVersion().IsMatch(value),
             "gitArgument" => ValueRules.IsGitArgument(value),
             "repoPath" => ValueRules.IsPath(value),
+            "storedPath" => ValueRules.IsStoredPath(value),
+            "timestamp" => ValueRules.Timestamp().IsMatch(value),
             "findingId" => ValueRules.FindingId().IsMatch(value),
             "category" => ValueRules.Category().IsMatch(value),
             "detectorId" => ValueRules.DetectorId().IsMatch(value),

@@ -15,21 +15,38 @@ const read = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 const manifestId = "urn:prtool:schema:snapshot-manifest:1";
 const findingsId = "urn:prtool:schema:security-findings:1";
 
+// Every schema location that carries the rule's pattern or length bounds (both schemas): each vector
+// runs against each of them.
 const patternTargets = {
-  owner: [manifestId, "#/$defs/owner"],
-  repo: [manifestId, "#/$defs/repo"],
-  sha: [manifestId, "#/$defs/sha"],
-  sha256: [manifestId, "#/$defs/sha256"],
-  policyVersion: [manifestId, "#/$defs/policyVersion"],
-  toolVersion: [manifestId, "#/properties/toolVersion"],
-  reason: [manifestId, "#/$defs/excludedFile/properties/reason"],
-  gitVersion: [manifestId, "#/$defs/diffSource/properties/gitRecipe/properties/gitVersion"],
-  gitArgument: [manifestId, "#/$defs/diffSource/properties/gitRecipe/properties/arguments/items"],
-  repoPath: [manifestId, "#/$defs/repoPath"],
-  findingId: [findingsId, "#/$defs/finding/properties/id"],
-  category: [findingsId, "#/$defs/finding/properties/category"],
-  detectorId: [findingsId, "#/$defs/finding/properties/detectorId"],
-  placeholderId: [findingsId, "#/$defs/finding/properties/placeholderId"],
+  owner: [[manifestId, "#/$defs/owner"], [findingsId, "#/properties/pr/properties/owner"]],
+  repo: [[manifestId, "#/$defs/repo"], [findingsId, "#/properties/pr/properties/repo"]],
+  sha: [[manifestId, "#/$defs/sha"], [findingsId, "#/properties/pr/properties/headSha"]],
+  sha256: [[manifestId, "#/$defs/sha256"]],
+  policyVersion: [[manifestId, "#/$defs/policyVersion"], [findingsId, "#/properties/redactionPolicyVersion"]],
+  toolVersion: [[manifestId, "#/properties/toolVersion"]],
+  reason: [
+    [manifestId, "#/$defs/excludedFile/properties/reason"],
+    [manifestId, "#/$defs/diffSource/properties/reason"],
+    [findingsId, "#/$defs/excludedFile/properties/reason"],
+  ],
+  gitVersion: [[manifestId, "#/$defs/diffSource/properties/gitRecipe/properties/gitVersion"]],
+  gitArgument: [[manifestId, "#/$defs/diffSource/properties/gitRecipe/properties/arguments/items"]],
+  repoPath: [[manifestId, "#/$defs/repoPath"], [findingsId, "#/$defs/repoPath"]],
+  storedPath: [[manifestId, "#/$defs/storedFile/properties/path"]],
+  timestamp: [[manifestId, "#/$defs/timestamp"], [findingsId, "#/properties/scannedAt"]],
+  findingId: [[findingsId, "#/$defs/finding/properties/id"]],
+  category: [[findingsId, "#/$defs/finding/properties/category"]],
+  detectorId: [[findingsId, "#/$defs/finding/properties/detectorId"]],
+  placeholderId: [[findingsId, "#/$defs/finding/properties/placeholderId"]],
+};
+
+// A vector's value: "value", or "repeat" {prefix, unit, count}. Same rule as ManifestTests.VectorValue.
+const vectorValue = (v) => {
+  if (Object.prototype.hasOwnProperty.call(v, "value")) return v.value;
+  if (!v.repeat || typeof v.repeat.unit !== "string" || !Number.isInteger(v.repeat.count) || typeof v.repeat.prefix !== "string") {
+    throw new Error(`vector for ${v.rule} has neither value nor a well-formed repeat`);
+  }
+  return v.repeat.prefix + v.repeat.unit.repeat(v.repeat.count);
 };
 
 let failures = 0;
@@ -67,7 +84,11 @@ for (const unicodeRegExp of [true, false]) {
       continue;
     }
 
-    check(`${v.rule} ${JSON.stringify(v.value)}`, ajv.validate({ $ref: target[0] + target[1] }, v.value), v.valid);
+    const value = vectorValue(v);
+    const label = v.repeat ? `${JSON.stringify(v.repeat.prefix)}+${JSON.stringify(v.repeat.unit)}x${v.repeat.count}` : JSON.stringify(value);
+    for (const [schemaId, pointer] of target) {
+      check(`${v.rule} ${label} @ ${pointer}`, ajv.validate({ $ref: schemaId + pointer }, value), v.valid);
+    }
   }
 }
 

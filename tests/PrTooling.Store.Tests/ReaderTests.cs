@@ -136,6 +136,62 @@ public sealed class ReaderTests
         Assert.Throws<SnapshotException>(() => AuthorVisibleSnapshot.Open(snapshot));
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData("\"author-visible/pr.json\"")]
+    public void A_manifest_whose_files_is_not_an_array_is_refused(string json)
+    {
+        // Elrond WI-06 R4: the reader refuses a files member of any other JSON type.
+        using var temp = new TempDir();
+        string snapshot = SnapshotWriter.Write(temp.Raw, Synthetic.Input()).SnapshotDirectory;
+        string manifestPath = Path.Combine(snapshot, "manifest.json");
+        JsonNode manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!;
+        manifest["files"] = JsonNode.Parse(json);
+        File.WriteAllText(manifestPath, manifest.ToJsonString());
+        SnapshotException ex = Assert.Throws<SnapshotException>(() => AuthorVisibleSnapshot.Open(snapshot));
+        Assert.Contains("$.files ", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_manifest_that_lists_a_path_twice_is_refused()
+    {
+        // Elrond WI-06 R4: a second entry for the same path (here with another hash, so a reader that
+        // kept either entry would accept different bytes) is refused, not merged or overwritten.
+        using var temp = new TempDir();
+        string snapshot = SnapshotWriter.Write(temp.Raw, Synthetic.Input()).SnapshotDirectory;
+        string manifestPath = Path.Combine(snapshot, "manifest.json");
+        JsonNode manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!;
+        JsonArray files = manifest["files"]!.AsArray();
+        JsonNode copy = files.Single(f => f!["path"]!.GetValue<string>() == "author-visible/files/head/src/a.cs")!.DeepClone();
+        copy["sha256"] = new string('0', 64);
+        files.Add(copy);
+        File.WriteAllText(manifestPath, manifest.ToJsonString());
+        SnapshotException ex = Assert.Throws<SnapshotException>(() => AuthorVisibleSnapshot.Open(snapshot));
+        Assert.Contains("listed twice", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_manifest_path_longer_than_a_repository_path_but_within_the_schema_limit_is_read()
+    {
+        // The manifest files[].path limit is 4200 code points (a partition prefix plus a 4096 code
+        // point repository path), not the repository path limit: the reader must accept what the
+        // schema accepts. The listed file does not exist, so only Open is exercised.
+        using var temp = new TempDir();
+        string snapshot = SnapshotWriter.Write(temp.Raw, Synthetic.Input()).SnapshotDirectory;
+        string manifestPath = Path.Combine(snapshot, "manifest.json");
+        JsonNode manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!;
+        string prefix = "author-visible/files/head/";
+        string longPath = prefix + new string('a', 4200 - prefix.Length);
+        manifest["files"]!.AsArray().Add(new JsonObject { ["path"] = longPath, ["partition"] = "author-visible", ["sha256"] = new string('0', 64) });
+        File.WriteAllText(manifestPath, manifest.ToJsonString());
+        Assert.NotNull(AuthorVisibleSnapshot.Open(snapshot));
+
+        manifest["files"]!.AsArray().Add(new JsonObject { ["path"] = longPath + "a", ["partition"] = "author-visible", ["sha256"] = new string('0', 64) });
+        File.WriteAllText(manifestPath, manifest.ToJsonString());
+        Assert.Throws<SnapshotException>(() => AuthorVisibleSnapshot.Open(snapshot));
+    }
+
     [Fact]
     public void The_author_reader_type_exposes_only_the_contract()
     {

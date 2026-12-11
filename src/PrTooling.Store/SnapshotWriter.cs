@@ -135,9 +135,10 @@ public static class SnapshotWriter
             }
             : null;
         BugbotStripOutcome bugbot = BugbotStripOutcome.NoBlock;
-        if (body is not null)
+        if (body is { } rawBody)
         {
-            (body, bugbot) = BugbotBlock.Strip(body);
+            // An unrecognised marker shape gives a null body: nothing of it is author-visible.
+            (body, bugbot) = BugbotBlock.Strip(rawBody);
         }
 
         var replaceBody = new Dictionary<string, string?>(StringComparer.Ordinal) { ["body"] = body };
@@ -178,11 +179,14 @@ public static class SnapshotWriter
         byte[] diff = Encoding.UTF8.GetBytes(input.Diff.Text);
         files.Add((SnapshotLayout.Diff, SnapshotLayout.AuthorVisible, diff));
 
-        var excluded = new HashSet<(string, string)>();
+        // Keyed on the path alone (redaction-spec §3.8: an excluded file is omitted from both
+        // files/base/** and files/head/**), so an exclusion recorded on one side still refuses the
+        // same path touched on the other side (Faramir WI-06 B3).
+        var excluded = new HashSet<string>(StringComparer.Ordinal);
         foreach (ExcludedFile e in input.Diff.ExcludedFiles)
         {
             SecurityFindingsWriter.RequireExcludedFile(e);
-            excluded.Add((ValueRules.SideName(e.Side), e.Path));
+            excluded.Add(e.Path);
         }
 
         var touched = new HashSet<string>(StringComparer.Ordinal);
@@ -191,7 +195,7 @@ public static class SnapshotWriter
             ArgumentNullException.ThrowIfNull(file);
             ValueRules.Require(ValueRules.IsPath(file.Path), "touched file path");
             string side = ValueRules.SideName(file.Side);
-            if (excluded.Contains((side, file.Path)))
+            if (excluded.Contains(file.Path))
             {
                 throw new SnapshotException($"refused: {side} {file.Path} is an excluded file and is never stored.");
             }
