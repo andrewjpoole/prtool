@@ -10,14 +10,14 @@ Files:
 | `examples/prstory.example.diff` | The diff the example story was built from. It is a reference test vector for HunkRef and the diff fingerprint (section 4). |
 | `examples/reviewstate.example.json` | A valid ReviewState for the same PR. |
 
-The JSON Schema checks shape. This document defines the rules the schema cannot express. The validator (`PrTooling.Core`) enforces every `INV-*` rule. Each rule has a stable code that the validator reports, and tests assert on those codes. Everything in sections 2 to 8 is normative. "MUST" means the validator rejects the document.
+The JSON Schema checks shape. This document defines the rules the schema cannot express. The validator (`PrTooling.Core`) enforces every `INV-*` rule except consumer rules (INV-RS-4). Each rule has a stable code that the validator reports, and tests assert on those codes. Section 9 says which codes one fault reports. Everything in sections 1 to 9 is normative. "MUST" means the validator rejects the document, except in a consumer rule, where it binds the consumer.
 
 ## 1. Versioning
 
-- `schemaVersion` is `MAJOR.MINOR`. Each MAJOR has one schema file (`*.v1.schema.json`), and we update that file in place for MINOR changes.
+- `schemaVersion` is `MAJOR.MINOR`, where each part is `0` or a decimal number without leading zeros. Each MAJOR has one schema file (`*.v1.schema.json`), and we update that file in place for MINOR changes.
 - A MINOR bump can only add optional properties, add enum values to `tag`, or loosen a constraint. Any other change is a MAJOR bump, which needs a new file (`*.v2.schema.json`), a migration and an ADR.
 - The schema uses `additionalProperties: false` everywhere. That catches typos and invented fields from LLM producers. The cost is that an older reader rejects a newer MINOR, which we accept because the tool and the schema ship together from one repo.
-- Reader rule (**INV-VER-1**): the document is rejected if MAJOR ≠ 1, or if MINOR is greater than the highest MINOR the reader knows. The error tells the user to upgrade the tool. The current highest is `1.0`.
+- Reader rule (**INV-VER-1**): the document is rejected if MAJOR ≠ 1, or if MINOR is greater than the highest MINOR the reader knows. The error tells the user to upgrade the tool. The current highest is `1.0`. MAJOR and MINOR are compared as non-negative integers of any size, so a value too large for a machine integer is still compared correctly: `99999999999999999999.0` has MAJOR ≠ 1 and reports INV-VER-1. INV-VER-1 runs before the schema check (section 9.2), so a `2.0` document reports INV-VER-1, not INV-SCHEMA. A `schemaVersion` that is not in `MAJOR.MINOR` form, including one with a leading zero (`01.0`, `1.00`), is not checked by INV-VER-1 and reports INV-SCHEMA.
 - C# deserialisation uses `JsonUnmappedMemberHandling.Disallow`, so the C# types and the schema agree on strictness.
 
 ## 2. Coordinates: sides, paths, lines
@@ -105,8 +105,8 @@ Invariants:
 | INV-COV-5 | Every `selection` range has `startLine ≤ endLine` and lies entirely inside the hunk span on its side. A range on a side whose span is empty is a violation. Ranges may include context lines, which contribute no units. |
 | INV-COV-6 | `selection` is absent when `hunkRef` is an `f1-` ref. |
 | INV-COV-7 | Within one change, no two `selection` ranges on the same side overlap. |
-| INV-ANC-1 | For every anchor in the document (changes, comments, tour steps): if lines are present, then `startLine ≤ endLine`. |
-| INV-ANC-2 | General anchor resolution (comments, tour steps, pr:// links): `path` is the `oldPath` (side base) or `newPath` (side head) of some file entry in the diff. If the snapshot has that file's content for that side, then `endLine ≤ lineCount(file)`. Anchors with lines on an empty file are violations. v1 cannot anchor to files outside the diff. |
+| INV-ANC-1 | For every anchor in the document (change, comment and tour-step anchors): if lines are present, then `startLine ≤ endLine`. |
+| INV-ANC-2 | General anchor resolution (comment and tour-step anchors; change anchors use INV-ANC-3 instead): `path` is the `oldPath` (side base) or `newPath` (side head) of some file entry in the diff. If the snapshot has that file's content for that side, then `endLine ≤ lineCount(file)`. Anchors with lines on an empty file are violations. v1 cannot anchor to files outside the diff. |
 | INV-ANC-3 | A change's anchor: `path` equals the hunk's `oldPath` (side base) or `newPath` (side head). That path MUST NOT be `/dev/null`. If lines are present, the range lies inside the hunk span on that side. For `f1-` changes the anchor has no lines. |
 | INV-KIND-1 | `kind: add` means `units(c)` contains only head-side line units, or the file unit of an `added` file. `kind: delete` means only base-side line units, or the file unit of a `deleted` file. |
 | INV-KIND-2 | `kind: rename` means the file entry of `hunkRef` has `oldPath ≠ newPath` and neither path is `/dev/null`. |
@@ -136,11 +136,16 @@ Membership: `direct(g)` = `g.changeIds`. The children of `g` are the groups whos
 ```
 pr-uri    = "pr://" owner "/" repo "/" number "@" headSha "/" enc-path [ "?side=base" ] [ "#" range ]
 range     = "L" start [ "-L" end ]          ; start, end: decimal, no leading zeros, >= 1
-enc-path  = segment *( "/" segment )        ; each segment percent-encoded
+enc-path  = segment *( "/" segment )
+segment   = 1*( unreserved / pct-encoded )
+unreserved  = ALPHA / DIGIT / "-" / "." / "_" / "~"
+pct-encoded = "%" HEXDIG HEXDIG             ; HEXDIG: 0-9 A-F a-f
 ```
 
+A string that does not match this grammar does not parse (INV-LNK-1). In particular, these are rejected: a raw byte outside `unreserved` in the path (for example `+`, `:`, `@`, a space or a non-ASCII byte), a `%` not followed by two hex digits, `%2F` or `%2f` (an encoded `/`), an empty segment, an empty query, `?side=head`, and any query other than exactly `?side=base`. This list clarifies the rules below (every byte outside `unreserved` is percent-encoded, `/` is never encoded, and `?side=base` is the only query). It names forms that those rules never admitted, so no document that was valid before becomes invalid.
+
 - `headSha` is always the PR head SHA, even for base-side anchors. It names the version of the PR, and the base SHA is implied by it.
-- Side: no query string means `head`. `?side=base` means `base`. No other query parameters are allowed in v1.
+- Side: no query string means `head`. `?side=base` means `base`. Nothing else is allowed in v1, including an explicit `?side=head`, so each side has exactly one accepted spelling.
 - Path encoding: every byte of the UTF-8 path segment outside `A-Z a-z 0-9 - . _ ~` is written as `%XX` with **uppercase** hex. `/` separates segments and is never encoded. Decoding accepts both upper- and lowercase hex.
 - No fragment means the whole file. `#L10` means line 10. `#L10-L25` means lines 10 to 25 inclusive.
 - **Canonical form** (what formatters MUST emit): uppercase percent-encoding, `?side=base` only for base, `#Ln` when start == end and `#Ln-Lm` otherwise. Parsers also accept `#Ln-Ln`.
@@ -164,11 +169,11 @@ Trailing punctuation is NOT stripped. Producers MUST NOT put punctuation directl
 
 | Code | Rule |
 |---|---|
-| INV-LNK-1 | Every entry in a comment's `links` and every link extracted from its `bodyMarkdown` parses under 7.1 or 7.2 and resolves. A `pr://` link resolves when owner, repo, number and headSha equal the document's `prRef` (cross-PR links are not allowed in v1) and the decoded anchor satisfies INV-ANC-1 and INV-ANC-2. A `comment://` or `group://` link resolves when the target id exists. |
+| INV-LNK-1 | Every entry in a comment's `links` and every link extracted from its `bodyMarkdown` parses under 7.1 or 7.2 and resolves. A `pr://` link resolves when owner, repo, number and headSha equal the document's `prRef` (cross-PR links are not allowed in v1) and the decoded anchor meets the conditions of INV-ANC-1 and INV-ANC-2. A link is not an anchor in the document: an unresolved link reports INV-LNK-1 only, never INV-ANC-*. A `comment://` or `group://` link resolves when the target id exists. |
 | INV-LNK-2 | Every link extracted from `bodyMarkdown` appears in `links`, compared exactly as strings. `links` may contain links that the body does not mention. |
 | INV-LNK-3 | `inReplyToId`, if present, names an existing comment other than itself, and reply chains are acyclic. |
-| INV-LNK-4 | A comment's `anchor`, if present, satisfies INV-ANC-1 and INV-ANC-2. |
-| INV-TOUR-1 | Every tour step resolves: `commentId` names an existing comment, `groupId` names an existing group, and `anchor` satisfies INV-ANC-1 and INV-ANC-2. |
+| INV-LNK-4 | A comment's `anchor`, if present, satisfies INV-ANC-1 and INV-ANC-2. Reported together with the failing base code (section 9.3). |
+| INV-TOUR-1 | Every tour step resolves: `commentId` names an existing comment, `groupId` names an existing group, and `anchor` satisfies INV-ANC-1 and INV-ANC-2. An anchor failure is reported together with the failing base code (section 9.3). |
 
 ## 8. ReviewState
 
@@ -177,16 +182,62 @@ Trailing punctuation is NOT stripped. Producers MUST NOT put punctuation directl
 | INV-RS-1 | Each `intervals` list is normalised. Every interval has `startLine ≤ endLine`. Intervals are sorted by `startLine`. Consecutive intervals `a` and `b` satisfy `a.endLine + 1 < b.startLine`, so they neither overlap nor touch; touching intervals MUST be merged. |
 | INV-RS-2 | `(path, side)` is unique across `reviewedRanges`. |
 | INV-RS-3 | If a diff or snapshot for `prRef` is available: `path` resolves as in INV-ANC-2, and the last `endLine ≤ lineCount`. |
-| INV-RS-4 | A ReviewState applies only to `prRef.headSha`. Consumers MUST NOT apply it to another head. Re-mapping (Exp 3, M2) produces a new document. |
 | INV-VER-1 | The same version rule as section 1 applies. |
+
+Consumer rule **INV-RS-4** (not a validator check): a ReviewState applies only to `prRef.headSha`. Consumers MUST NOT apply it to another head. Re-mapping (Exp 3, M2) produces a new document. The validator cannot check this, because its ReviewState input (section 9.1) carries no head to compare against. No document violates it and the validator never reports it.
 
 IntervalSet algebra (union, difference, contains) and normalisation are property-tested in M0, and the operations are idempotent. Re-mapping is M2.
 
 ## 9. Validator contract (for test authors)
 
-- Input: story JSON (string or bytes), raw diff bytes, optionally the snapshot manifest's `prRef` (required for INV-DIFF-3; `prtool validate --snapshot` always supplies it), and optionally a file-content lookup `(side, path) -> bytes?` for INV-ANC-2 line-count checks. ReviewState validation takes the ReviewState JSON plus an optional diff and file lookup.
-- Steps: (1) JSON Schema shape (code `INV-SCHEMA`, one violation per schema error), (2) INV-VER-1, (3) INV-DIFF-*, (4) all remaining invariants. If steps 1 to 3 fail, the validator stops and does not run step 4, because later rules assume a well-formed document bound to the right diff.
-- Output: a list of violations `{ code, pointer, message }`. `pointer` is an RFC 6901 JSON Pointer to the offending node, for example `/changes/3/selection/0`. Coverage violations against units that no change covers (INV-COV-1) use pointer `""` and name the hunkRef, side and line in `message`. The order is deterministic: by code, then pointer, then message.
+### 9.1 Inputs
+
+- **Story validation:** story JSON (string or bytes), raw diff bytes, optionally the snapshot manifest's `prRef` (required for INV-DIFF-3; `prtool validate --snapshot` always supplies it), and optionally a file-content lookup `(side, path) -> bytes?` for the INV-ANC-2 line-count check. A lookup that returns null means "content unknown", and the line-count check is skipped for that file.
+- **ReviewState validation:** ReviewState JSON, plus an optional diff and an optional file lookup (for INV-RS-3). There is no head-SHA input, which is why INV-RS-4 is a consumer rule.
+
+### 9.2 Stages
+
+Stories run four stages in order. If a stage reports any violation, the validator stops after that stage, because later rules assume a document of a known version, of the right shape, bound to a parseable diff.
+
+1. **INV-VER-1.** If the root is an object whose `schemaVersion` is a string matching `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$` (`MAJOR.MINOR`, no leading zeros), apply the reader rule in section 1 (MAJOR ≠ 1, or MINOR too new, is a violation), comparing both parts as integers of any size. If `schemaVersion` is absent, is not a string, or has any other form (for example `1`, `v1.0`, `01.0` or `1.00`), this stage reports nothing and stage 2 reports INV-SCHEMA. Version goes first because a newer document is expected to fail an older schema, and "upgrade the tool" is the useful message.
+2. **INV-SCHEMA.** JSON Schema shape.
+3. **INV-DIFF-*.** All three rules are evaluated, except that INV-DIFF-1 is not reported when INV-DIFF-2 fails (an unparseable diff has no fingerprint to compare). INV-DIFF-3 is independent of the diff and is reported alongside either.
+4. **All remaining invariants**, with the reporting rules in section 9.3.
+
+ReviewState validation runs the same stages 1 and 2, then, if a diff is supplied, INV-DIFF-2 on it (stop on failure), then INV-RS-1 to INV-RS-3. INV-DIFF-1 and INV-DIFF-3 do not apply to ReviewState.
+
+### 9.3 Which codes one fault reports
+
+- **Base and umbrella codes.** INV-LNK-4 (comment anchors) and INV-TOUR-1 (tour-step anchors) restate INV-ANC-1 and INV-ANC-2 for a context. A failing comment or tour-step anchor reports **both** the failing base code or codes (INV-ANC-1 and/or INV-ANC-2) at the anchor's pointer and the umbrella code. A change anchor reports INV-ANC-1 and/or INV-ANC-3, never INV-ANC-2. Both base codes can report for one anchor, because the path is still checked after an INV-ANC-1 failure (see "No cascades"). A `pr://` link is not an anchor in the document: any resolution failure, including an inverted range or a path not in the diff, reports INV-LNK-1 only.
+- **No cascades.** A rule is not evaluated against an input (a change, a selection, an anchor or a group) that a rule has already reported as unresolved or malformed. "Already reported" means that the prerequisite rule in one of the bullets below (INV-COV-4, INV-COV-6, INV-ANC-1, INV-GRP-2 or INV-GRP-3) has reported that input, or, for INV-GRP-3, a cycle on the group's parent chain. It does not depend on the order in which an implementation runs the rules. Concretely:
+  - A change whose `hunkRef` fails INV-COV-4 has no units, and INV-COV-3, INV-COV-5, INV-ANC-3, INV-KIND-1 and INV-KIND-2 are not evaluated for it. Rules that do not need the diff (INV-ANC-1, INV-COV-6, INV-KIND-3, and INV-COV-7 for an `h1-` ref) still are.
+  - A change whose `hunkRef` is an `f1-` ref and that has a `selection` reports INV-COV-6 only for that selection. INV-COV-5 and INV-COV-7 are not evaluated for it, because a file unit has no hunk span. This applies whether or not the `f1-` ref exists in the diff. The change's units are still its file unit (section 5), so the coverage and kind rules evaluate the change as usual.
+  - An anchor that fails INV-ANC-1 is not checked against a line count (INV-ANC-2) or a hunk span (INV-ANC-3). Its path is still checked.
+  - A group whose `parentId` fails INV-GRP-2 (dangling or self) is left out of the parent graph: INV-GRP-3 does not report it (a cycle needs two or more groups), it is nobody's sibling for INV-GRP-4, and it has no ancestors for INV-GRP-5.
+  - INV-GRP-5 is not evaluated for a group whose parent chain reaches an INV-GRP-3 cycle.
+  - The converse: a reference to an id that appears more than once (INV-ID-1) counts as resolved, so the rule that follows the reference does not report it. INV-ID-1 reports the fault.
+- **INV-SCHEMA count.** How many errors a schema library produces for one mistake varies by library. The contract is: a shape failure produces at least one INV-SCHEMA violation, and each has the RFC 6901 pointer of the offending instance node where the library reports one (`""` otherwise). The number of INV-SCHEMA violations is not part of the contract.
+
+### 9.4 Output
+
+- A list of violations `{ code, pointer, message }`. `pointer` is an RFC 6901 JSON Pointer to the offending node, for example `/changes/3/selection/0`. Coverage violations against units that no change covers (INV-COV-1) use pointer `""` and name the hunkRef, side and line in `message`. The order is deterministic: by code, then pointer, then message.
 - A document is valid when there are zero violations. There are no warnings in v1.
-- Data-driven test layout (Samwise, WI-10): `fixtures/synthetic/validator/<case-name>/` contains `diff.patch`, `story.json` and `expected.json` = `{ "violations": [ { "code": "INV-COV-2", "pointer": "/changes/1" } ] }`. The `pointer` field is optional per entry. When it is absent, only the code is compared. A case with `"violations": []` is a positive case.
-- Retro-author protocol checks are a separate, opt-in profile (`--profile retro-author`, M1), NOT part of v1 validity: at least one tour, every change has `class`, producer kind `retroAuthor`, and `producer.redactionPolicyVersion` equal to the policy version currently in force.
+
+### 9.5 Data-driven test layout (Samwise, WI-10)
+
+One directory per case, `fixtures/synthetic/validator/<case-name>/`:
+
+| File | Required | Meaning |
+|---|---|---|
+| `story.json` or `reviewstate.json` | exactly one | The document under test. |
+| `diff.patch` | for a story; optional for a ReviewState | Raw diff bytes, byte-exact in git. |
+| `expected.json` | yes | `{ "violations": [ { "code": "INV-COV-2", "pointer": "/changes/1" } ] }`. `pointer` is optional per entry. `"violations": []` is a positive case. |
+| `case.json` | yes | `{ "description": "...", "exercises": ["INV-COV-5"] }`. `exercises` is required for a positive case and names the codes it proves are not falsely reported. |
+| `snapshot.json` | optional | `{ "prRef": { ... } }`, the snapshot manifest `prRef`. Absent means bare diff input, and INV-DIFF-3 is not checked. |
+| `files/<side>/<path>` | optional | The file-content lookup. A file not present returns null (content unknown). |
+
+**Matching rule.** A case passes when (1) the set of distinct codes reported equals the set of codes in `expected.json`, and (2) every expected entry with a `pointer` is matched by a reported violation with that code and pointer. The number of violations per code is not compared (section 9.3; a cycle or an uncovered range may also be reported once per node).
+
+### 9.6 Profiles
+
+Retro-author protocol checks are a separate, opt-in profile (`--profile retro-author`, M1), NOT part of v1 validity: at least one tour, every change has `class`, producer kind `retroAuthor`, and `producer.redactionPolicyVersion` equal to the policy version currently in force.
