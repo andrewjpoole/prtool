@@ -2,8 +2,7 @@ namespace PrTooling.Redaction;
 
 /// <summary>
 /// Category names used in placeholders and records (redaction-spec §2, §3). Upper snake case,
-/// <c>[A-Z0-9_]+</c>. WI-R2 adds the §3.3 to §3.6 categories: add each one to <see cref="All"/> too
-/// (a test fails if a constant is missing from it).
+/// <c>[A-Z0-9_]+</c>. Every constant must also be in <see cref="All"/> (a test fails if one is missing).
 /// </summary>
 public static class RedactionCategories
 {
@@ -21,6 +20,34 @@ public static class RedactionCategories
     public const string UrlCredentials = "URL_CREDENTIALS";
     public const string CertificateBlob = "CERTIFICATE_BLOB";
 
+    // §3.3 connection strings (value-group; category by line context).
+    public const string AzureAppConfigConnectionString = "AZURE_APPCONFIG_CONNSTR";
+    public const string AzureServiceBusConnectionString = "AZURE_SB_CONNSTR";
+    public const string AzureCosmosKey = "AZURE_COSMOS_KEY";
+    public const string AzureStorageConnectionString = "AZURE_STORAGE_CONNSTR";
+    public const string DbPassword = "DB_PASSWORD";
+    public const string ConnectionStringSecret = "CONNSTR_SECRET";
+
+    // §3.4 keyword assignments.
+    public const string GenericSecret = "GENERIC_SECRET";
+
+    // §3.5 high-entropy literals.
+    public const string HighEntropy = "HIGH_ENTROPY";
+
+    // §3.6 personal, financial and identifier data.
+    public const string Email = "EMAIL";
+    public const string PhoneUk = "PHONE_UK";
+    public const string UkSortCode = "UK_SORT_CODE";
+    public const string UkAccountNumber = "UK_ACCOUNT_NUMBER";
+    public const string Iban = "IBAN";
+    public const string CardPan = "CARD_PAN";
+    public const string NiNumber = "NI_NUMBER";
+    public const string AzureId = "AZURE_ID";
+    public const string CustomTerm = "CUSTOM_TERM";
+
+    /// <summary>A public IPv4 address: recorded as INFO and not redacted in v1 (§3.6).</summary>
+    public const string PublicIp = "PUBLIC_IP";
+
     /// <summary>A line over the length cap, or a regex timeout (§2, §3.9).</summary>
     public const string Unscannable = "UNSCANNABLE";
 
@@ -37,6 +64,10 @@ public static class RedactionCategories
     internal static IReadOnlyList<string> All { get; } =
     [
         PrivateKey, Jwt, GitHubToken, LlmApiKey, AwsAccessKey, WebhookSecret, AzureClientSecret, AzureStorageKey,
-        AzureSas, AzureFunctionKey, AuthHeader, UrlCredentials, CertificateBlob, Unscannable, ExcludedFile, KnownPublic,
+        AzureSas, AzureFunctionKey, AuthHeader, UrlCredentials, CertificateBlob,
+        AzureAppConfigConnectionString, AzureServiceBusConnectionString, AzureCosmosKey, AzureStorageConnectionString,
+        DbPassword, ConnectionStringSecret, GenericSecret, HighEntropy,
+        Email, PhoneUk, UkSortCode, UkAccountNumber, Iban, CardPan, NiNumber, AzureId, CustomTerm, PublicIp,
+        Unscannable, ExcludedFile, KnownPublic,
     ];
 }
