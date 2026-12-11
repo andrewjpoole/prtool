@@ -1,0 +1,3 @@
+{
+  "description": "The story root repeats generatedAt with the same value: a duplicate member name in the root is INV-SCHEMA, even though first-wins and last-wins both give a valid document (README 9.2)."
+}
