@@ -1,4 +1,5 @@
 using PrTooling.Core.Diff;
+using PrTooling.Core.Model;
 
 namespace PrTooling.Core.Tests.Diff;
 
@@ -46,8 +47,8 @@ public sealed class DiffSemanticsTests
                 new DiffLine(DiffLineKind.Added, null, 15, 13),
             ],
             hunk.Lines);
-        Assert.True(hunk.TryGetSpan(DiffSide.Base, out int bs, out int be));
-        Assert.True(hunk.TryGetSpan(DiffSide.Head, out int hs, out int he));
+        Assert.True(hunk.TryGetSpan(Side.Base, out int bs, out int be));
+        Assert.True(hunk.TryGetSpan(Side.Head, out int hs, out int he));
         Assert.Equal((10, 14, 10, 15), (bs, be, hs, he));
     }
 
@@ -59,11 +60,11 @@ public sealed class DiffSemanticsTests
 
         Assert.Equal(
             [
-                new LineUnit(r, DiffSide.Base, 11),
-                new LineUnit(r, DiffSide.Head, 11),
-                new LineUnit(r, DiffSide.Head, 12),
-                new LineUnit(r, DiffSide.Base, 13),
-                new LineUnit(r, DiffSide.Head, 15),
+                new LineUnit(r, Side.Base, 11),
+                new LineUnit(r, Side.Head, 11),
+                new LineUnit(r, Side.Head, 12),
+                new LineUnit(r, Side.Base, 13),
+                new LineUnit(r, Side.Head, 15),
             ],
             diff.LineUnits);
         Assert.Empty(diff.FileUnits);

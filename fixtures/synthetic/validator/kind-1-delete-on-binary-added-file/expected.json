@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "code": "INV-KIND-1",
+      "pointer": "/changes/3/kind"
+    }
+  ]
+}

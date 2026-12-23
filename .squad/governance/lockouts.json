@@ -99,6 +99,135 @@
       "overrides": [],
       "updatedAt": "2026-12-10T09:44:06.633Z",
       "successor": "gandalf"
+    },
+    {
+      "subject": "wi-02",
+      "paths": [
+        "src/PrTooling.Core/Diff/**",
+        "tests/PrTooling.Core.Tests/Diff/**"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "gimli",
+        "legolas"
+      ],
+      "reviewer": "elrond",
+      "reason": "W2-R3: '.' path segment clause untested. Clears on Elrond re-review.",
+      "overrides": [],
+      "updatedAt": "2026-12-10T19:11:02.454Z",
+      "successor": "gandalf"
+    },
+    {
+      "subject": "schema-clarifications",
+      "paths": [
+        "docs/schema/README.md"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "gandalf"
+      ],
+      "reviewer": "elrond",
+      "reason": "SC-R1: §9.3 must cover f1- change with selection (COV-6 only, no COV-5/COV-7) and define 'earlier'. Clears on Elrond re-review.",
+      "overrides": [],
+      "updatedAt": "2026-12-10T19:13:32.422Z",
+      "successor": "bilbo"
+    },
+    {
+      "subject": "wi-10",
+      "paths": [
+        "fixtures/synthetic/validator/**",
+        "tests/PrTooling.Core.Tests/Validator/**"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "samwise"
+      ],
+      "reviewer": "elrond",
+      "reason": "W10-R1: INV-RS-4 exemption needs a recorded ruling (Gandalf 2525eac pending review); then align corpus to the approved README rulings (lnk-1-side-base-link-to-added-file drops ANC-2; corpus README cites §9.3). Clears on Elrond re-review.",
+      "overrides": [],
+      "updatedAt": "2026-12-10T19:36:45.985Z",
+      "successor": "galadriel"
+    },
+    {
+      "subject": "wi-03",
+      "paths": [
+        "src/PrTooling.Core/Links/**",
+        "tests/PrTooling.Core.Tests/**"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "legolas",
+        "samwise"
+      ],
+      "reviewer": "elrond",
+      "reason": "W3-R3: PrLink must reject an empty trailing path segment (README 7.1); constructor/Format refuse it; RepoPath.IsValid('a/') stays true. Clears on Elrond re-review.",
+      "overrides": [],
+      "updatedAt": "2026-12-10T19:41:58.557Z",
+      "successor": "gandalf"
+    },
+    {
+      "subject": "wi-r1",
+      "paths": [
+        "src/PrTooling.Redaction/**",
+        "tests/PrTooling.Redaction.Tests/**"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "galadriel"
+      ],
+      "reviewer": "faramir",
+      "reason": "B1 PEM body leak on escaped BEGIN without END; B2 partial .pem/.crt diffs not excluded; B3 placeholder-shaped text hides secrets (open category set, partial-overlap drop); B4 unscanned diff lines (any backslash line, loose index header). Clears on Faramir re-review.",
+      "overrides": [],
+      "updatedAt": "2026-12-10T20:23:07.064Z",
+      "successor": "gimli"
+    },
+    {
+      "subject": "wi-14",
+      "paths": [
+        "docs/security/snapshot-field-allowlist.md",
+        "tests/PrTooling.Architecture.Tests/SnapshotFieldAllowlistDocTests.cs"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "faramir"
+      ],
+      "reviewer": "elrond",
+      "reason": "W14-R1: allowlist rule 5 must name WI-07s as the implementer; W14-R2: user-object login/type rule tested at any depth, non-backticked rows fail the doc test. Clears on Elrond re-review.",
+      "overrides": [],
+      "updatedAt": "2026-12-10T20:24:47.198Z",
+      "successor": "samwise"
+    },
+    {
+      "subject": "wi-05",
+      "paths": [
+        "src/PrTooling.Cli/Configuration/**",
+        "tests/PrTooling.Cli.Tests/Configuration/**"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "gimli"
+      ],
+      "reviewer": "elrond",
+      "reason": "B1: fixtures/.prtool refusal must run on the real path from the open handle (F_GETPATH, /proc/self/fd, GetFinalPathNameByHandleW); Unicode case folding and 8.3 names bypass it. Plus Ubuntu CI condition. Clears on Faramir re-review.",
+      "overrides": [],
+      "updatedAt": "2026-12-10T20:26:35.910Z",
+      "successor": "legolas"
+    },
+    {
+      "subject": "plan-schema-followups",
+      "paths": [
+        "docs/schema/prstory.v1.schema.json",
+        "docs/schema/README.md"
+      ],
+      "state": "cleared",
+      "lockedAuthors": [
+        "gandalf"
+      ],
+      "reviewer": "elrond",
+      "reason": "PS-R1: $defs/path lookaheads use '.' which misses U+2028/U+2029 in ECMA regex; replace with [\\s\\S]* and verify in an ECMA engine. Clears on Elrond re-review.",
+      "overrides": [],
+      "updatedAt": "2026-12-10T20:31:22.441Z",
+      "successor": "samwise"
     }
   ]
 }

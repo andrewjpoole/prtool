@@ -1,0 +1,3 @@
+{
+  "description": "An anchor path ending in '/' (a directory) fails schema $defs/path and reports INV-SCHEMA (README 2)."
+}

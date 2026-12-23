@@ -11,3 +11,6 @@
 # fingerprints and CRLF fixtures stay faithful (M0-plan WI-01, WI-02).
 *.diff -text
 *.patch -text
+
+# Validator cases whose document holds a byte that is not valid UTF-8 (README 9.2, 9.5): store byte-for-byte.
+fixtures/synthetic/validator/*-invalid-utf8-*/* -text
