@@ -1,0 +1,3 @@
+{
+  "description": "A story root with schemaVersion \"2.0\" twice: INV-SCHEMA only, never INV-VER-1. Every reading sees 2.0, so a stage 1 that treats agreeing duplicates as unambiguous would report INV-VER-1; stage 1 is silent whatever the values (README 1, 9.2)."
+}
