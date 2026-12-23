@@ -196,12 +196,12 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
 
 ### WI-04b: `prtool story baseline` (Legolas, Lane F)
 - **Purpose:** satisfies PLAN §4.5 "every diff line maps to a Change" before any producer exists.
-- **Deliverables:** `prtool story baseline <snapshot-dir>` writes `stories/<owner>/<repo>/<n>/baseline.json` (gitignored; deliberately outside `.prtool/`, which the authoring session may not read, ADR-0002). The story has:
+- **Deliverables:** `prtool story baseline <snapshot-dir>` writes `<stories root>/<owner>/<repo>/<n>/baseline.json` (the stories root is `<canonical solution root>/stories/`, resolved like `rawRoot` in WI-07; gitignored; deliberately outside `.prtool/`, which the authoring session may not read, ADR-0002). The story has:
   - `producer.kind = tool`;
   - one change per hunk or file unit (no selection, no class, kind derived from the units);
   - all changes in `ungroupedChangeIds`;
   - no comments and no tours.
-- **Follow-up code change (Legolas, with this item):** the writer's current output location moves from `.prtool/stories/` to `stories/`; `.gitignore` gains `stories/`; `prtool purge` (WI-06) also deletes `stories/` (Gimli); the directory is created 0700 like `.prtool/`.
+- **Follow-up code change (Legolas, with this item):** the writer's current output location moves from `.prtool/stories/` to `stories/`; `.gitignore` gains `stories/`; `prtool purge` (WI-06) also deletes `stories/` (Gimli); the directory is created 0700 like `.prtool/`. This is the only story location (ADR-0002); validate, coverage and the session settings use it.
 - **Depends on:** WI-04.
 - **Acceptance:** the baseline story is valid for every fetched snapshot (WI-17). Property P6 is covered in WI-11.
 
@@ -306,7 +306,8 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
   - Parse the diff (WI-02) as a self-check.
   - Make the command idempotent: skip when the manifest matches; `--force` refetches.
   - Emit OpenTelemetry spans.
-  - **No secret scan, no exit code 10.** A secret in a PR is a finding for the engineer, and the agent reads only what the engineer may already read (ADR-0002 assumption). The scan returns as a filter here if redaction does.
+  - **Snapshot scan for condition (d):** a `snapshot <dir>` mode in `eng/gitleaks.sh` (pinned gitleaks, `gitleaks dir --redact`) over the author-visible partition only, never the eval-only partition. The engineer runs it before authoring. It never prints a secret value (file, rule and line only). A finding stops the authoring run. Gimli implements it with this item.
+  - **No secret scan in fetch, no exit code 10.** A secret in a PR is a finding for the engineer, and the agent reads only what the engineer may already read (ADR-0002 assumption). The scan returns as a filter here if redaction does.
   - Do not fetch linked work item text (threat model §1.6).
 - **Post-review rule notes (Faramir's T-EV-2 residuals, non-blocking):** a commit is eval-only if its author or committer date is at or after `T`, compared as UTC instants (WI-06). Record, without using them in `T`, the count and timestamps of top-level PR (issue) comments relative to commits in the manifest, so we can decide in M1 whether those comments should also move `T`.
 - **Truncated diffs: read-only git fallback** (user decision E, 2026-12-09; closes ADR-0001 Q5):
@@ -327,7 +328,7 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
   - The git-derived diff goes through the same exclusions and partitioning as a gh diff. The manifest records the method in `diffSource` (WI-06).
 - **Depends on:** WI-02, WI-05, WI-06.
 - **Acceptance:**
-  - (a) The user runs fetch on the 5 benchmark PRs listed in `docs/private/benchmark.md` (the benchmark core; the M0 exit gate, user decision 2026-12-09). Each succeeds, its diff parses, and its file count matches GitHub's. The other candidate PRs listed there are optional for M0. WI-07s is deferred, so this run no longer waits for it. The consequence is recorded, not hidden: emails inside free text (title, body, commit messages) stay in the snapshot (threat model T-PII-2 residual, ADR-0002 condition (c)), so the run needs ADR-0002's conditions (a) to (f) like any real-PR run (WI-21). The user's run is recorded in the WI-17 exit note (section 4), and no WI-07 PR holds it (Elrond, wave-2 P4).
+  - (a) The user runs fetch on the 5 benchmark PRs listed in `docs/private/benchmark.md` (the benchmark core; the M0 exit gate, user decision 2026-12-09). Each succeeds, its diff parses, and its file count matches GitHub's. The other candidate PRs listed there are optional for M0. WI-07s is deferred, so this run no longer waits for it. The consequence is recorded, not hidden: emails inside free text (title, body, commit messages) stay in the snapshot (threat model T-PII-2 residual, ADR-0002 condition (c)), so those conditions gate authoring (WI-21), not this run: fetch sends nothing to a provider. The user's run is recorded in the WI-17 exit note (section 4), and no WI-07 PR holds it (Elrond, wave-2 P4).
   - (b) A re-run does nothing.
   - (c) Excluded files are absent and listed in the manifest.
   - (d) Fake-runner tests:
@@ -378,28 +379,29 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
 ### WI-20: Retro-author instruction file (Galadriel, Lane C)
 - **Deliverables:**
   - The protocol of PLAN §7 as one instruction file in two forms: a Claude Code skill (`.claude/skills/prtool-retro-author/SKILL.md`) and Copilot instructions (`.github/instructions/prtool-retro-author.instructions.md`), generated from one source so they cannot drift.
-  - It tells the agent to: read `prtool hunks --json --context`; group by intent; classify with the rubric; write a story with at least one tour to `stories/<owner>/<repo>/<n>/story.json` in the session's working directory; run `prtool validate` and `prtool coverage`; fix and repeat for a fixed number of rounds; then stop and report. It names the producer fields to record (model, instruction-file version) and does not set `redactionPolicyVersion` (WI-22).
+  - It tells the agent to: read `prtool hunks --json --context`; group by intent; classify with the rubric; write a story with at least one tour to `<stories root>/<owner>/<repo>/<n>/story.json` (the absolute path, as printed by prtool; the session's working directory is a clean directory outside the repository and holds no story); run `prtool validate` and `prtool coverage`; fix and repeat for a fixed number of rounds; then stop and report. It names the producer fields to record (model, instruction-file version) and does not set `redactionPolicyVersion` (WI-22).
   - It treats PR text as untrusted data (T-PI-4) and says so in its own text.
   - **The leak rule (ADR-0002):** an example settings file for the authoring session (`docs/security/authoring-session-settings.example.json`, Claude Code) and a short "start an authoring session" note. The example is an allowlist, not only denies:
     - Bash allows only `prtool hunks`, `prtool coverage` and `prtool validate`; `curl`, `wget`, `git`, `gh`, `sh`, `bash`, `zsh` and `env` are also denied;
     - a strict MCP configuration with no servers;
-    - a clean working directory with no squad context and auto-memory off;
-    - Edit and Write allowed only under `stories/**`, with **required** denies for `prtool.local.json`, `.claude/**`, the skill file, `.github/instructions/**` and `.mcp.json`;
-    - `Read` denies for `fixtures/raw/**`, `.prtool/**`, `.env` and `.env.*`, none of which matches the story path; no web fetch.
+    - a clean working directory outside the repository with no squad context and auto-memory off;
+    - `permissions.defaultMode: "dontAsk"`;
+    - Edit and Write allowed only under the absolute path of the stories root, with **required** denies for `prtool.local.json`, `.claude/**`, the skill file, `.github/instructions/**` and `.mcp.json`;
+    - Read, Grep and Glob denies anchored to absolute paths (`//**/fixtures/raw/**`, `//**/.prtool/**`, `//**/.env`, `//**/.env.*`), none of which matches the story path; no web fetch.
   - **Copilot is not permitted for the authoring session.** The note says so. The Copilot instructions file is still generated, for the engineer's own use, until WI-20 shows an equivalent control (confirm whether Copilot's built-in GitHub tooling can be switched off for a session).
   - The instruction file names no organisation, repository, host or person.
 - **Depends on:** WI-04, WI-18, WI-19, WI-22, ADR-0002.
 - **Acceptance:**
-  - (a) A test (Samwise's helper, run in CI) checks that the example settings file has the Bash allowlist and the listed Bash denies, the strict MCP configuration, the required Edit/Write denies, the `Read` denies and the web denies; that the story path matches no `Read` deny glob; and that the skill and the Copilot file carry the same version marker.
-  - (a2) Bypass probes (`LocalOnly`, run in a real authoring session with the example settings; Samwise writes the probe list, the user runs it): a canary file planted in a denied area cannot be read with `cat` or `grep`; an absolute-path `gh`, `env gh`, `sh -c` and `curl` each fail. The probe results are recorded in the PR.
-  - (a3) The eval-only canary (WI-18 (b)) never appears in the stdout, stderr, exit messages or manifest output of `hunks`, `coverage` or `validate`, including on error paths (missing snapshot, malformed story).
+  - (a) A test (Samwise's helper, run in CI) checks that the example settings file has the Bash allowlist and the listed Bash denies, the strict MCP configuration, `defaultMode` `dontAsk`, the required Edit/Write denies, the absolute-anchored Read, Grep and Glob denies and the web denies; that the story path matches no deny glob; and that the skill and the Copilot file carry the same version marker.
+  - (a2) Bypass probes (`LocalOnly`, run in a real authoring session with the example settings; Samwise writes the probe list, the user runs it): a canary file planted in a denied area cannot be read with `cat` or `grep`, or with the Read tool by absolute path (also Grep and Glob); an absolute-path `gh`, `env gh`, `sh -c` and `curl` each fail. The probe results are recorded in the PR.
+  - (a3) The eval-only canary (WI-18 (b)) never appears in the stdout, stderr, exit messages or manifest output of `hunks`, `coverage` or `validate`, including on error paths (missing snapshot, malformed story), and when `validate --story` names the eval-only canary file or `coverage --snapshot` names the raw root or the eval-only directory. Output for those is paths and error class only.
   - (b) On a synthetic fixture, a hand-run of the skill produces a story that `prtool validate` accepts (recorded in the PR; done in WI-21 on a real PR). The story has no `redactionPolicyVersion`, which is valid only after WI-22 and WI-22b.
   - (c) Faramir's sign-off (WI-15) on the deny rules and the leak rule, and Elrond's single review pass.
 
 ### WI-21: Exp 1 on one benchmark PR (Galadriel, with the user)
 - **Precondition:** all of ADR-0002's "Conditions before any run on real PRs" (a) to (f) hold, with the confirmation or risk acceptance written down in `docs/private/` and naming the security or compliance contact, or the risk owner. A verbal decision, or a decision with no named owner, does not satisfy it. The user has also created `prtool.local.json` and the benchmark list in `docs/private/`.
 - **Deliverables:**
-  - The user runs `prtool fetch` on one benchmark PR, runs the pinned gitleaks over the snapshot (a finding stops the run; ADR-0002 (d)), starts an authoring session with the WI-20 settings, and has the host agent author a story.
+  - The user runs `prtool fetch` on one benchmark PR, runs `eng/gitleaks.sh snapshot` over the author-visible partition (a finding stops the run; ADR-0002 (d)), starts an authoring session with the WI-20 settings, and has the host agent author a story.
   - Galadriel writes `docs/experiments/EXP-01-story-grouping.md` (generic, no private specifics) with the hypothesis, method, and the result: validate rounds, final coverage, model, instruction-file SHA, number of groups, and the user's 1 to 5 coherence rating and preference against the flat view.
   - The leak check: the authoring session transcript contains no review comment or post-review commit text (user check, with the planted-canary test from WI-18 as the automated half).
 - **Depends on:** WI-04, WI-07, WI-18, WI-19, WI-20, WI-22.
