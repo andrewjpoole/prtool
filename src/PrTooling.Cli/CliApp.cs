@@ -32,6 +32,7 @@ internal static class CliApp
         Option<string?> configOption = CreateConfigOption();
         RootCommand root = BuildRootCommand(otelOption, configOption);
         root.Subcommands.Add(CheckCommand.Create(configOption, host, getEnvironmentVariable));
+        root.Subcommands.Add(PurgeCommand.Create(host));
         ParseResult parseResult = root.Parse(args);
 
         // On a parse error, invocation prints the error and usage; never read an invalid value (it throws).

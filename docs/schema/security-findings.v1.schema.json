@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:prtool:schema:security-findings:1",
+  "title": "Security findings v1",
+  "description": "fixtures/raw/<owner>/<repo>/<n>/security-findings.json: exactly the redaction-spec §6 format. A finding records where (path, side, whole line) and what kind, never the value: there is no value field and no column or character offset, ever (user directive 2026-12-11). Keywords are limited to the closed set the Core evaluator supports (design review c31282c6).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "redactionPolicyVersion", "pr", "scannedAt", "findings", "excludedFiles", "counts"],
+  "properties": {
+    "schemaVersion": { "const": "1" },
+    "redactionPolicyVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "pr": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "repo", "number", "headSha"],
+      "properties": {
+        "owner": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$" },
+        "repo": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,100}$", "not": { "enum": [".", ".."] } },
+        "number": { "type": "integer", "minimum": 1 },
+        "headSha": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }
+      }
+    },
+    "scannedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?Z$"
+    },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "excludedFiles": { "type": "array", "items": { "$ref": "#/$defs/excludedFile" } },
+    "counts": {
+      "type": "object",
+      "additionalProperties": { "type": "integer", "minimum": 1 },
+      "description": "Number of findings per category (keys are finding categories; prtool derives them from findings)."
+    }
+  },
+  "$defs": {
+    "side": { "type": "string", "enum": ["base", "head"] },
+    "repoPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^(?!/)(?![\\s\\S]*//)(?![\\s\\S]*/$)(?!([\\s\\S]*/)?\\.{1,2}(/|$))[^\\\\\\u0000-\\u001f\\u007f]+$",
+      "description": "Same rule as PrStory $defs/path. Non-ASCII allowed; maxLength counts code points."
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "category", "severity", "detectorId", "path", "side", "line", "diffChange", "placeholderId"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^F-[0-9]{4,}$" },
+        "category": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+        "severity": { "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"] },
+        "detectorId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,99}$" },
+        "path": { "$ref": "#/$defs/repoPath" },
+        "side": { "$ref": "#/$defs/side" },
+        "line": { "type": "integer", "minimum": 1, "description": "1-based line on side. Whole lines only." },
+        "diffChange": { "enum": ["added", "removed", "context", "file-only"] },
+        "placeholderId": { "type": "string", "pattern": "^[0-9a-f]{8}$" }
+      }
+    },
+    "excludedFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "side", "reason"],
+      "properties": {
+        "path": { "$ref": "#/$defs/repoPath" },
+        "side": { "$ref": "#/$defs/side" },
+        "reason": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" }
+      }
+    }
+  }
+}

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using PrTooling.Tests.Shared;
 
 namespace PrTooling.Architecture.Tests;
 
@@ -49,22 +50,7 @@ public sealed partial class SnapshotFieldAllowlistDocTests
         ["eval-only/post-review-commits.json"] = "gh api --paginate repos/{owner}/{repo}/pulls/{number}/commits",
     };
 
-    private const string TableHeader = "| JSON path | Why |";
-
-    private sealed record FileEntry(string File, string? Endpoint, List<string> Paths, List<string> UnrecognisedRows);
-
-    [GeneratedRegex(@"^### `([^`]+)`\s*$")]
-    private static partial Regex FileHeading();
-
-    [GeneratedRegex(@"^- \*\*Endpoint:\*\* `([^`]+)`\s*$")]
-    private static partial Regex EndpointLine();
-
-    [GeneratedRegex(@"^\| `([^`]+)` \| [^|]+ \|$")]
-    private static partial Regex PathRow();
-
-    [GeneratedRegex(@"^\|\s*:?-{3,}:?\s*\|\s*:?-{3,}:?\s*\|$")]
-    private static partial Regex SeparatorRow();
-
+    // The parser is shared with Store.Tests (tests/Shared/SnapshotFieldAllowlistDoc.cs).
     // Property names, with "[]" as the only non-name step (array element).
     [GeneratedRegex(@"^[a-z_]+(\[\])?(\.[a-z_]+(\[\])?)*$")]
     private static partial Regex StrictPath();
@@ -72,64 +58,12 @@ public sealed partial class SnapshotFieldAllowlistDocTests
     [GeneratedRegex(@"^gh api (--paginate )?repos/\{owner\}/\{repo\}/(pulls|issues)/\{number\}(/(commits|reviews|comments))?$")]
     private static partial Regex GetEndpoint();
 
-    private static List<FileEntry> Parse()
-    {
-        string path = Path.Combine(RepoLayout.Root, "docs", "security", "snapshot-field-allowlist.md");
-        var entries = new List<FileEntry>();
-        FileEntry? current = null;
-        foreach (string line in File.ReadLines(path))
-        {
-            if (line.StartsWith("## ", StringComparison.Ordinal))
-            {
-                current = null;
-            }
-
-            Match heading = FileHeading().Match(line);
-            if (heading.Success)
-            {
-                current = new FileEntry(heading.Groups[1].Value, null, [], []);
-                entries.Add(current);
-                continue;
-            }
-
-            if (current is null)
-            {
-                continue;
-            }
-
-            Match endpoint = EndpointLine().Match(line);
-            if (endpoint.Success)
-            {
-                entries[^1] = current = current with { Endpoint = endpoint.Groups[1].Value };
-                continue;
-            }
-
-            // Default deny must not fail open: any table row the parser cannot read as a path is an error,
-            // not a row to skip.
-            string trimmed = line.Trim();
-            if (!trimmed.StartsWith('|'))
-            {
-                continue;
-            }
-
-            Match row = PathRow().Match(trimmed);
-            if (row.Success)
-            {
-                current.Paths.Add(row.Groups[1].Value);
-            }
-            else if (trimmed != TableHeader && !SeparatorRow().IsMatch(trimmed))
-            {
-                current.UnrecognisedRows.Add(line);
-            }
-        }
-
-        return entries;
-    }
+    private static List<SnapshotFieldAllowlistDoc.FileEntry> Parse() => SnapshotFieldAllowlistDoc.Parse(RepoLayout.Root);
 
     [Fact]
     public void One_entry_per_WI06_snapshot_json_file()
     {
-        List<FileEntry> entries = Parse();
+        List<SnapshotFieldAllowlistDoc.FileEntry> entries = Parse();
 
         Assert.Equal(SnapshotFiles.Order(StringComparer.Ordinal), entries.Select(e => e.File).Order(StringComparer.Ordinal));
         Assert.All(entries, e => Assert.NotEmpty(e.Paths));

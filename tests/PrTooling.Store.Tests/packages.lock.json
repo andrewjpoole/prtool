@@ -160,6 +160,13 @@
           "PrTooling.Core": "[0.1.0, )",
           "PrTooling.Redaction": "[0.1.0, )"
         }
+      },
+      "prtooling.store.evaluation": {
+        "type": "Project",
+        "dependencies": {
+          "PrTooling.Core": "[0.1.0, )",
+          "PrTooling.Store": "[0.1.0, )"
+        }
       }
     }
   }

@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:prtool:schema:snapshot-manifest:1",
+  "title": "Snapshot manifest v1",
+  "description": "fixtures/raw/<owner>/<repo>/<n>/manifest.json (docs/M0-plan.md WI-06; redaction-spec §7). Local only, never committed. Line-level data only: no column or character offset appears anywhere in a snapshot artefact. Keywords are limited to the closed set the Core evaluator supports (design review c31282c6); patterns are ECMA-262 and ASCII-only except where noted.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "snapshotFormatVersion", "prRef", "diffSha256", "fetchedAt", "toolVersion", "diffSource",
+    "redactionPolicyVersion", "emailsDropped", "firstReviewAt", "bodyEditedAfterReview", "files", "excludedFiles"
+  ],
+  "properties": {
+    "snapshotFormatVersion": { "const": "1" },
+    "prRef": { "$ref": "#/$defs/prRef" },
+    "diffSha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "SHA-256 of the stored author-visible/diff.patch bytes (after the excluded-file replacement). Local integrity only; never copied into stories."
+    },
+    "fetchedAt": { "$ref": "#/$defs/timestamp" },
+    "toolVersion": { "type": "string", "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]{0,99}$" },
+    "diffSource": { "$ref": "#/$defs/diffSource" },
+    "redactionPolicyVersion": { "$ref": "#/$defs/policyVersion" },
+    "emailsDropped": { "const": true },
+    "firstReviewAt": {
+      "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/timestamp" }],
+      "description": "The post-review cutoff T (earliest review submittedAt or inline comment createdAt). null when there is no review and no inline comment, or when T could not be read (then every commit is eval-only)."
+    },
+    "bodyEditedAfterReview": {
+      "anyOf": [{ "type": "null" }, { "type": "boolean" }],
+      "description": "null means unknown; every consumer treats unknown as edited. Always null in M0: the REST pull object has no body-edit time (WI-14 F-1)."
+    },
+    "files": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/storedFile" },
+      "description": "Every stored file under author-visible/ and eval-only/, sorted by path (ordinal). manifest.json and security-findings.json are not listed."
+    },
+    "excludedFiles": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/excludedFile" },
+      "description": "Files never stored (redaction-spec §3.8)."
+    }
+  },
+  "$defs": {
+    "prRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "repo", "number", "baseSha", "headSha"],
+      "properties": {
+        "owner": { "$ref": "#/$defs/owner" },
+        "repo": { "$ref": "#/$defs/repo" },
+        "number": { "type": "integer", "minimum": 1 },
+        "baseSha": { "$ref": "#/$defs/sha", "description": "The merge base (gh compare merge_base_commit), as PrStory.prRef.baseSha." },
+        "headSha": { "$ref": "#/$defs/sha" }
+      }
+    },
+    "owner": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$" },
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,100}$",
+      "not": { "enum": [".", ".."] }
+    },
+    "sha": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "policyVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?Z$",
+      "description": "UTC, written by prtool."
+    },
+    "side": { "type": "string", "enum": ["base", "head"] },
+    "repoPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^(?!/)(?![\\s\\S]*//)(?![\\s\\S]*/$)(?!([\\s\\S]*/)?\\.{1,2}(/|$))[^\\\\\\u0000-\\u001f\\u007f]+$",
+      "description": "Same rule as PrStory $defs/path. Non-ASCII allowed; maxLength counts code points."
+    },
+    "diffSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method"],
+      "properties": {
+        "method": { "enum": ["gh-pr-diff", "git"] },
+        "reason": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$",
+          "description": "Why the git fallback ran, for example truncated or refused."
+        },
+        "gitRecipe": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["arguments", "gitVersion"],
+          "properties": {
+            "arguments": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^[^@\\u0000-\\u001f\\u007f]+$",
+                "description": "No '@' (so no credentials or emails) and no control characters."
+              }
+            },
+            "gitVersion": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)+([.+-][0-9A-Za-z.-]+)?$" }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "method": { "const": "git" } } },
+          "then": { "required": ["reason", "gitRecipe"] }
+        },
+        {
+          "if": { "properties": { "method": { "const": "gh-pr-diff" } } },
+          "then": { "not": { "anyOf": [{ "required": ["reason"] }, { "required": ["gitRecipe"] }] } }
+        }
+      ]
+    },
+    "storedFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "partition", "sha256"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4200,
+          "pattern": "^(?!/)(?![\\s\\S]*//)(?![\\s\\S]*/$)(?!([\\s\\S]*/)?\\.{1,2}(/|$))[^\\\\\\u0000-\\u001f\\u007f]+$",
+          "description": "Path relative to the snapshot directory, for example author-visible/files/head/src/a.cs."
+        },
+        "partition": { "enum": ["author-visible", "eval-only"] },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "partition": { "const": "author-visible" } } },
+          "then": { "properties": { "path": { "type": "string", "pattern": "^author-visible/" } } }
+        },
+        {
+          "if": { "properties": { "partition": { "const": "eval-only" } } },
+          "then": { "properties": { "path": { "type": "string", "pattern": "^eval-only/" } } }
+        }
+      ]
+    },
+    "excludedFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "side", "reason"],
+      "properties": {
+        "path": { "$ref": "#/$defs/repoPath" },
+        "side": { "$ref": "#/$defs/side" },
+        "reason": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" }
+      }
+    }
+  }
+}
