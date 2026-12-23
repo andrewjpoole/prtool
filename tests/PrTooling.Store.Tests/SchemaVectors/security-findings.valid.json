@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1",
-  "redactionPolicyVersion": "1.0.0",
+  "redactionPolicyVersion": "1.1.0",
   "pr": {
     "owner": "example-org",
     "repo": "example-repo",

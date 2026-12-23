@@ -25,7 +25,11 @@ internal static class Allowlists
         "packages.lock.json", "pnpm-lock.yaml", "package-lock.json", "yarn.lock",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly Regex IntegrityLine = new(@"""contentHash""\s*:|integrity|sha512-", Options);
+    // Faramir WI-R1 A1 (policy 1.1.0): only the structured integrity forms, not the bare word, so a
+    // "// integrity" comment no longer switches off AZURE_STORAGE_KEY and HIGH_ENTROPY.
+    private static readonly Regex IntegrityLine = new(@"""contentHash""\s*:|""integrity""\s*:|integrity\s*[:=]|sha512-", Options);
+
+    private static readonly Regex PublicKeyLine = new("PublicKey=", Options);
 
     /// <summary>A placeholder-shaped value, a placeholder word, or one repeated character.</summary>
     public static bool IsPlaceholderValue(ReadOnlySpan<char> value)
@@ -44,7 +48,7 @@ internal static class Allowlists
     }
 
     /// <summary>
-    /// True when <c>AZURE_STORAGE_KEY</c> (and, from WI-R2, <c>HIGH_ENTROPY</c>) must be skipped:
+    /// True when <c>AZURE_STORAGE_KEY</c> and <c>HIGH_ENTROPY</c> must be skipped:
     /// lockfiles, <c>*.nupkg.metadata</c>, and lines carrying integrity hashes.
     /// </summary>
     public static bool IsIntegrityHashContext(string? path, ReadOnlySpan<char> line)
@@ -61,6 +65,9 @@ internal static class Allowlists
         return IntegrityLine.IsMatch(line);
     }
 
+    /// <summary>A strong-name public key line (<c>InternalsVisibleTo</c>): <c>HIGH_ENTROPY</c> is skipped.</summary>
+    public static bool IsPublicKeyLine(ReadOnlySpan<char> line) => PublicKeyLine.IsMatch(line);
+
     internal static string FileName(string path)
     {
         int slash = path.LastIndexOfAny(['/', '\\']);
@@ -74,11 +81,8 @@ internal static class Allowlists
 /// </summary>
 internal static class KnownPublicValues
 {
-    /// <summary>
-    /// The default set. Empty until M0-plan WI-14 (b) (Faramir) delivers the hashes with their
-    /// Microsoft documentation sources; an empty set over-redacts, which is the accepted direction.
-    /// </summary>
-    public static FrozenSet<string> DefaultSha256 { get; } = FrozenSet<string>.Empty;
+    /// <summary>The default set: the WI-14 (b) hashes, with their Microsoft documentation sources.</summary>
+    public static FrozenSet<string> DefaultSha256 { get; } = KnownPublicValueHashes.Sha256;
 
     public static bool Contains(IReadOnlySet<string> sha256Hex, ReadOnlySpan<char> value)
     {

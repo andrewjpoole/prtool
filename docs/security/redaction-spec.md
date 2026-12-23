@@ -1,6 +1,6 @@
-# Redaction specification (v1, policy version `1.0.0`)
+# Redaction specification (v1, policy version `1.1.0`)
 
-Status: draft v1, revised 2026-12-09 to reconcile with `docs/adr/ADR-0001-solution-layout-and-stack.md`, `docs/schema/README.md` and `docs/M0-plan.md`; revised again 2026-12-09 by Bilbo to clear Elrond's review, and by Gimli to clear Elrond's re-review RR4 (both pre-implementation, so the policy version stays `1.0.0`); revised 2026-12-10 by Faramir for the WI-R1 review findings B1-B4 (§2, §3.1, §3.7, §3.8). WI-R1 had not merged or produced any stored, cached or egressed output, so the policy version still stays `1.0.0`; any change after WI-R1 merges bumps it per §4. Owner: Faramir. Implementers: Galadriel (the redaction engine, types, detectors and §3.9 limits per `docs/M0-plan.md` WI-R1/WI-R2; LLM egress, response scan, cache, debug capture), Gimli (wiring the fetch-time scan into `prtool fetch` and the file-backed key provider, WI-07s; **[forward]** trace capture). Tests: Samwise. Gate: Elrond.
+Status: draft v1, revised 2026-12-09 to reconcile with `docs/adr/ADR-0001-solution-layout-and-stack.md`, `docs/schema/README.md` and `docs/M0-plan.md`; revised again 2026-12-09 by Bilbo to clear Elrond's review, and by Gimli to clear Elrond's re-review RR4 (both pre-implementation, so the policy version stays `1.0.0`); revised 2026-12-10 by Faramir for the WI-R1 review findings B1-B4 (§2, §3.1, §3.7, §3.8). WI-R1 had not merged or produced any stored, cached or egressed output, so the policy version still stays `1.0.0`; any change after WI-R1 merges bumps it per §4. Revised 2026-12-11 by Galadriel for WI-R2 (§3.2 A13 left boundaries, §3.3 known-public probes, §3.4 unquoted-identifier tightening and masked matching, §3.5 rule interplay, §3.6 separator-bounded IBAN/PAN parts and CUSTOM_TERM input, §3.7 A1 integrity forms): policy version `1.1.0`. Reviewed 2026-12-11 by Faramir (WI-15): choices approved with the corrections in §3.2 (unbounded GitHub and Entra tokens, ASCII right boundary for AWS), §3.3 (tie-break ruling), §3.4 (digit rule also covers the call/index skip), §3.6 (IBAN/PAN window coverage, CUSTOM_TERM allowlist exemption and capacity), the §3.6 residuals list and §7 (columns internal only); these corrections are part of `1.1.0`, which has not merged. Owner: Faramir. Implementers: Galadriel (the redaction engine, types, detectors and §3.9 limits per `docs/M0-plan.md` WI-R1/WI-R2; LLM egress, response scan, cache, debug capture), Gimli (wiring the fetch-time scan into `prtool fetch` and the file-backed key provider, WI-07s; **[forward]** trace capture). Tests: Samwise. Gate: Elrond.
 Companion: `docs/security/threat-model.md` (threat IDs referenced as T-xx-n).
 
 ## 1. Principles
@@ -72,11 +72,11 @@ Severity drives behaviour at fetch (§6): **CRITICAL** (live-looking credential)
 | Category | Severity | Pattern (replace the group shown, otherwise the whole match) |
 |---|---|---|
 | `JWT` | HIGH | `eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*` |
-| `GITHUB_TOKEN` | CRITICAL | `\b(gh[pousr]_[A-Za-z0-9]{36,255}\|github_pat_[A-Za-z0-9_]{22,255})\b` |
-| `LLM_API_KEY` | CRITICAL | `\bsk-[A-Za-z0-9_-]{20,}` (OpenAI, Anthropic `sk-ant-`, LiteLLM virtual keys) |
-| `AWS_ACCESS_KEY` | CRITICAL | `\b(AKIA\|ASIA)[0-9A-Z]{16}\b` |
-| `WEBHOOK_SECRET` | CRITICAL | `\bwhsec_[A-Za-z0-9+/=]{16,}` |
-| `AZURE_CLIENT_SECRET` | CRITICAL | `(^\|[^A-Za-z0-9_~.-])([A-Za-z0-9_~.]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,34})($\|[^A-Za-z0-9_~.-])`, group 2 (Entra app secret format) |
+| `GITHUB_TOKEN` | CRITICAL | `gh[pousr]_[A-Za-z0-9]{36,}\|github_pat_[A-Za-z0-9_]{22,}` (no left word boundary, so `100644ghp_…` is detected; WI-R1 A13). No upper bound and no right `\b` (WI-R2, Faramir): an upper bound with a trailing boundary leaves a token glued to a longer run unmatched, and .NET `\b` is Unicode, so `ghp_…é` was missed. The greedy run is redacted whole (fail closed). |
+| `LLM_API_KEY` | CRITICAL | `(^\|[^A-Za-z])(sk-[A-Za-z0-9_-]{20,})`, group 2 (OpenAI, Anthropic `sk-ant-`, LiteLLM virtual keys). A letter before `sk-` (`task-`, `disk-`) still blocks it; a digit or `_` does not (A13). |
+| `AWS_ACCESS_KEY` | CRITICAL | `(^\|[^A-Za-z])((AKIA\|ASIA)[0-9A-Z]{16})($\|[^A-Za-z0-9])`, group 2 (a digit before the prefix no longer hides it; A13). The right boundary is an ASCII class, not `\b`, so a following non-ASCII letter does not hide the key. |
+| `WEBHOOK_SECRET` | CRITICAL | `whsec_[A-Za-z0-9+/=]{16,}` (no left word boundary; A13) |
+| `AZURE_CLIENT_SECRET` | CRITICAL | `[A-Za-z0-9_~.]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,}` (Entra app secret format). WI-R2 (Faramir): no boundary groups and no upper bound. The `{31,34}` bound with a trailing class boundary missed a secret followed by `.`, `-` or `~` (a sentence-ending full stop in a PR body) or preceded by `_`, `-` or `.`; `[0-9]Q~` is distinctive enough on its own. A trailing `.`/`-`/`~` is redacted with the secret (fail closed). |
 | `AZURE_STORAGE_KEY` | CRITICAL | `(^\|[^A-Za-z0-9+/])([A-Za-z0-9+/]{86}==)`, group 2 (64-byte base64: Storage and Cosmos account keys). See the lockfile exclusion in §3.7. |
 | `AZURE_SAS` | CRITICAL | [i] `[?&]sig=([A-Za-z0-9%+/=_-]{16,})`, group 1. Flag the whole URL in the finding. |
 | `AZURE_FUNCTION_KEY` | HIGH | [i] `[?&]code=([A-Za-z0-9_%=-]{20,})`, group 1; and [i] `x-functions-key["']?\s*[:=,]\s*["']?([A-Za-z0-9_=-]{20,})`, group 1 |
@@ -109,6 +109,10 @@ Replace group 2. Category by context, first match wins:
 
 The key `Id` is redacted only on `.azconfig.io` lines.
 
+Known-public probes (WI-R2, so the §3.7 entries for the Storage emulator are reachable): on any line, the value of `AccountName` ([i] `\bAccountName\s*=\s*([^;"'\s]+)`, group 1, detector `cs.devstore-account`) and the whole of [i] `\bUseDevelopmentStorage\s*=\s*[^;"'\s]+` (detector `cs.devstore-shortcut`) are checked against the §3.7 known-public set. A known-public value is recorded as INFO `KNOWN_PUBLIC`; any other value is neither redacted nor recorded, so account names stay visible (§8 case 7). The emulator keys are already reachable through `cs.accountkey` and `AZURE_STORAGE_KEY`. When two detectors find the same known-public span it is recorded once.
+
+Tie-break (ruled by Faramir, WI-R2): §4 step 4 stands. With equal severity the earlier detector wins, so an 88-character `AccountKey` value in a Storage or Cosmos connection string is reported as `AZURE_STORAGE_KEY` / `tok.azure-storage-key` (§3.2), not `AZURE_STORAGE_CONNSTR` / `AZURE_COSMOS_KEY`. Shorter values get the §3.3 category. Reasons: both are CRITICAL and redact the same span, so only the label differs; `AZURE_STORAGE_KEY` is defined as "Storage and Cosmos account keys"; and moving §3.3 ahead of §3.2 would mislabel provider tokens used as connection-string values (a `ghp_` token as `Password=` would become `DB_PASSWORD`). Tests cover both rows: an 88-character key (`AZURE_STORAGE_KEY`) and a shorter key (the §3.3 category).
+
 ### 3.4 Keyword assignments (generic) — `GENERIC_SECRET`, HIGH, value-group, `[i]`
 
 ```
@@ -118,8 +122,9 @@ The key `Id` is redacted only on `.azconfig.io` lines.
 Covers C# (`string password = "…"`, `ClientSecret = "…"`), JSON (`"ClientSecret": "…"`), YAML (`token: …`), env files and shell (`API_KEY=…`), Bicep and ARM parameter defaults. Replace the last group, subject to these guards:
 
 - **Quoted value** (group 5 captured): redact if the value has 6+ characters and is not allowlisted (§3.7).
-- **Unquoted value**: skip identifiers and member access (`^[A-Za-z_@$][A-Za-z0-9_.]*$`, for example `configuration`, `options.ClientSecret`), and skip when the next character after the value is `(` or `[`. Otherwise redact if the value has 8+ characters and Shannon entropy ≥ 3.0 bits per character.
+- **Unquoted value**: skip a value **that contains no digit** and is wholly code-shaped: `^[A-Za-z_@$][A-Za-z0-9_.]*([(\[][A-Za-z0-9_.]*\]?)?$`, that is an identifier or member access (`configuration`, `options.ClientSecret`), optionally followed by one call or index opener and an identifier argument (`configuration[` from `configuration["X"]`, `GetSecret(` from `GetSecret("X")`, `config[key]`). The value group itself can contain `(` and `[`, so the check is on the whole value, not on the character after it. WI-R2 (Faramir): the digit rule covers the call/index form too, and the call/index form must cover the whole value, otherwise `DB_PASSWORD=Summer[2024]!` and `password=abc(Xy7kQ9zP` were skipped. Otherwise redact if the value has 8+ characters and Shannon entropy ≥ 3.0 bits per character. WI-R2: without the digit condition every letter-first alphanumeric env value (`API_KEY=Kq7Wm2xP`) would be skipped, which fails open against the env-file case this detector exists for. (Below 8 characters entropy cannot reach 3.0, so the length bar is implied.)
 - Skip when the key is a type or member declaration with no value (`public string ClientSecret { get; set; }` does not match, because there is no assignment operator).
+- §3.3 to §3.6 patterns run on the line with existing placeholders blanked (same offsets), so placeholder text (for example the category name `GENERIC_SECRET`) never acts as a key, value or delimiter.
 
 ### 3.5 High-entropy literals — `HIGH_ENTROPY`, LOW
 
@@ -128,24 +133,26 @@ Quoted string literals (`"…"`, `'…'`, `@"…"`, `"""…"""` on one line) who
 - base64 or base64url charset, 32+ characters, entropy ≥ 4.0; or
 - hex, 40+ characters, entropy ≥ 3.0, **and** not a pure 40-character or 64-character hex string on a line matching [i] `sha|commit|hash|digest|etag|checksum`.
 
-Redacted. Severity LOW: these are reported in the summary count, not one line per finding.
+Redacted. Severity LOW: these are reported in the summary count, not one line per finding. A pure-hex value is also within the base64 charset, so both rules apply to it; the 40/64-character hash-context exception applies to both. The charset is the union of base64 and base64url.
 
 ### 3.6 Personal, financial and identifier data
 
 | Category | Severity | Rule |
 |---|---|---|
-| `EMAIL` | MEDIUM | `\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}\b`. Allowlisted domains (not redacted): `example.com`, `example.org`, `example.net`, and any domain ending `.example`, `.test`, `.invalid`, `.localhost`. Allowlisted addresses: `git@github.com`, `git@ssh.dev.azure.com`. `users.noreply.github.com` and company domains are **not** allowlisted. |
+| `EMAIL` | MEDIUM | `\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}\b`. Allowlisted domains (not redacted, ASCII case-insensitive): exactly `example.com`, `example.org`, `example.net` (not their subdomains), and any domain ending `.example`, `.test`, `.invalid`, `.localhost`. Allowlisted addresses: `git@github.com`, `git@ssh.dev.azure.com`. `users.noreply.github.com` and company domains are **not** allowlisted. |
 | `PHONE_UK` | MEDIUM | `(\+44 ?7[0-9]{3}\|\b07[0-9]{3}) ?[0-9]{3} ?[0-9]{3}\b`; also `\+44 ?[1-3][0-9 ]{8,12}[0-9]`. Allowlist the Ofcom drama ranges (`07700 900000` to `07700 900999`, and `+44 7700 900…`). |
 | `UK_SORT_CODE` | MEDIUM | `\b[0-9]{2}-[0-9]{2}-[0-9]{2}\b`, only when the line matches [i] `sort.?code`. |
 | `UK_ACCOUNT_NUMBER` | MEDIUM | `\b[0-9]{8}\b`, only when the line matches [i] `account.?(no\|num\|number)`. |
-| `IBAN` | MEDIUM | `\b[A-Z]{2}[0-9]{2}( ?[A-Z0-9]{4}){3,7}( ?[A-Z0-9]{1,4})?\b` **and** passes ISO 13616 mod-97. Allowlist the published example `GB82WEST12345698765432`. |
-| `CARD_PAN` | MEDIUM | `\b([0-9][ -]?){12,18}[0-9]\b` **and** passes Luhn **and** first digit is 2 to 6. Allowlist published test PANs (for example `4111111111111111`, `4242424242424242`, `5555555555554444`, `378282246310005`). |
+| `IBAN` | MEDIUM | `\b[A-Z]{2}[0-9]{2}( ?[A-Z0-9]{4}){3,7}( ?[A-Z0-9]{1,4})?\b` **and** passes ISO 13616 mod-97. Allowlist the published example `GB82WEST12345698765432`. The greedy pattern can swallow a neighbouring four-character word or group, so the longest part of the match that starts and ends at a space and passes is redacted (fail closed). **Window coverage** (WI-R2, Faramir): every separator-bounded window of the line that the pattern could reach is checked, not only windows inside the first match. After a match, scanning resumes at the next separator after the match start (or after the redacted part, if one passed), and every disjoint passing part of a match is redacted, so `AB12 CDEF GHIJ KLMN <IBAN>` and two IBANs in one match are both caught. |
+| `CARD_PAN` | MEDIUM | `\b([0-9][ -]?){12,18}[0-9]\b` **and** passes Luhn **and** first digit is 2 to 6 **and** has 13 to 19 digits. Allowlist published test PANs (exactly `4111111111111111`, `4242424242424242`, `5555555555554444`, `378282246310005` in v1.1.0). As for IBAN, the longest part bounded by a space or `-` that passes is redacted, with the same window coverage: the 19-digit cap otherwise ends the match inside a PAN that follows a digit group (`0001 4929 … 9012 5678`), and the PAN was missed. |
 | `NI_NUMBER` | MEDIUM | Case-sensitive `\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?[0-9]{2} ?[0-9]{2} ?[0-9]{2} ?[A-D]\b`; reject prefixes `BG GB NK KN NT TN ZZ`. Allowlist the `QQ` prefix (HMRC example `QQ123456C`). |
 | `AZURE_ID` | LOW | GUID `[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`, only when the line matches [i] `(tenant\|client\|app(lication)?\|subscription\|object\|principal\|directory)[_ -]?id\|instrumentationkey\|azure_(tenant\|client)_id`. Allowlist the all-zero GUID and GUIDs made of one repeated hex digit. |
-| `CUSTOM_TERM` | MEDIUM | Case-insensitive literal match against a user-maintained list in `.prtool/denylist.txt` (customer names, tenant names, real customer hostnames). The list itself is sensitive, so it lives in `.prtool/` and is gitignored. Empty by default. |
-| `PUBLIC_IP` | INFO | IPv4 outside private, loopback, link-local and documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), not on a line matching [i] `version`. **Flag only, not redacted** in v1. |
+| `CUSTOM_TERM` | MEDIUM | Case-insensitive literal match against a user-maintained list in `.prtool/denylist.txt` (customer names, tenant names, real customer hostnames). The list itself is sensitive, so it lives in `.prtool/` and is gitignored. Empty by default. Passed in as data (`new Redactor(key, customTerms)`): terms are trimmed, blank terms ignored, a term containing a line break is refused, and no exception quotes a term. Reading the file is the caller's job (WI-07s). WI-R2 (Faramir): the §3.7 value allowlists (placeholder words and shapes, one repeated character, known-public values) do **not** apply to `CUSTOM_TERM`; the user's denylist wins, so a customer called `Example` or `Todo` is redacted. Capacity: at least 10,000 terms of up to 100 characters must construct and match (split the terms over several matchers if one regex exceeds the engine's limits); construction failure throws a `RedactionException` that quotes no term, and callers must not fall back to a redactor without the terms. |
+| `PUBLIC_IP` | INFO | IPv4 outside private, loopback, link-local and documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), not on a line matching [i] `version`, each octet ≤ 255. **Flag only, not redacted** in v1; the §3.7 value allowlists do not apply to a flag. |
 
 Not detected by pattern (manual review and `CUSTOM_TERM` only): personal names, postal addresses, customer company names, real webhook endpoint hostnames, low-entropy bespoke passwords outside an assignment.
+
+Known residuals of v1.1.0 (accepted by Faramir, WI-R2; candidates for a later policy version): an unquoted assignment value with no digit that is identifier-shaped (`DB_PASSWORD=CorrectHorseBatteryStaple`) or contains `;` or `,`; a quoted value containing an escaped quote; `sk-` keys directly after a letter (A13 trade-off for `task-`, `disk-`); a PAN or IBAN directly after a letter or `_` (`card_4…`); 15-character IBANs (the pattern's minimum is 16 characters); lowercase NI numbers; and non-ASCII case folding in `CUSTOM_TERM` (`ß`/`SS`).
 
 ### 3.7 Allowlists and exclusions
 
@@ -155,7 +162,7 @@ Allowlisted values are left in place and produce no finding, except where noted.
   `^(<[^>]*>|\$\{[^}]*\}|\{\{[^}]*\}\}|#\{[^}]*\}#|%[A-Za-z0-9_]+%|__[A-Za-z0-9_]+__|\$\([^)]*\)|\[\[REDACTED:(<CATEGORY>):[0-9a-f]{8}\]\])$`, where `<CATEGORY>` is the alternation of the closed §2 category set (not `[A-Z0-9_]+`),
   or (case-insensitive) one of `changeme`, `change_me`, `replace_me`, `your-secret-here`, `placeholder`, `redacted`, `dummy`, `fake`, `example`, `todo`, `SAS_KEY_VALUE`, or a value made of one repeated character (`xxxxxxxx`, `********`).
 - **Known public emulator values**: the Azurite / Storage Emulator well-known account key, the Cosmos DB emulator well-known key, `UseDevelopmentStorage=true`, `devstoreaccount1`. Store these in source **as SHA-256 hashes of the value, not as literals**, so our own repository does not trip gitleaks, GitHub secret scanning or Aikido. Take the values from Microsoft's documentation when computing the hashes. Recorded as INFO `KNOWN_PUBLIC` in the findings file and not redacted.
-- **Lockfile and integrity hashes**: in `packages.lock.json`, `*.nupkg.metadata`, `pnpm-lock.yaml`, `package-lock.json` and `yarn.lock`, and on any line matching `"contentHash"\s*:` or `integrity` or `sha512-`, skip `AZURE_STORAGE_KEY` and `HIGH_ENTROPY`. SHA-512 base64 hashes are exactly the 88-character `==` shape of a storage key. Every other detector still runs on these files.
+- **Lockfile and integrity hashes**: in `packages.lock.json`, `*.nupkg.metadata`, `pnpm-lock.yaml`, `package-lock.json` and `yarn.lock`, and on any line matching `"contentHash"\s*:`, `"integrity"\s*:`, `integrity\s*[:=]` or `sha512-` (case-sensitive), skip `AZURE_STORAGE_KEY` and `HIGH_ENTROPY`. Policy 1.1.0 (WI-R1 A1): the bare word `integrity` (for example a `// integrity` comment) no longer skips them. SHA-512 base64 hashes are exactly the 88-character `==` shape of a storage key. Every other detector still runs on these files.
 - **Strong-name public keys**: skip `HIGH_ENTROPY` on lines matching `PublicKey=` (for example `InternalsVisibleTo`).
 
 ### 3.8 File-level exclusions (fetch time)
@@ -206,7 +213,7 @@ Construction rules (the type boundary is only as strong as these; enforced by §
 - It is not deserialisable: no `[JsonConstructor]`, no converter, no source-gen contract that can create one. Text read back from cache or debug files is passed through the redactor again (idempotent, §8 test 31) to obtain a `RedactedText`.
 - Reflection can bypass any of this; the boundary protects against mistakes, not against hostile code in our own process.
 
-**Policy version.** `RedactionPolicyVersion = "1.0.0"`. Bump the minor version for any detector, allowlist or limit change, and the major version for a placeholder-format change. The version goes into the LLM cache key, every egress audit record, the snapshot manifest's scan record and `PrStory.Producer`.
+**Policy version.** `RedactionPolicyVersion = "1.1.0"` (1.0.0 was WI-R1; 1.1.0 adds the WI-R2 detectors and the changes listed in the Status line). Bump the minor version for any detector, allowlist or limit change, and the major version for a placeholder-format change. The version goes into the LLM cache key, every egress audit record, the snapshot manifest's scan record and `PrStory.Producer`.
 
 ## 5. Enforcement points (where it MUST run)
 
@@ -235,7 +242,7 @@ Not a redaction point: the local viewer may show the raw local snapshot to the l
    ```json
    {
      "schemaVersion": "1",
-     "redactionPolicyVersion": "1.0.0",
+     "redactionPolicyVersion": "1.1.0",
      "pr": { "owner": "...", "repo": "...", "number": 42, "headSha": "..." },
      "scannedAt": "2026-12-09T12:00:00Z",
      "findings": [
@@ -257,7 +264,7 @@ Not a redaction point: the local viewer may show the raw local snapshot to the l
 - **Snapshot manifest** (`fixtures/raw/<owner>/<repo>/<n>/manifest.json`, defined in `docs/M0-plan.md` WI-06): `redactionPolicyVersion` used for the scan, `excludedFiles[]`, SHA-256 per stored file, `diffSha256` (local integrity only, never copied into stories), `emailsDropped: true`, `firstReviewAt`, `bodyEditedAfterReview`, and the partition (`author-visible` / `eval-only`) per file.
 - **HunkRef and diff binding** are content-blind (`h1-`, `f1-`, `dfp1-`; `docs/schema/README.md` §4). No line-content hash appears in `PrStory` or `ReviewState`.
 - **`SecretFinding`** type as in §6 (no value field, ever).
-- **`RedactionRecord`** `{ path, side, line, startCol, endCol, category, severity, detectorId, placeholderId }`, attached to `RedactedText` and optionally persisted alongside debug captures.
+- **`RedactionRecord`** `{ path, side, line, startCol, endCol, category, severity, detectorId, placeholderId }`, attached to `RedactedText`. `startCol` and `endCol` are **engine-internal** (user decision 2026-12-11): the redactor uses them to order replacements, and they are never written to disk, logged, or shown in any API, CLI or UI. Debug captures (E6/WI-09) may persist only the line-level fields `{ path, side, line, category, severity, detectorId, placeholderId }`; `security-findings.json` is line-only (§6).
 - **`PrStory.producer.redactionPolicyVersion`** next to `model` and `promptVersion` (required for `retroAuthor` producers in schema v1).
 - **Anchors** stay line-based. Any future column-based anchor is defined against redacted text, or must carry which text it refers to.
 - **[forward]** `Trace` variable entries carry `redacted: bool`, `redactionCategory?`, `truncated: bool`, `omittedReason?` (`depth`, `size`, `denylisted-type`, `unscannable`).

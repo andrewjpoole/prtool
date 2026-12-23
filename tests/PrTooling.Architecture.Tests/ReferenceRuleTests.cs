@@ -38,7 +38,7 @@ public sealed class ReferenceRuleTests
         string[] m0 =
         [
             DependencyRules.Core, DependencyRules.Redaction, DependencyRules.GitHub, DependencyRules.Store,
-            DependencyRules.StoreEvaluation, DependencyRules.Llm, DependencyRules.Cli,
+            DependencyRules.StoreEvaluation, DependencyRules.Cli,
         ];
 
         Assert.All(m0, p => Assert.True(RepoLayout.SrcProjects.ContainsKey(p), $"{p} is missing from src/"));

@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "code": "INV-SCHEMA",
+      "pointer": "/groups/2/order"
+    }
+  ]
+}

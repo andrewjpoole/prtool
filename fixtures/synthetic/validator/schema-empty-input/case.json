@@ -1,0 +1,4 @@
+{
+  "description": "An empty story document (zero bytes) is malformed, INV-SCHEMA at \"\" (README 9.2).",
+  "malformed": true
+}

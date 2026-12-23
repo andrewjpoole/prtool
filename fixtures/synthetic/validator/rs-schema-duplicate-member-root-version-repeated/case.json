@@ -1,0 +1,3 @@
+{
+  "description": "A ReviewState root with schemaVersion \"1.0\" twice: the duplicate reports INV-SCHEMA even though every value is supported. This proves duplicate detection fires on a supported version; it does not observe stage-1 silence, because any stage 1 sees 1.0 here. The repeated-newer case observes that (README 1, 9.2)."
+}

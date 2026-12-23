@@ -5,7 +5,7 @@ namespace PrTooling.Cli.Configuration;
 /// <summary>
 /// The local configuration cannot be used. The message is one actionable line that names the
 /// file and (when there is one) the key, and points to prtool.example.json. The command exits
-/// with <see cref="ExitCode"/> before any gh, git or LLM call (ADR-0001 §2.1).
+/// with <see cref="ExitCode"/> before any gh or git call (ADR-0001 §2.1).
 /// </summary>
 public sealed class LocalConfigException : Exception
 {
