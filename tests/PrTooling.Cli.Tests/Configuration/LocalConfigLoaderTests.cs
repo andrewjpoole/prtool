@@ -11,7 +11,6 @@ namespace PrTooling.Cli.Tests.Configuration;
 public sealed class LocalConfigLoaderTests
 {
     private const ConfigKeys Fetch = ConfigKeys.AllowedRepositories;
-    private const ConfigKeys LlmPing = ConfigKeys.LlmAllowedHosts;
 
     public static TheoryData<string, string> InvalidRepositoryFiles { get; } = new()
     {
@@ -33,27 +32,6 @@ public sealed class LocalConfigLoaderTests
         { """{ "allowedRepositories": ["example-org/example-repo", "Your-Org/Your-Repo"] }""", "template placeholder" },
     };
 
-    public static TheoryData<string, string> InvalidHostFiles { get; } = new()
-    {
-        { """{ "allowedRepositories": ["example-org/example-repo"] }""", "llm.allowedHosts: is missing" },
-        { """{ "llm": { } }""", "llm.allowedHosts: is missing" },
-        { """{ "llm": { "allowedHosts": [] } }""", "llm.allowedHosts: is empty" },
-        { """{ "llm": { "allowedHosts": "gateway.example.net" } }""", "llm.allowedHosts: must be an array" },
-        { """{ "llm": { "allowedHosts": ["https://gateway.example.net"] } }""", "llm.allowedHosts: 'https://gateway.example.net' is not a bare hostname" },
-        { """{ "llm": { "allowedHosts": ["gateway.example.net/v1"] } }""", "llm.allowedHosts: 'gateway.example.net/v1' is not a bare hostname" },
-        { """{ "llm": { "allowedHosts": ["gateway.example.net:443"] } }""", "llm.allowedHosts: 'gateway.example.net:443' is not a bare hostname" },
-        { """{ "llm": { "allowedHosts": ["gateway .example.net"] } }""", "llm.allowedHosts: 'gateway .example.net' is not a bare hostname" },
-        { """{ "llm": { "allowedHosts": [" gateway.example.net"] } }""", "is not a bare hostname" },
-        { """{ "llm": { "allowedHosts": ["gateway.example.net\t"] } }""", "is not a bare hostname" },
-        { """{ "llm": { "allowedHosts": ["user@gateway.example.net"] } }""", "is not a bare hostname" },
-        { """{ "llm": { "allowedHosts": ["*.example.net"] } }""", "is not a bare hostname" },
-        { """{ "llm": { "allowedHosts": ["gateway.example.net."] } }""", "is not a bare hostname" },
-        { """{ "llm": { "allowedHosts": ["-gateway.example.net"] } }""", "is not a bare hostname" },
-        { """{ "llm": { "allowedHosts": [""] } }""", "is not a bare hostname" },
-        { """{ "llm": { "allowedHosts": ["llm-gateway.example.com"] } }""", "llm.allowedHosts: still holds the template placeholder 'llm-gateway.example.com'" },
-        { """{ "llm": { "allowedHosts": ["LLM-Gateway.Example.Com"] } }""", "template placeholder" },
-    };
-
     public static TheoryData<string, string> InvalidFiles { get; } = new()
     {
         { "", "is not valid JSON" },
@@ -63,10 +41,10 @@ public sealed class LocalConfigLoaderTests
         { """[ "example-org/example-repo" ]""", "the file must hold one JSON object" },
         { """{ "allowedRepositories": ["example-org/example-repo"], "extra": true }""", "extra: unknown key" },
         { """{ "allowedRepositories": ["example-org/example-repo"], "AllowedRepositories": [] }""", "AllowedRepositories: unknown key" },
-        { """{ "allowedRepositories": ["example-org/example-repo"], "llm": { "allowedHosts": ["gateway.example.net"], "model": "x" } }""", "llm.model: unknown key" },
-        { """{ "allowedRepositories": ["example-org/example-repo"], "llm": "gateway.example.net" }""", "llm: must be an object" },
+        { ConfigTestTree.LegacyWithLlm, "llm: is no longer supported: prtool has no LLM client of its own; remove the llm section" },
+        { """{ "allowedRepositories": ["example-org/example-repo"], "llm": "gateway.example.net" }""", "llm: is no longer supported" },
+        { """{ "llm": { } }""", "llm: is no longer supported" },
         { """{ "allowedRepositories": ["example-org/example-repo"], "allowedRepositories": ["example-org/other-repo"] }""", "allowedRepositories: appears more than once" },
-        { """{ "allowedRepositories": ["example-org/example-repo"], "llm": { "allowedHosts": ["a.example.net"], "allowedHosts": ["b.example.net"] } }""", "llm.allowedHosts: appears more than once" },
     };
 
     [Theory]
@@ -82,116 +60,44 @@ public sealed class LocalConfigLoaderTests
     }
 
     [Theory]
-    [MemberData(nameof(InvalidHostFiles))]
-    public void Invalid_llm_allowedHosts_fail_closed_naming_the_key(string json, string expected)
+    [MemberData(nameof(InvalidFiles))]
+    public void Malformed_files_and_unknown_or_duplicate_keys_fail(string json, string expected)
     {
         using var tree = new ConfigTestTree();
         tree.WriteSolutionConfig(json);
 
-        LocalConfigException ex = Assert.Throws<LocalConfigException>(() => LocalConfigLoader.Load(tree.StartDirectory, null, LlmPing));
+        LocalConfigException ex = Assert.Throws<LocalConfigException>(() => LocalConfigLoader.Load(tree.StartDirectory, null, Fetch));
 
         AssertActionable(ex, expected);
-        Assert.Contains("llm.allowedHosts", ex.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [MemberData(nameof(InvalidFiles))]
-    public void Malformed_files_and_unknown_or_duplicate_keys_fail_for_every_key_set(string json, string expected)
-    {
-        using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig(json);
-
-        foreach (ConfigKeys keys in new[] { Fetch, LlmPing, Fetch | LlmPing })
-        {
-            LocalConfigException ex = Assert.Throws<LocalConfigException>(() => LocalConfigLoader.Load(tree.StartDirectory, null, keys));
-            AssertActionable(ex, expected);
-        }
     }
 
     [Fact]
-    public void A_file_with_only_allowedRepositories_loads_for_fetch_and_fails_for_llm_ping()
+    public void Duplicate_repositories_are_removed()
     {
         using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
+        tree.WriteSolutionConfig("""{ "allowedRepositories": ["example-org/example-repo", "Example-Org/Example-Repo"] }""");
 
-        LocalConfig fetch = LocalConfigLoader.Load(tree.StartDirectory, null, Fetch);
-        LocalConfigException ping = Assert.Throws<LocalConfigException>(() => LocalConfigLoader.Load(tree.StartDirectory, null, LlmPing));
+        LocalConfig config = LocalConfigLoader.Load(tree.StartDirectory, null, Fetch);
 
-        Assert.Equal([ConfigTestTree.ValidRepository], fetch.AllowedRepositories!.Select(r => r.ToString()));
-        Assert.Null(fetch.LlmAllowedHosts);
-        AssertActionable(ping, "llm.allowedHosts: is missing");
-    }
-
-    [Fact]
-    public void A_file_with_only_llm_allowedHosts_loads_for_llm_ping_and_fails_for_fetch()
-    {
-        using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig(ConfigTestTree.OnlyHosts);
-
-        LocalConfig ping = LocalConfigLoader.Load(tree.StartDirectory, null, LlmPing);
-        LocalConfigException fetch = Assert.Throws<LocalConfigException>(() => LocalConfigLoader.Load(tree.StartDirectory, null, Fetch));
-
-        Assert.Equal([ConfigTestTree.ValidHost], ping.LlmAllowedHosts);
-        Assert.Null(ping.AllowedRepositories);
-        AssertActionable(fetch, "allowedRepositories: is missing");
-    }
-
-    [Fact]
-    public void A_command_does_not_validate_a_key_it_does_not_use()
-    {
-        // "A command checks only the keys it needs": a placeholder host does not stop fetch.
-        using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig("""{ "allowedRepositories": ["example-org/example-repo"], "llm": { "allowedHosts": ["llm-gateway.example.com"] } }""");
-
-        LocalConfig fetch = LocalConfigLoader.Load(tree.StartDirectory, null, Fetch);
-
-        Assert.Single(fetch.AllowedRepositories!);
-        Assert.Throws<LocalConfigException>(() => LocalConfigLoader.Load(tree.StartDirectory, null, LlmPing));
+        Assert.Single(config.AllowedRepositories!);
     }
 
     [Fact]
     public void A_valid_file_loads_and_the_stderr_line_shows_path_sha256_and_values()
     {
         using var tree = new ConfigTestTree();
-        string path = tree.WriteSolutionConfig(ConfigTestTree.ValidBoth);
+        string path = tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
         string expectedSha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
 
-        LocalConfig config = LocalConfigLoader.Load(tree.StartDirectory, null, Fetch | LlmPing);
+        LocalConfig config = LocalConfigLoader.Load(tree.StartDirectory, null, Fetch);
         string line = config.VisibilityLine();
 
         Assert.Equal(expectedSha, config.Sha256);
         Assert.EndsWith(Path.Combine("solution", "prtool.local.json"), config.Path, StringComparison.Ordinal);
         Assert.Equal(
-            $"prtool: config {config.Path} sha256={expectedSha} allowedRepositories=[example-org/example-repo] llm.allowedHosts=[gateway.example.net]",
+            $"prtool: config {config.Path} sha256={expectedSha} allowedRepositories=[example-org/example-repo]",
             line);
         Assert.DoesNotContain('\n', line);
-    }
-
-    [Fact]
-    public void The_stderr_line_shows_only_the_keys_the_command_uses()
-    {
-        using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig(ConfigTestTree.ValidBoth);
-
-        string fetch = LocalConfigLoader.Load(tree.StartDirectory, null, Fetch).VisibilityLine();
-        string ping = LocalConfigLoader.Load(tree.StartDirectory, null, LlmPing).VisibilityLine();
-
-        Assert.Contains("allowedRepositories=[example-org/example-repo]", fetch, StringComparison.Ordinal);
-        Assert.DoesNotContain("allowedHosts", fetch, StringComparison.Ordinal);
-        Assert.Contains("llm.allowedHosts=[gateway.example.net]", ping, StringComparison.Ordinal);
-        Assert.DoesNotContain("allowedRepositories", ping, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Hosts_are_lower_cased_and_duplicates_removed()
-    {
-        using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig("""{ "allowedRepositories": ["example-org/example-repo", "Example-Org/Example-Repo"], "llm": { "allowedHosts": ["Gateway.Example.NET", "gateway.example.net"] } }""");
-
-        LocalConfig config = LocalConfigLoader.Load(tree.StartDirectory, null, Fetch | LlmPing);
-
-        Assert.Single(config.AllowedRepositories!);
-        Assert.Equal(["gateway.example.net"], config.LlmAllowedHosts);
     }
 
     [Fact]
@@ -232,7 +138,7 @@ public sealed class LocalConfigLoaderTests
     public void No_solution_root_above_the_start_directory_and_no_config_fails_closed_naming_config()
     {
         using var tree = new ConfigTestTree(withSolution: false);
-        tree.WriteSolutionConfig(ConfigTestTree.ValidBoth);
+        tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
 
         LocalConfigException ex = Assert.Throws<LocalConfigException>(() => LocalConfigLoader.Load(tree.StartDirectory, null, Fetch));
 

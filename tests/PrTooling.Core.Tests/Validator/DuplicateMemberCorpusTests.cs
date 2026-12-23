@@ -19,6 +19,13 @@ public sealed class DuplicateMemberCorpusTests
     public void Duplicate_members_appear_exactly_where_the_case_name_says(string name)
     {
         ValidatorCase c = ValidatorCorpus.Load(name);
+        if (c.Malformed)
+        {
+            // A malformed document cannot be tokenised to the end, so it cannot be scanned; it must not claim a duplicate.
+            Assert.DoesNotContain(Marker, name, StringComparison.Ordinal);
+            return;
+        }
+
         IReadOnlyList<DuplicateMember> duplicates = DuplicateMemberScanner.Scan(File.ReadAllBytes(c.DocumentPath));
 
         if (!name.Contains(Marker, StringComparison.Ordinal))
@@ -28,9 +35,20 @@ public sealed class DuplicateMemberCorpusTests
         }
 
         DuplicateMember duplicate = Assert.Single(duplicates);
-        Assert.Equal([new ExpectedViolation("INV-SCHEMA", null)], c.ExpectedViolations);
-
         string variant = name[(name.IndexOf(Marker, StringComparison.Ordinal) + Marker.Length)..];
+
+        // README 9.2 stage 2: a duplicate other than a repeated root schemaVersion is a stage-2 fault, so at an
+        // unsupported version stage 1 reports INV-VER-1 and stops (ver-1-duplicate-member-nested-newer-version).
+        if (name.StartsWith("ver-1-", StringComparison.Ordinal))
+        {
+            Assert.Equal("nested-newer-version", variant);
+            Assert.NotEqual(string.Empty, duplicate.ObjectPointer);
+            Assert.Equal([new ExpectedViolation("INV-VER-1", "/schemaVersion")], c.ExpectedViolations);
+            Assert.Contains("\"schemaVersion\": \"2.0\"", File.ReadAllText(c.DocumentPath), StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.Equal([new ExpectedViolation("INV-SCHEMA", null)], c.ExpectedViolations);
         if (variant.StartsWith("root-version-", StringComparison.Ordinal))
         {
             Assert.Equal((string.Empty, "schemaVersion"), (duplicate.ObjectPointer, duplicate.Name));
@@ -90,6 +108,14 @@ public sealed class DuplicateMemberCorpusTests
         Assert.Equal(
             [new DuplicateMember(string.Empty, "a", false, null, false, "true"), new DuplicateMember(string.Empty, "a", false, null, false, null)],
             Scan("""{"a":{"b":1},"a":true,"a":[]}"""));
+    }
+
+    [Fact]
+    public void Scanner_tolerates_unpaired_surrogate_escapes()
+    {
+        // These documents are well formed (README 9.2 stage 2); GetString cannot decode them.
+        Assert.Empty(Scan("""{"a":"\ud800","b":"\udc00\ud800"}"""));
+        Assert.Equal([(string.Empty, "a")], Locate("""{"a":"\ud800","a":1}"""));
     }
 
     [Fact]

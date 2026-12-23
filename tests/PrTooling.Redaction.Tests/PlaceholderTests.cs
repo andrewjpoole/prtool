@@ -159,7 +159,7 @@ public sealed class PlaceholderTests
         // Without masking, "PRIVATE_KEY" matches the critical-context words and the DER blob becomes CRITICAL.
         string der = new FakeSecretFactory(506).DerBase64(220);
 
-        RedactionRecord record = Assert.Single(RedactFile($"[[REDACTED:PRIVATE_KEY:0123abcd]] blob = \"{der}\"").Records);
+        RedactionRecord record = Assert.Single(RedactFile($"[[REDACTED:PRIVATE_KEY:0123abcd]] blob = {der}").Records);
 
         Assert.Equal((RedactionCategories.CertificateBlob, Severity.Info), (record.Category, record.Severity));
     }

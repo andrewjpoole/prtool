@@ -1,0 +1,6 @@
+{
+  "description": "valid-misc-file-units with bin/tool.dat turned into a binary added file (new file mode, oldPath /dev/null, status binary); kind add on its file unit is valid (README 5 INV-KIND-1).",
+  "exercises": [
+    "INV-KIND-1"
+  ]
+}

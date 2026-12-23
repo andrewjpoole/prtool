@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using PrTooling.GitHub;
 
 namespace PrTooling.Cli.Configuration;
@@ -19,14 +18,13 @@ namespace PrTooling.Cli.Configuration;
 /// <para>There is no current-directory input, no <c>git rev-parse</c> and no environment variable.
 /// Every failure throws <see cref="LocalConfigException"/> (exit code 2).</para>
 /// </remarks>
-public static partial class LocalConfigLoader
+public static class LocalConfigLoader
 {
     public const string FileName = "prtool.local.json";
     public const string SolutionFileName = "PrTooling.slnx";
 
     /// <summary>The template values in prtool.example.json. The loader refuses them.</summary>
     public const string PlaceholderRepository = "your-org/your-repo";
-    public const string PlaceholderHost = "llm-gateway.example.com";
 
     /// <param name="startDirectory">Where the solution-root search starts. Production passes AppContext.BaseDirectory.</param>
     /// <param name="configPath">The <c>--config</c> value, already absolute, or null.</param>
@@ -108,7 +106,6 @@ public static partial class LocalConfigLoader
             }
 
             JsonElement? repositories = null;
-            JsonElement? hosts = null;
             foreach (JsonProperty property in UniqueProperties(path, root, prefix: string.Empty))
             {
                 switch (property.Name)
@@ -116,23 +113,8 @@ public static partial class LocalConfigLoader
                     case LocalConfig.AllowedRepositoriesKey:
                         repositories = property.Value;
                         break;
-                    case LocalConfig.LlmKey:
-                        if (property.Value.ValueKind != JsonValueKind.Object)
-                        {
-                            throw Error(path, LocalConfig.LlmKey, "must be an object");
-                        }
-
-                        foreach (JsonProperty llm in UniqueProperties(path, property.Value, prefix: LocalConfig.LlmKey + "."))
-                        {
-                            if (llm.Name != LocalConfig.AllowedHostsKey)
-                            {
-                                throw UnknownKey(path, LocalConfig.LlmKey + "." + llm.Name);
-                            }
-
-                            hosts = llm.Value;
-                        }
-
-                        break;
+                    case LocalConfig.RemovedLlmKey:
+                        throw Error(path, LocalConfig.RemovedLlmKey, "is no longer supported: prtool has no LLM client of its own; remove the llm section");
                     default:
                         throw UnknownKey(path, property.Name);
                 }
@@ -141,10 +123,7 @@ public static partial class LocalConfigLoader
             IReadOnlyList<RepositoryName>? allowedRepositories = requiredKeys.HasFlag(ConfigKeys.AllowedRepositories)
                 ? Repositories(path, repositories)
                 : null;
-            IReadOnlyList<string>? allowedHosts = requiredKeys.HasFlag(ConfigKeys.LlmAllowedHosts)
-                ? Hosts(path, hosts)
-                : null;
-            return new LocalConfig(path, sha256, requiredKeys, allowedRepositories, allowedHosts);
+            return new LocalConfig(path, sha256, requiredKeys, allowedRepositories);
         }
     }
 
@@ -190,32 +169,6 @@ public static partial class LocalConfigLoader
         return result;
     }
 
-    private static List<string> Hosts(string path, JsonElement? element)
-    {
-        const string key = LocalConfig.LlmAllowedHostsKey;
-        var result = new List<string>();
-        foreach (string value in Strings(path, key, element, "bare hostname"))
-        {
-            if (string.Equals(value, PlaceholderHost, StringComparison.OrdinalIgnoreCase))
-            {
-                throw Error(path, key, $"still holds the template placeholder '{PlaceholderHost}'; replace it with your LLM gateway host");
-            }
-
-            if (!HostnamePattern().IsMatch(value))
-            {
-                throw Error(path, key, $"'{LocalConfigException.Printable(value)}' is not a bare hostname (no scheme, path, port or whitespace)");
-            }
-
-            string host = value.ToLowerInvariant();
-            if (!result.Contains(host))
-            {
-                result.Add(host);
-            }
-        }
-
-        return result;
-    }
-
     private static List<string> Strings(string path, string key, JsonElement? element, string what)
     {
         if (element is null)
@@ -248,15 +201,8 @@ public static partial class LocalConfigLoader
     }
 
     private static LocalConfigException UnknownKey(string path, string key) =>
-        Error(path, key, $"unknown key (allowed: {LocalConfig.AllowedRepositoriesKey}, {LocalConfig.LlmAllowedHostsKey})");
+        Error(path, key, $"unknown key (allowed: {LocalConfig.AllowedRepositoriesKey})");
 
     private static LocalConfigException Error(string path, string? key, string problem) =>
         new(LocalConfigException.Format(path, key, problem));
-
-    // RFC 1123 labels, 1-253 characters, no trailing dot. Excludes schemes, paths, ports,
-    // userinfo, wildcards, IPv6 literals and whitespace by construction.
-    [GeneratedRegex(
-        @"^(?=.{1,253}\z)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\z",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex HostnamePattern();
 }

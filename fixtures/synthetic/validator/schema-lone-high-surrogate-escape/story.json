@@ -1,0 +1,224 @@
+{
+  "schemaVersion": "1.0",
+  "prRef": {
+    "owner": "example-org",
+    "repo": "example-repo",
+    "number": 42,
+    "baseSha": "1111111111111111111111111111111111111111",
+    "headSha": "2222222222222222222222222222222222222222"
+  },
+  "diffFingerprint": "dfp1-33c2808ba6f498d32532bea242f2870d9261968e85ad96c8c1381073c12c3e8a",
+  "producer": {
+    "kind": "retroAuthor",
+    "model": "example-model",
+    "promptVersion": "retro-author/0.1.0",
+    "redactionPolicyVersion": "1.0.0"
+  },
+  "generatedAt": "2026-12-09T12:00:00Z",
+  "changes": [
+    {
+      "id": "c1",
+      "hunkRef": "h1-16dadbb3bc3d5a6e",
+      "selection": [
+        {
+          "side": "head",
+          "startLine": 12,
+          "endLine": 12
+        }
+      ],
+      "kind": "add",
+      "class": "significant",
+      "tags": [],
+      "reason": "New guard: blank names are now rejected.",
+      "anchor": {
+        "path": "src/Widgets/WidgetService.cs",
+        "side": "head",
+        "startLine": 12,
+        "endLine": 12,
+        "symbol": "Example.Widgets.WidgetService.Create(string)"
+      }
+    },
+    {
+      "id": "c2",
+      "hunkRef": "h1-16dadbb3bc3d5a6e",
+      "selection": [
+        {
+          "side": "base",
+          "startLine": 12,
+          "endLine": 12
+        },
+        {
+          "side": "head",
+          "startLine": 13,
+          "endLine": 13
+        }
+      ],
+      "kind": "modify",
+      "class": "significant",
+      "tags": [],
+      "reason": "Widget now takes its colour from options.",
+      "anchor": {
+        "path": "src/Widgets/WidgetService.cs",
+        "side": "head",
+        "startLine": 13,
+        "endLine": 13
+      }
+    },
+    {
+      "id": "c3",
+      "hunkRef": "h1-16dadbb3bc3d5a6e",
+      "selection": [
+        {
+          "side": "head",
+          "startLine": 14,
+          "endLine": 14
+        }
+      ],
+      "kind": "add",
+      "class": "supporting",
+      "tags": [],
+      "reason": "Logging only.\ud800",
+      "anchor": {
+        "path": "src/Widgets/WidgetService.cs",
+        "side": "head",
+        "startLine": 14,
+        "endLine": 14
+      }
+    },
+    {
+      "id": "c4",
+      "hunkRef": "h1-4f018df856fca1c3",
+      "kind": "add",
+      "class": "supporting",
+      "tags": [
+        "config"
+      ],
+      "reason": "Options type that carries the default colour.",
+      "anchor": {
+        "path": "src/Widgets/WidgetOptions.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 6
+      }
+    },
+    {
+      "id": "c5",
+      "hunkRef": "h1-a703b888bf673f14",
+      "kind": "add",
+      "class": "supporting",
+      "tags": [
+        "test-only"
+      ],
+      "reason": "Proves the blank-name guard.",
+      "anchor": {
+        "path": "tests/Widgets.Tests/WidgetServiceTests.cs",
+        "side": "head",
+        "startLine": 22,
+        "endLine": 28
+      }
+    },
+    {
+      "id": "c6",
+      "hunkRef": "f1-d0914e4f56b28a49",
+      "kind": "rename",
+      "class": "trivial",
+      "tags": [
+        "rename",
+        "docs"
+      ],
+      "anchor": {
+        "path": "docs/new-name.md",
+        "side": "head"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "id": "g0",
+      "title": "Harden widget creation",
+      "summary": "Creation validates its input and uses configured defaults.",
+      "order": 0,
+      "changeIds": []
+    },
+    {
+      "id": "g1",
+      "title": "Reject blank widget names",
+      "rationale": "Blank names caused downstream lookup failures.",
+      "order": 0,
+      "parentId": "g0",
+      "changeIds": [
+        "c1",
+        "c3",
+        "c5"
+      ]
+    },
+    {
+      "id": "g2",
+      "title": "Configurable default colour",
+      "order": 1,
+      "parentId": "g0",
+      "changeIds": [
+        "c2",
+        "c4"
+      ]
+    }
+  ],
+  "ungroupedChangeIds": [
+    "c6"
+  ],
+  "comments": [
+    {
+      "id": "cm1",
+      "author": {
+        "kind": "agent",
+        "name": "retro-author"
+      },
+      "bodyMarkdown": "The core change is this guard. The [new test](pr://example-org/example-repo/42@2222222222222222222222222222222222222222/tests/Widgets.Tests/WidgetServiceTests.cs#L22-L28) proves it; see also [the chapter](group://g1).",
+      "anchor": {
+        "path": "src/Widgets/WidgetService.cs",
+        "side": "head",
+        "startLine": 12,
+        "endLine": 12
+      },
+      "links": [
+        "pr://example-org/example-repo/42@2222222222222222222222222222222222222222/tests/Widgets.Tests/WidgetServiceTests.cs#L22-L28",
+        "group://g1"
+      ]
+    },
+    {
+      "id": "cm2",
+      "author": {
+        "kind": "human",
+        "name": "example-reviewer"
+      },
+      "bodyMarkdown": "Agreed with [the agent's note](comment://cm1). The removed constructor call was [here](pr://example-org/example-repo/42@2222222222222222222222222222222222222222/src/Widgets/WidgetService.cs?side=base#L12).",
+      "inReplyToId": "cm1",
+      "links": [
+        "comment://cm1",
+        "pr://example-org/example-repo/42@2222222222222222222222222222222222222222/src/Widgets/WidgetService.cs?side=base#L12"
+      ]
+    }
+  ],
+  "tours": [
+    {
+      "id": "t1",
+      "title": "Why widget creation changed",
+      "steps": [
+        {
+          "groupId": "g0"
+        },
+        {
+          "commentId": "cm1"
+        },
+        {
+          "anchor": {
+            "path": "tests/Widgets.Tests/WidgetServiceTests.cs",
+            "side": "head",
+            "startLine": 22,
+            "endLine": 28
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "description": "The example ReviewState followed by a second JSON value {}: two root values are malformed, INV-SCHEMA at \"\" (README 9.2).",
+  "malformed": true
+}

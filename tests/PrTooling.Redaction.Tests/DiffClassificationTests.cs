@@ -83,7 +83,7 @@ public sealed class DiffClassificationTests
     [Theory]
     [InlineData("index {0}")]
     [InlineData("index 1111111..2222222 {0}")]
-    [InlineData("index 1111111..2222222 100644 {0}")]
+    [InlineData("index 1a1b1c1..2d2e2f2 100644 {0}")]
     [InlineData("index 1111111..{0}")]
     [InlineData("new file mode {0}")]
     [InlineData("deleted file mode 100644 {0}")]

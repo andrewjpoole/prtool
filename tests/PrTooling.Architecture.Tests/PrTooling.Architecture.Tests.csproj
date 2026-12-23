@@ -10,7 +10,6 @@
     <ProjectReference Include="..\..\src\PrTooling.GitHub\PrTooling.GitHub.csproj" />
     <ProjectReference Include="..\..\src\PrTooling.Store\PrTooling.Store.csproj" />
     <ProjectReference Include="..\..\src\PrTooling.Store.Evaluation\PrTooling.Store.Evaluation.csproj" />
-    <ProjectReference Include="..\..\src\PrTooling.Llm\PrTooling.Llm.csproj" />
     <ProjectReference Include="..\..\src\PrTooling.Cli\PrTooling.Cli.csproj" />
   </ItemGroup>
 </Project>
