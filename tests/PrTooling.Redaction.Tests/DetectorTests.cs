@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using static PrTooling.Redaction.Tests.TestRedaction;
 
 namespace PrTooling.Redaction.Tests;
@@ -11,7 +12,7 @@ namespace PrTooling.Redaction.Tests;
 /// These do not count towards WI-R2 acceptance (RA-6: the §8 cases are Samwise's WI-R3b).
 /// All secret- and PII-shaped values are generated at runtime; prefixes are split.
 /// </summary>
-public sealed class DetectorTests
+public sealed partial class DetectorTests
 {
     private const string Cs = "src/App/Settings.cs";
 
@@ -37,6 +38,12 @@ public sealed class DetectorTests
         }
 
         Assert.False(result.Text.Contains(row.Value, StringComparison.Ordinal), $"{row.Name}: value leaked");
+
+        // Exact span: the value, and nothing else, became one placeholder (a narrowed or widened span fails).
+        int at = row.Line.IndexOf(row.Value, StringComparison.Ordinal);
+        Assert.True(at >= 0, $"{row.Name}: the value is not in the line");
+        string expected = "^" + Regex.Escape(row.Line[..at]) + @"\[\[REDACTED:" + row.Category + @":[0-9a-f]{8}\]\]" + Regex.Escape(row.Line[(at + row.Value.Length)..]) + "$";
+        Assert.True(Regex.IsMatch(result.Text, expected), $"{row.Name}: expected exactly the value redacted, got [{result.Text}]");
         RedactionRecord record = Assert.Single(result.Records);
         Assert.Equal((row.Name, row.Category, row.Severity, row.DetectorId, true), (row.Name, record.Category, record.Severity, record.DetectorId, record.Redacted));
     }

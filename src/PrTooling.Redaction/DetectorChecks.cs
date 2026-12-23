@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Frozen;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -61,7 +62,9 @@ internal static class KeywordAssignments
     private const int MinUnquotedLength = 8;
     private const double MinUnquotedEntropy = 3.0;
 
-    private static readonly Regex IdentifierPrefix = Detectors.Rx(@"^[A-Za-z_@$][A-Za-z0-9_.]*");
+    // WI-R2 (Faramir R2): the whole value must be code-shaped: an identifier or member access, optionally
+    // followed by one call or index opener and an identifier argument.
+    private static readonly Regex CodeShaped = Detectors.Rx(@"^[A-Za-z_@$][A-Za-z0-9_.]*([(\[][A-Za-z0-9_.]*\]?)?$");
 
     public static Candidate? Guard(string text, string lineContext, Match match, Candidate candidate)
     {
@@ -77,27 +80,16 @@ internal static class KeywordAssignments
             return null;
         }
 
-        // Identifiers and member access (`configuration`, `options.ClientSecret`), and an identifier
-        // followed by a call or an index (`configuration[`, `GetSecret(`), are code, not values. A
-        // whole-value "identifier" that contains a digit is treated as a value (fail closed): otherwise
-        // every letter-first alphanumeric env value (`API_KEY=Kq7Wm2xP`) would be skipped.
-        int identifier = IdentifierPrefixLength(value);
-        if ((identifier == value.Length && !value.ContainsAnyInRange('0', '9')) || (identifier > 0 && identifier < value.Length && value[identifier] is '(' or '['))
+        // Code, not a value, only when the value has no digit AND the whole value is code-shaped
+        // (`configuration`, `options.ClientSecret`, `configuration[`, `GetSecret(`, `config[key]`). Any digit,
+        // or any text after the call or index form, makes it a value (fail closed): `API_KEY=Kq7Wm2xP`,
+        // `DB_PASSWORD=Summer[2024]!` and `password=abc(Xy7kQ9zP` are redacted.
+        if (!value.ContainsAnyInRange('0', '9') && CodeShaped.IsMatch(value))
         {
             return null;
         }
 
         return Entropy.Shannon(value) >= MinUnquotedEntropy ? candidate : null;
-    }
-
-    private static int IdentifierPrefixLength(ReadOnlySpan<char> value)
-    {
-        foreach (ValueMatch m in IdentifierPrefix.EnumerateMatches(value))
-        {
-            return m.Length;
-        }
-
-        return 0;
     }
 }
 
@@ -109,7 +101,7 @@ internal static class Entropy
     private const int MinHexLength = 40;
     private const double MinHexEntropy = 3.0;
 
-    private static readonly System.Buffers.SearchValues<char> HexDigits = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF");
+    private static readonly SearchValues<char> HexDigits = SearchValues.Create("0123456789abcdefABCDEF");
 
     private static readonly Regex HashContext = Detectors.Rx("sha|commit|hash|digest|etag|checksum", ignoreCase: true);
 
@@ -250,25 +242,20 @@ internal static class FinancialData
         "3782" + "8224" + "6310" + "005",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>
-    /// The longest separator-bounded part of the match that is a valid IBAN (ISO 13616 mod-97), so
-    /// a neighbouring word swallowed by the greedy pattern does not hide one (fail closed).
-    /// </summary>
-    public static Candidate? Iban(string text, string lineContext, Match match, Candidate candidate) =>
-        Longest(text, candidate, static c => c == ' ', static compact =>
-            compact.Length is >= MinIbanLength and <= MaxIbanLength
-            && char.IsAsciiLetterUpper(compact[0]) && char.IsAsciiLetterUpper(compact[1])
-            && char.IsAsciiDigit(compact[2]) && char.IsAsciiDigit(compact[3])
-            && !AllowedIbans.Contains(compact)
-            && IsMod97Valid(compact));
+    /// <summary>IBAN parts: space-separated; ISO 13616 shape and mod-97, minus the published example.</summary>
+    internal static SeparatedParts IbanParts { get; } = new(SearchValues.Create(" "), static compact =>
+        compact.Length is >= MinIbanLength and <= MaxIbanLength
+        && char.IsAsciiLetterUpper(compact[0]) && char.IsAsciiLetterUpper(compact[1])
+        && char.IsAsciiDigit(compact[2]) && char.IsAsciiDigit(compact[3])
+        && !AllowedIbans.Contains(compact)
+        && IsMod97Valid(compact));
 
-    /// <summary>The longest separator-bounded digit run that passes Luhn and starts with 2 to 6.</summary>
-    public static Candidate? CardPan(string text, string lineContext, Match match, Candidate candidate) =>
-        Longest(text, candidate, static c => c is ' ' or '-', static digits =>
-            digits.Length is >= MinPanDigits and <= MaxPanDigits
-            && digits[0] is >= '2' and <= '6'
-            && !AllowedPans.Contains(digits)
-            && IsLuhnValid(digits));
+    /// <summary>Card PAN parts: space- or dash-separated digit runs of 13 to 19 digits starting 2 to 6 that pass Luhn.</summary>
+    internal static SeparatedParts PanParts { get; } = new(SearchValues.Create(" -"), static digits =>
+        digits.Length is >= MinPanDigits and <= MaxPanDigits
+        && digits[0] is >= '2' and <= '6'
+        && !AllowedPans.Contains(digits)
+        && IsLuhnValid(digits));
 
     /// <summary>ISO 13616: move the first four characters to the end, map letters to 10..35, mod 97 == 1.</summary>
     internal static bool IsMod97Valid(string iban)
@@ -318,17 +305,19 @@ internal static class FinancialData
     }
 
     /// <summary>
-    /// Tries the whole match, then each shorter part that starts and ends at a separator boundary,
-    /// longest first; returns the first whose compact form (separators removed) passes.
+    /// Every disjoint part of the match that starts and ends at a separator boundary and whose compact form
+    /// (separators removed) passes, longest first (ties: leftmost first). A neighbouring word or digit group
+    /// swallowed by the greedy pattern cannot hide a valid number, and two numbers in one match are both
+    /// found (§3.6 window coverage, fail closed).
     /// </summary>
-    private static Candidate? Longest(string text, Candidate candidate, Func<char, bool> isSeparator, Func<string, bool> passes)
+    internal static List<Candidate> PassingParts(string text, Candidate candidate, SeparatedParts rule)
     {
         ReadOnlySpan<char> value = text.AsSpan(candidate.Start, candidate.Length);
         var starts = new List<int> { 0 };
         var ends = new List<int>();
         for (int i = 0; i < value.Length; i++)
         {
-            if (isSeparator(value[i]))
+            if (rule.Separators.Contains(value[i]))
             {
                 ends.Add(i);
                 starts.Add(i + 1);
@@ -349,28 +338,39 @@ internal static class FinancialData
             }
         }
 
-        parts.Sort(static (a, b) => (b.End - b.Start).CompareTo(a.End - a.Start));
+        parts.Sort(static (a, b) => a.End - a.Start != b.End - b.Start ? (b.End - b.Start).CompareTo(a.End - a.Start) : a.Start.CompareTo(b.Start));
+        var kept = new List<Candidate>();
+        var taken = new List<(int Start, int End)>();
         foreach ((int s, int e) in parts)
         {
+            if (taken.Exists(t => s < t.End && t.Start < e))
+            {
+                continue;
+            }
+
             ReadOnlySpan<char> part = value[s..e];
             var compact = new StringBuilder(part.Length);
             foreach (char c in part)
             {
-                if (!isSeparator(c))
+                if (!rule.Separators.Contains(c))
                 {
                     compact.Append(c);
                 }
             }
 
-            if (passes(compact.ToString()))
+            if (rule.Passes(compact.ToString()))
             {
-                return candidate with { Start = candidate.Start + s, Length = e - s };
+                taken.Add((s, e));
+                kept.Add(candidate with { Start = candidate.Start + s, Length = e - s });
             }
         }
 
-        return null;
+        return kept;
     }
 }
+
+/// <summary>The separators and the check for a §3.6 separator-bounded number (IBAN, CARD_PAN).</summary>
+internal sealed record SeparatedParts(SearchValues<char> Separators, Func<string, bool> Passes);
 
 /// <summary>§3.6 AZURE_ID allowlist.</summary>
 internal static class Identifiers

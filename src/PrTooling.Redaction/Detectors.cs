@@ -34,8 +34,20 @@ internal delegate Candidate? Refiner(string text, string lineContext, Match matc
 /// <summary>
 /// A single-line detector (redaction-spec §3.2 to §3.6). The listed order is the merge tie-break order.
 /// </summary>
-internal sealed record LineDetector(string Id, string Category, Regex Pattern, int Group, Func<string, Severity> SeverityFor)
+internal sealed record LineDetector(string Id, string Category, Regex? Pattern, int Group, Func<string, Severity> SeverityFor)
 {
+    /// <summary>
+    /// <c>CUSTOM_TERM</c> only: a literal multi-term matcher used in place of <see cref="Pattern"/>, which is
+    /// then null (a single alternation regex cannot hold a 10,000-term list; §3.6 capacity).
+    /// </summary>
+    public CustomTermMatcher? Terms { get; init; }
+
+    /// <summary>
+    /// IBAN and CARD_PAN (§3.6 window coverage): every disjoint separator-bounded part of a match that passes
+    /// is a span, and scanning resumes after the first separator in the match instead of at its end.
+    /// </summary>
+    public SeparatedParts? Parts { get; init; }
+
     /// <summary>The detector runs only on lines (placeholders blanked) for which this returns true.</summary>
     public Func<string, bool>? LineGate { get; init; }
 
@@ -75,14 +87,18 @@ internal static class Detectors
         Whole("tok.jwt", RedactionCategories.Jwt, Severity.High, @"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*"),
 
         // A13: no left word boundary on the distinctive prefixes, so "<digits>ghp_..." is detected (as gitleaks does).
-        Whole("tok.github", RedactionCategories.GitHubToken, Severity.Critical, @"(gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})\b"),
+        // WI-R2 (Faramir R1): no upper bound and no right \b (.NET \b is Unicode, so "ghp_...é" was missed);
+        // a token glued to a longer run is redacted whole (fail closed).
+        Whole("tok.github", RedactionCategories.GitHubToken, Severity.Critical, @"gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,}"),
 
         // A13: the left boundary is "not a letter", so a digit or '_' before the prefix no longer hides it.
         Group("tok.llm", RedactionCategories.LlmApiKey, Severity.Critical, @"(^|[^A-Za-z])(sk-[A-Za-z0-9_-]{20,})", 2),
-        Group("tok.aws", RedactionCategories.AwsAccessKey, Severity.Critical, @"(^|[^A-Za-z])((AKIA|ASIA)[0-9A-Z]{16})\b", 2),
+        // WI-R2 (Faramir R1): an ASCII right boundary, so a following non-ASCII letter does not hide the key.
+        Group("tok.aws", RedactionCategories.AwsAccessKey, Severity.Critical, @"(^|[^A-Za-z])((AKIA|ASIA)[0-9A-Z]{16})($|[^A-Za-z0-9])", 2),
         Whole("tok.whsec", RedactionCategories.WebhookSecret, Severity.Critical, @"whsec_[A-Za-z0-9+/=]{16,}"),
-        Group("tok.azure-client-secret", RedactionCategories.AzureClientSecret, Severity.Critical,
-            @"(^|[^A-Za-z0-9_~.-])([A-Za-z0-9_~.]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,34})($|[^A-Za-z0-9_~.-])", 2),
+        // WI-R2 (Faramir R1): no boundary groups and no upper bound. The bounded form missed a secret followed
+        // by '.', '-' or '~' (a sentence-ending full stop) or preceded by '_', '-' or '.'.
+        Whole("tok.azure-client-secret", RedactionCategories.AzureClientSecret, Severity.Critical, @"[A-Za-z0-9_~.]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,}"),
         Group("tok.azure-storage-key", RedactionCategories.AzureStorageKey, Severity.Critical,
             @"(^|[^A-Za-z0-9+/])([A-Za-z0-9+/]{86}==)", 2) with { SkipInIntegrityContext = true },
         Group("tok.azure-sas", RedactionCategories.AzureSas, Severity.Critical, @"[?&]sig=([A-Za-z0-9%+/=_-]{16,})", 1, ignoreCase: true),
@@ -172,12 +188,12 @@ internal static class Detectors
         Masked(new LineDetector(RedactionDetectorIds.Iban, RedactionCategories.Iban,
             Rx(@"\b[A-Z]{2}[0-9]{2}( ?[A-Z0-9]{4}){3,7}( ?[A-Z0-9]{1,4})?\b"), 0, _ => Severity.Medium)
         {
-            Refine = FinancialData.Iban,
+            Parts = FinancialData.IbanParts,
         }),
         Masked(new LineDetector(RedactionDetectorIds.CardPan, RedactionCategories.CardPan,
             Rx(@"\b([0-9][ -]?){12,18}[0-9]\b"), 0, _ => Severity.Medium)
         {
-            Refine = FinancialData.CardPan,
+            Parts = FinancialData.PanParts,
         }),
         Masked(new LineDetector(RedactionDetectorIds.NiNumber, RedactionCategories.NiNumber,
             Rx(@"\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?[0-9]{2} ?[0-9]{2} ?[0-9]{2} ?[A-D]\b"), 0, _ => Severity.Medium)
@@ -214,9 +230,11 @@ internal static class Detectors
         all.AddRange(Section33To36);
         if (terms.Count > 0)
         {
-            string pattern = string.Join('|', terms.OrderByDescending(t => t.Length).Select(Regex.Escape));
             all.Insert(all.Count - 1, Masked(new LineDetector(RedactionDetectorIds.CustomTerm, RedactionCategories.CustomTerm,
-                Rx(pattern, ignoreCase: true), 0, _ => Severity.Medium)));
+                null, 0, _ => Severity.Medium)
+            {
+                Terms = CustomTermMatcher.Create(terms),
+            }));
         }
 
         return all;

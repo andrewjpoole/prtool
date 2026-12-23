@@ -1,0 +1,4 @@
+{
+  "description": "The example ReviewState at schemaVersion \"2.0\" with the single byte 0xFF inside a string value: invalid UTF-8 anywhere makes the input malformed, so INV-SCHEMA at \"\" and not INV-VER-1 (README 9.2). The byte is not valid UTF-8, so never re-save this file as text.",
+  "malformed": true
+}

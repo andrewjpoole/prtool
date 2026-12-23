@@ -23,9 +23,10 @@ namespace PrTooling.Core.Links;
 /// <see cref="Anchor"/> never has a <see cref="Anchor.Symbol"/>, and <see cref="Format()"/> ignores it.
 /// Parsing checks the grammar and the schema patterns of each part. It does not check
 /// <c>start &lt;= end</c>: a reversed range in a link is INV-LNK-1 (README §9.3), which the validator
-/// reports. The path must also satisfy the schema <c>$defs/path</c> rule (<see cref="RepoPath"/>), and
-/// the grammar's <c>1*</c> segment is stricter on one point: an empty last segment (a trailing '/') is
-/// rejected by parsing and by the constructor, so <see cref="Format()"/> never emits one (INV-LNK-1).
+/// reports. The path must also satisfy the schema <c>$defs/path</c> rule (<see cref="RepoPath"/>). An
+/// empty last segment (a trailing '/') is rejected by both that rule and the grammar's <c>1*</c>
+/// segment; parsing and the constructor also check it directly, so <see cref="Format()"/> never emits
+/// one (INV-LNK-1).
 /// </summary>
 public sealed record PrLink : Link
 {

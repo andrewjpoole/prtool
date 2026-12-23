@@ -1,0 +1,3 @@
+{
+  "description": "groups[2].order is 7e0. The JSON Schema accepts it as an integer, but the typed-value rule needs an integer literal of at most 2147483647: INV-SCHEMA at the value's pointer (README 9.2 stage 2)."
+}

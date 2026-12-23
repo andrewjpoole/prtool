@@ -25,6 +25,9 @@ internal sealed class ValidatorCase
 
     public required IReadOnlyList<ExpectedViolation> ExpectedViolations { get; init; }
 
+    /// <summary>case.json <c>"malformed": true</c>: the document is deliberately not well formed (README §9.2, §9.5).</summary>
+    public required bool Malformed { get; init; }
+
     public bool IsPositive => ExpectedViolations.Count == 0;
 
     public string DocumentPath => Path.Combine(Directory, Kind == CaseDocumentKind.Story ? ValidatorCorpus.StoryFile : ValidatorCorpus.ReviewStateFile);
@@ -89,6 +92,17 @@ internal static partial class ValidatorCorpus
             ? ex.EnumerateArray().Select(e => e.GetString() ?? throw new InvalidDataException($"{name}: null in exercises.")).ToArray()
             : [];
 
+        bool malformed = false;
+        if (meta.RootElement.TryGetProperty("malformed", out JsonElement flag))
+        {
+            malformed = flag.ValueKind switch
+            {
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                _ => throw new InvalidDataException($"{name}: \"malformed\" must be true or false."),
+            };
+        }
+
         ExpectedViolation[] violations = expected.RootElement.GetProperty("violations").EnumerateArray()
             .Select(v => new ExpectedViolation(
                 v.GetProperty("code").GetString() ?? throw new InvalidDataException($"{name}: null code."),
@@ -103,10 +117,55 @@ internal static partial class ValidatorCorpus
             Description = meta.RootElement.GetProperty("description").GetString() ?? string.Empty,
             Exercises = exercises,
             ExpectedViolations = violations,
+            Malformed = malformed,
         };
     }
 
     public static IReadOnlyList<ValidatorCase> LoadAll() => CaseNames.Select(Load).ToArray();
+
+    /// <summary>
+    /// README §9.5 malformed-flag rule. <paramref name="fault"/> is the §9.2 well-formedness result for the raw
+    /// document bytes (null = well formed). An unflagged case must be well formed. A flagged case must be malformed,
+    /// must not be positive, and must expect exactly one entry: INV-SCHEMA, with pointer "" if a pointer is given.
+    /// </summary>
+    public static IReadOnlyList<string> MalformedFlagProblems(bool malformed, string? fault, IReadOnlyList<ExpectedViolation> expected)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        var problems = new List<string>();
+        if (!malformed)
+        {
+            if (fault is not null)
+            {
+                problems.Add($"not flagged malformed, but the document is not well formed: {fault}");
+            }
+
+            return problems;
+        }
+
+        if (fault is null)
+        {
+            problems.Add("flagged malformed, but the document is well formed");
+        }
+
+        if (expected.Count == 0)
+        {
+            problems.Add("a malformed case is never positive");
+        }
+        else if (expected.Count > 1)
+        {
+            problems.Add($"a malformed case expects exactly one entry, not {expected.Count}");
+        }
+
+        foreach (ExpectedViolation v in expected)
+        {
+            if (v.Code != "INV-SCHEMA" || v.Pointer is { Length: > 0 })
+            {
+                problems.Add($"a malformed case expects INV-SCHEMA at \"\", not {v.Code} at '{v.Pointer}'");
+            }
+        }
+
+        return problems;
+    }
 
     [GeneratedRegex(@"\bINV-(?:SCHEMA|[A-Z]+-[0-9]+)\b", RegexOptions.CultureInvariant)]
     private static partial Regex CodePattern();
