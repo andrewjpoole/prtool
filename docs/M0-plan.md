@@ -1,6 +1,6 @@
 # M0 plan: foundation (Exp 0)
 
-- Owner of this plan: Gandalf. Status: proposed, 2026-12-09. Revised by Bilbo (assigned successor) on 2026-12-09 to clear Elrond's review (R1–R10) and apply the user's later decisions (WI-03 to Legolas, 5-PR exit gate, git fallback, GitHub Actions, Claude Code LLM configuration). Revised again by Gimli (assigned successor) on 2026-12-09 to clear Elrond's re-review (RR1–RR5) and adopt re-review advisories A2–A7. Revised by Bilbo on 2026-12-10 for the public repository (WI-00): benchmark specifics moved to the untracked `docs/private/benchmark.md`, and allowlists moved to the local configuration file `prtool.local.json`. Revised by Gandalf (assigned successor) on 2026-12-10 to clear Faramir's WI-00 BLOCK (F1, F2) and Elrond's WI-00 REJECT (H1–H5): configuration location rule and file checks (WI-05), distinct test values, WI-08 depends on WI-05, model taken from the environment only. **Rewritten by Gandalf on 2026-12-23 for the CLI-first design (ADR-0002):** prtool has no LLM client; the host agent is the retro-author; WI-07s, WI-08, WI-09, WI-R2 and WI-R3 are deferred or retired; WI-07 is re-scoped; WI-18 to WI-21 are new.
+- Owner of this plan: Gandalf. Status: proposed, 2026-12-09. Revised by Bilbo (assigned successor) on 2026-12-09 to clear Elrond's review (R1–R10) and apply the user's later decisions (WI-03 to Legolas, 5-PR exit gate, git fallback, GitHub Actions, Claude Code LLM configuration). Revised again by Gimli (assigned successor) on 2026-12-09 to clear Elrond's re-review (RR1–RR5) and adopt re-review advisories A2–A7. Revised by Bilbo on 2026-12-10 for the public repository (WI-00): benchmark specifics moved to the untracked `docs/private/benchmark.md`, and allowlists moved to the local configuration file `prtool.local.json`. Revised by Gandalf (assigned successor) on 2026-12-10 to clear Faramir's WI-00 BLOCK (F1, F2) and Elrond's WI-00 REJECT (H1–H5): configuration location rule and file checks (WI-05), distinct test values, WI-08 depends on WI-05, model taken from the environment only. **Rewritten by Gandalf on 2026-12-23 for the CLI-first design (ADR-0002):** prtool has no LLM client; the host agent is the retro-author; WI-07s, WI-08, WI-09, WI-R2 and WI-R3 are deferred or retired; WI-07 is re-scoped; WI-18 to WI-21 are new. Revised by Gandalf on 2026-12-11 for wave 2: WI-04 (with WI-04a and WI-04b) moves to Legolas (user decision), new WI-R2b, denylist loading and one shared `Redactor` in WI-07s, Faramir's WI-06 advisories in WI-07/WI-07s, and retro rules RA-1 to RA-6 in §1. Revised by Bilbo (assigned successor) on 2026-12-11 to clear Faramir's wave-2 BLOCK (R1–R4) and Elrond's wave-2 REJECT (P1–P4), with their advisories: new WI-07s-a (key provider, canonical `.prtool` check, denylist loader defined by `ENOENT` on a no-follow open, a `Redactor` factory that takes no terms, IL-level architecture test), plain `--paginate` in WI-07, line-only debug captures and denylist audit fields in WI-09, the 5-PR run recorded in the WI-17 exit note, and the critical path in §2.
 - Sources of truth:
   - Goals: `docs/PLAN.md` §4 and §10.
   - Architecture: `docs/adr/ADR-0001-solution-layout-and-stack.md` and `docs/adr/ADR-0002-cli-first-no-llm-client.md` (CLI-first; the leak rule).
@@ -20,6 +20,13 @@
 - `main` has an initial commit (approved by the user, 2026-12-09), so branches can be cut. Agents may commit on their own work-item branch (user directive, 2026-12-09). Merging to `main` waits for Elrond's gate (WI-16), and nothing is pushed without an explicit user instruction (coordinator working rules).
 - **Public repository** (user decision 2026-12-10): tracked files never name the benchmark repository, its PRs (numbers or titles), internal hostnames or internal people or teams. Those live only in the gitignored `docs/private/` (`docs/private/benchmark.md`). The repository allowlist comes only from the gitignored `prtool.local.json` (WI-05); the code ships no default.
 - Never print, log or copy any token. Agents never read `.env` or `.env.*` files (the user has applied deny-read rules; threat model T-AG-1). prtool reads no model credentials.
+- **Retro rules RA-1 to RA-6** (M0 build round 1 retrospective, 2026-12-11; standing for every PR and every brief; Elrond and Faramir enforce them at review). They live here and in `.squad/decisions`, not in GitHub issues (user decision 2026-12-11). **CLI-first amendment (Gandalf, 2026-12-23):** RA-1 and RA-2 (mutation tables, one row per domain member) and any extra review rounds apply only to the validator and its test data (WI-04, WI-10, WI-11). Every other item gets one reviewer pass. RA-3 to RA-6 apply where an item has the input they name; RA-5 (owner and Depends-on) applies to every item, including WI-18 to WI-21 below.
+  - **RA-1 Mutation table is an author deliverable.** The PR description lists every rule the PR claims (each spec clause, decision item, acceptance bullet and "Also" bullet). Each row gives the mutant (delete, invert, widen or narrow) and the test that kills it. A mutant that fails to build is invalid, never a kill. Equivalent mutants are named and justified. Reviewers re-run a sample of rows.
+  - **RA-2 Rule-isolating inputs over the full rule domain.** Each row's killing input is caught only by the rule under test (no masking by a broader rule). A rule over an enumerated domain (list members, base/head, given/resolved path, nesting depth, added/removed/context) gets one row per member.
+  - **RA-3 Parse what you check, fail closed.** Every parser or classifier of untrusted or security-relevant input has an explicit Unknown outcome treated as the most restrictive result, recognises input by full structural shape (never by prefix), and accounts for every row or line (otherwise an error). Each such parser has a test with an unrecognised input that must be refused, excluded or scanned.
+  - **RA-4 Verify in the consumer's engine.** The PR names the consumer of each check and verifies it in that engine: schema regex in ECMA (ajv 8, `u` and non-`u`); a .NET or Python port of a schema regex anchors with `\z` and re-runs the same vectors; JSON Schema lengths count code points; path security decisions use the canonical path from the opened handle, not the spelled path. Cross-engine vectors are committed as test data.
+  - **RA-5 Owner and dependency check for every "implemented in / owned by WI-x" claim.** Before hand-back the author confirms that WI-x's Depends on lists every input the rule needs, that WI-x's deliverable or acceptance text names the rule, and that WI-x has exactly one owner. If any check fails, the author routes a plan amendment to Gandalf in the same PR.
+  - **RA-6 The independent oracle differs from the author.** Where a spec has a numbered test suite (redaction-spec §8, the validator corpus), someone other than the implementer writes the cases.
 
 ## 2. Dependency graph and parallel lanes
 
@@ -32,38 +39,36 @@
  WI-02       WI-03       WI-05         WI-10         WI-R1       WI-14
   diff,       types,      gh wrapper    validator     (delivered, (delivered)
   HunkRef     URIs,       + config      cases         dormant)    WI-15
-    \        IntervalSet WI-06 store                              sign-offs
-     \        /           |            WI-11 property
-   WI-04 validator         |            WI-12 golden
-    + `validate`           |             (needs 07, 04b)
-   WI-04b baseline         |
-        |                  v
-        |            WI-07 fetch + snapshot
-        |                  |
-        +--------+---------+
-                 v
-        WI-18 `prtool hunks --json`   (Gimli; needs 02, 06, 07)
-                 |
-        WI-19 `prtool coverage`       (Gimli; needs 04, 18)
-                 |
-        WI-20 retro-author instruction file (Galadriel; needs 04, 18, 19)
-                 |
-        WI-21 Exp 1 on one benchmark PR (Galadriel + user; needs 07, 18, 19, 20)
+              IntervalSet WI-06 store                              sign-offs
+                 |         |            WI-11 property
+              WI-04a core  |            WI-12 golden
+              WI-04        |             (needs 07, 04b)
+               validator   |
+              WI-04b       v
+               baseline  WI-07 fetch + snapshot
+                 |         |
+                 |    WI-18 `prtool hunks --json`   (Gimli, Lane A; needs 02, 06, 07)
+                 |         |
+                 +----> WI-19 `prtool coverage`     (Gimli, Lane A; needs 04, 18)
+                           |
+                  WI-20 retro-author instruction file (Galadriel; needs 04, 18, 19)
+                           |
+                  WI-21 Exp 1 on one benchmark PR (Galadriel + user; needs 04, 07, 18, 19, 20)
 
    WI-16 review gate (Elrond, one pass per item) | WI-17 exit check (Gandalf)
 ```
 
 | Lane | Owner | Items | Notes |
 |---|---|---|---|
-| A | Gimli | WI-02, WI-04, WI-04b, WI-18, WI-19 | WI-04 also needs WI-03 from Lane F. WI-18 and WI-19 need WI-07 and WI-04 respectively. |
-| F | Legolas | WI-03 | Moved from Gimli by user decision (2026-12-09). Types are published. |
-| B | Gimli | WI-05, WI-06, WI-07 | WI-07 is re-scoped (fetch and snapshot only; the secret scan moved out with redaction). |
-| C | Galadriel | WI-20, WI-21 (WI-R1 delivered) | WI-20 and WI-21 are new. WI-R2, WI-08 and WI-09 are retired or deferred. |
+| A | Gimli | WI-02 (delivered), WI-18, WI-19 | WI-18 and WI-19 are new. WI-19 needs WI-04 from Lane F. |
+| F | Legolas | WI-03, WI-04a, WI-04, WI-04b | Moved from Gimli by user decisions (2026-12-09, 2026-12-11). WI-04 (f) needs WI-06 merged. |
+| B | Gimli | WI-05, WI-06, WI-07 | WI-07 is re-scoped (fetch and snapshot only; the secret scan and WI-07s-a moved out with redaction). Critical path to WI-18. |
+| C | Galadriel | WI-20, WI-21 (WI-R1 delivered) | WI-20 and WI-21 are new. WI-R2, WI-R2b, WI-08 and WI-09 are retired or deferred. |
 | D | Samwise | WI-10, WI-11, WI-12 | WI-10 starts on day 1. WI-R3 is deferred (WI-R3a merged). |
 | E | Faramir | WI-14 (delivered), WI-15 | WI-15 is one pass per item named in it. |
 | Gates | Elrond, Gandalf | WI-16, WI-17 | |
 
-Lanes A and B both belong to Gimli and touch disjoint projects (Core and CLI versus GitHub and Store), so they can run as two Gimli sessions on separate branches. Gimli's load is still the main schedule risk (section 5).
+**Critical path** (to the exit check): WI-01 -> WI-06 -> WI-07 -> WI-18 -> WI-19 -> WI-20 -> WI-21 -> WI-17. WI-04 (Legolas) must land before WI-19. Gimli carries WI-06, WI-07, WI-18 and WI-19 in sequence, so those are the schedule risk (section 5).
 
 
 There is no WI-13. The number is unused; the other items keep their numbers so that references from the threat model, the redaction spec and `.squad/decisions` stay valid. WI-18 to WI-21 are new (CLI-first).
@@ -72,12 +77,14 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
 
 ### Retired and deferred items (CLI-first, ADR-0002)
 
-The earlier text of these items is in git history (the commit on `main` before the CLI-first plan change). Code already merged for them stays unless noted.
+The earlier text of these items is in git history (the `main` commit before `m0/plan-cli-first`). Code already merged for them stays unless noted.
 
 | Item | Status | One line |
 |---|---|---|
+| WI-07s-a | deferred (redaction) | Redaction key provider, canonical `.prtool` check, denylist loader, `Redactor` factory. Not started. |
 | WI-07s | deferred (redaction) | Fetch-time secret and PII scan, exit code 10, file-backed key provider. May return as a filter in `prtool fetch`. Not started. |
-| WI-R2 (and any R2b split) | deferred (redaction) | Redaction detectors §3.3 to §3.6. Whatever merged stays dormant; the rest is not started. |
+| WI-R2 | deferred (redaction) | Redaction detectors §3.3 to §3.6. Whatever merged stays dormant; the rest is not started. |
+| WI-R2b | deferred (redaction) | PEM context rule and base64 body-run heuristic. Not started. |
 | WI-R3 | deferred (redaction) | Redaction test suite. WI-R3a (traceability table and gap tests) merged and stays; the rest is not started. |
 | WI-08 | retired (LLM client) | LLM provider, gateway client, `llm ping`, `.env.example`. PRs closed unmerged. |
 | WI-09 | retired (LLM client) | Response cache, cost budget, egress audit, response redaction, debug capture. Not started. |
@@ -151,7 +158,11 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
   - (b) INV-VER-1 is implemented.
   - (c) Unknown properties are rejected.
 
-### WI-04: Story validator and `prtool validate` (Gimli, Lane A)
+### WI-04: Story validator and `prtool validate` (Legolas, Lane F)
+- **Owner change:** moved from Gimli to Legolas by user decision (2026-12-11), so that Gimli's Lane B stays the only Gimli lane. Gimli reviews, because WI-04 builds on Core.
+- **Delivery in PRs:**
+  - **WI-04a (first PR):** follow-ups (i) to (iii) below and acceptance (e), except that the validator half of (e) (the validator itself reporting INV-SCHEMA for the two-`schemaVersion` root) lands with the second PR; the WI-03 reader half is in WI-04a, through one shared stage-1 function. It also removes the public `DiffParser.MaxPathLength` together with `Core.Diff.DiffSide` (the parser uses `RepoPath.IsValid` and `RepoPath.MaxLength`). WI-04a is the only wave-2 change to Core's public surface; it merges first, and WI-11 P1-P5 and anything referencing `Core.Diff.DiffSide` start after it.
+  - **WI-04 (second PR):** the rest of the deliverables, acceptance (a) to (d) and the validator half of (e).
 - **Deliverables:**
   - `IStoryValidator` and `IReviewStateValidator` as specified in README §9.
   - Every `INV-*` rule.
@@ -160,17 +171,26 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
   - **Follow-ups carried from the schema rulings and the WI-02/WI-03 reviews (Gandalf 2026-12-10):**
     - (i) Path rule: schema `$defs/path` rejects a trailing '/' (README §2). `RepoPath.IsValid("a/")` becomes false, and `RepoPathTests.Trailing_slash_is_accepted_as_the_schema_pattern_allows` flips to assert rejection. PrLink's own trailing-'/' checks then become redundant; they may stay.
     - (ii) Duplicate members (README §1, §9.2): the validator detects duplicate member names in any object in its own JSON load, before the schema check, and reports INV-SCHEMA; stage 1 is silent when the root has two or more `schemaVersion` members, whatever their values. The WI-03 reader's version pre-scan, which currently reads the first top-level `schemaVersion`, shares WI-04's stage-1 function or counts `schemaVersion` members and stays silent at two or more, so it never reports INV-VER-1 for an ambiguous document.
-    - (iii) One model per schema rule in Core: collapse `Core.Diff.DiffSide` onto `Core.Model.Side` (schema `$defs/side`), and the WI-02 parser's path check onto `RepoPath.IsValid`. `PrTooling.Redaction` keeps its own `DiffSide`, because it is BCL-only and references no other project (ADR-0001 §4); WI-07s maps between the two explicitly at the fetch-scan boundary.
-- **Depends on:** WI-02, WI-03 (Legolas, Lane F). Test cases come from WI-10.
+    - (iii) One model per schema rule in Core: collapse `Core.Diff.DiffSide` onto `Core.Model.Side` (schema `$defs/side`), and the WI-02 parser's path check onto `RepoPath.IsValid`. `PrTooling.Redaction` keeps its own `DiffSide`, because it is BCL-only and references no other project (ADR-0001 §4); the fetch-time filter would map between the two explicitly if redaction returns.
+  - **INV-SCHEMA engine (design review 2026-12-11):** Core is BCL-only, so the validator uses a closed-keyword JSON Schema 2020-12 evaluator in Core for exactly the keywords the v1 schemas use; any other keyword in a loaded schema is a load-time failure. Lengths count code points, and patterns use ECMA semantics (`\z` end anchor, `.` excludes U+2028/U+2029), or the evaluator refuses a pattern it cannot translate (RA-4). No schema library is added.
+  - `prtool validate --snapshot` reads through WI-06's `IAuthorVisibleSnapshotReader`; the validator API takes story bytes, diff bytes, an optional `PrRef` and a file lookup, and never references `Store`. Only `Cli` wires the reader to the validator.
+- **Depends on:** WI-02, WI-03 and (for the second PR) WI-04a. The `--snapshot` wiring needs the WI-06 reader interface (a fake until WI-06 merges). Acceptance (f) needs WI-06 merged; if the second PR is ready first, it merges with the fake and Legolas adds (f) in a follow-up WI-04 PR. Test cases come from WI-10.
 - **Acceptance:**
   - (a) Every WI-10 case passes.
   - (b) The example story plus the example diff produces zero violations.
   - (c) Violation order is deterministic.
   - (d) The validator uses the committed schema files, embedded as resources.
   - (e) Follow-ups (i) to (iii) are in place: the flipped `RepoPathTests` case passes, a root with `schemaVersion` "2.0" then "1.0" reports INV-SCHEMA and not INV-VER-1 from both the validator and the WI-03 reader, and Core has one public enum for `$defs/side`.
+  - (f) End-to-end `prtool validate --story <file> --snapshot <dir>` test (owned here, not by WI-06; Elrond, wave-2 advisory A4): a synthetic snapshot written by the WI-06 writer in a temporary directory, read through the real `IAuthorVisibleSnapshotReader`, gives exit 0 for a matching synthetic story, exit 1 with INV-DIFF-3 for a story whose `headSha` differs, and exit 2 for a missing snapshot directory.
+  - (g) Malformed input (README §9.2 "Well-formed input", Gandalf ruling 2026-12-11), for PrStory and ReviewState alike. The shared stage-1/load path (the stage-1 function from follow-up (ii), used by both the validator and the WI-03 reader) removes one leading BOM with the same BOM removal the WI-03 reader uses (`PrToolJson.StripBom`, private today; WI-04 makes it shared within Core), then checks the whole remaining span with `System.Text.Unicode.Utf8.IsValid` before it scans, so invalid UTF-8 inside a string or member name makes the input malformed and stage 1 silent. Nesting deeper than 64 (root = level 1) is malformed, matching the reader's and `JsonDocument`'s default `MaxDepth`. The validator's own JSON load (the duplicate-member check) also removes the BOM that way first, because `JsonDocument.Parse(bytes)` rejects a leading BOM. Every load failure (`JsonException`, `InvalidOperationException`, or failed UTF-8 validation) becomes one INV-SCHEMA violation at pointer `""` with the parser position in `message`; no exception escapes, and stages 3 and 4 do not run. Unit tests, each for both PrStory and ReviewState: truncated `{"schemaVersion":"2.0",` reports INV-SCHEMA and not INV-VER-1; trailing junk after the object; two root values; a comment; a trailing comma; empty input; invalid UTF-8 with `schemaVersion` "2.0" (byte `FF` in a string value, `FF` in a member name, overlong `C0 AF`, surrogate `ED A0 80`) reports INV-SCHEMA and not INV-VER-1; 65-deep nesting with `schemaVersion` "2.0" reports INV-SCHEMA and 64-deep reports INV-VER-1; a single leading BOM is accepted.
+  - (h) WI-04 contract points (README §9.2 stage 2 "Typed values", INV-KIND-1, §9.3; Gandalf rulings 88dc199e, Elrond RC-1 and RC-2 2026-12-11). Code changes, each with unit tests:
+    - (h1) A typed-value failure reports INV-SCHEMA at the value's RFC 6901 pointer, never `""`. This includes the catch-all for failures that are not `JsonException`, which gives `""` today.
+    - (h2) The strict integer and date-time rules, with the date-time bounds (1 to 7 fraction digits, offset at most 14:00 either way, year 0001 to 9999, UTC instant from `0001-01-01T00:00:00Z` to `9999-12-31T23:59:59.9999999Z`). Negative rows: `7.0`, `7e0`, `2147483648`; date only, no offset, no seconds, `24:00:00`, lowercase `t`, lowercase `z`, an 8-digit fraction, `00:00:00.Z` (empty fraction, which `DateTimeOffset` accepts), `+14:01`, year `0000`, `0001-01-01T00:00:00+01:00`, `9999-12-31T23:59:59-01:00`. Positive rows: `2147483647`, a 7-digit fraction, `+14:00`, `-14:00`, `0001-01-01T00:00:00Z`, `9999-12-31T23:59:59.9999999Z`.
+    - (h3) INV-KIND-1 decides "added" and "deleted" by `oldPath` or `newPath` being `/dev/null`, not by `DiffFileStatus`: the file unit of a binary added file satisfies `kind: add`, and `kind: delete` on it reports INV-KIND-1.
+    - (h4) A reference to a duplicated id counts as resolved and is not followed at the INV-GRP-3, INV-GRP-4, INV-GRP-5 and INV-LNK-3 sites (no first-other lookup): a `parentId` cycle through a duplicated id reports INV-ID-1 only, and so does a reply cycle through a duplicated `inReplyToId`.
 
-### WI-04b: `prtool story baseline` (Gimli, Lane A)
-- **Purpose:** satisfies PLAN §4.5 "every diff line maps to a Change" before any LLM producer exists.
+### WI-04b: `prtool story baseline` (Legolas, Lane F)
+- **Purpose:** satisfies PLAN §4.5 "every diff line maps to a Change" before any producer exists.
 - **Deliverables:** `prtool story baseline <snapshot-dir>` writes `.prtool/stories/<owner>/<repo>/<n>/baseline.json` (gitignored). The story has:
   - `producer.kind = tool`;
   - one change per hunk or file unit (no selection, no class, kind derived from the units);
@@ -242,6 +262,7 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
   - `AuthorVisibleSnapshot` and `IAuthorVisibleSnapshotReader` live in `PrTooling.Store`. The reader is rooted at `author-visible/`. No member returns or reaches eval-only data, raw paths or the snapshot root.
   - `EvaluationSnapshot` and `IEvaluationSnapshotReader` live in `PrTooling.Store.Evaluation`.
   - The writer is used only by `fetch`.
+  - Gimli commits the `IAuthorVisibleSnapshotReader` interface first, so WI-04 can wire `prtool validate --snapshot` against a fake. The end-to-end `validate --snapshot` test is WI-04 acceptance (f) (Legolas), not a WI-06 deliverable.
 - **Also:**
   - Path safety for every written path: the schema path rules, no symlinks, and the resolved path stays under the root.
   - Bugbot stripping, with delimiters identified from real bodies during WI-07. Fail closed on an unterminated block.
@@ -268,6 +289,10 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
     - the touched files at base and head;
     - commits, reviews, inline comments and issue comments.
   - **Commit completeness (WI-14 open item F-2):** the pull commits endpoint returns at most 250 commits. If the PR's `commits` count from `gh api repos/{o}/{r}/pulls/{n}` exceeds the number of commits fetched, fetch fails closed: one actionable line, a non-zero exit code, and no snapshot written. The post-review partition (WI-06) cannot be computed from a partial commit list.
+    - List endpoints are read with plain `gh api --paginate` through the merged WI-05 `GhClient.ApiGetAllPagesAsync`, which already flattens gh's back-to-back page arrays (`][`) into one list (`ConcatenatedArrays`, a `Utf8JsonReader` with `AllowMultipleValues`). `--slurp` is not used: `GhArgumentPolicy` refuses it, and no policy change is needed (Elrond, wave-2 P1, option (a)). Flattening is therefore not a guard against a short list; the count check below is.
+    - The check is enforced twice: in fetch, and again in the WI-06 snapshot writer, which holds both the PR `commits` count and the commits array and refuses to write when the count is greater than the array length. The writer check is the independent guard (Faramir, WI-06 advisory A4).
+  - **Snapshot root (Faramir, WI-06 advisory A3):** the writer's `rawRoot` is derived from the canonical prtool solution root (WI-05 location rule, step 2), never from the current directory. Fetch canonicalises the solution root and requires the canonical `rawRoot` to equal `<canonical root>/fixtures/raw`, compared ordinal (the same check as `prtool purge`); otherwise it fails closed before writing. A `fixtures/` that is a symbolic link therefore cannot move snapshots outside the repository.
+  - **Bugbot markers (Faramir, WI-06 advisory A6):** confirm the Bugbot start and end markers against real PR bodies (the user does the read, or approves it explicitly; threat model T-AG-1), and update the WI-06 stripper if they differ from the provisional ones. Only the marker strings (a third-party product's generic markup) may be committed; the bodies, PR numbers and repository stay in `docs/private/`. A body that carries a Bugbot summary without the confirmed markers is a known gap until this is done.
   - **Apply before writing to disk:**
     - the file exclusions (binary and key-material files, as listed in redaction-spec §3.8; the classifier is in the merged `PrTooling.Redaction` and stays the single list);
     - email removal by the field allowlist (commit author and committer). The one recorded exception is the git fallback's two commit objects inside `.prtool/git/` (below; threat model T-PII-2); nothing from them reaches the snapshot with an email.
@@ -296,7 +321,7 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
   - The git-derived diff goes through the same exclusions and partitioning as a gh diff. The manifest records the method in `diffSource` (WI-06).
 - **Depends on:** WI-02, WI-05, WI-06.
 - **Acceptance:**
-  - (a) The user runs fetch on the 5 benchmark PRs listed in `docs/private/benchmark.md` (the benchmark core; the M0 exit gate, user decision 2026-12-09). Each succeeds, its diff parses, and its file count matches GitHub's. The other candidate PRs listed there are optional for M0.
+  - (a) The user runs fetch on the 5 benchmark PRs listed in `docs/private/benchmark.md` (the benchmark core; the M0 exit gate, user decision 2026-12-09). Each succeeds, its diff parses, and its file count matches GitHub's. The other candidate PRs listed there are optional for M0. **This run waits for WI-07s to merge** (Faramir, WI-06 advisory A5): until then fetch is exercised only with fake runners and synthetic data, because without rule 5 the title, body and commit messages would keep emails. WI-07 and WI-07s may each merge with (a) outstanding; the user's run is recorded in the WI-17 exit note (section 4), and no WI-07 or WI-07s PR holds it (Elrond, wave-2 P4).
   - (b) A re-run does nothing.
   - (c) Excluded files are absent and listed in the manifest.
   - (d) Fake-runner tests:
@@ -308,7 +333,11 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
     - a read that names a third SHA (or a `diff` not between the two SHAs) is rejected (R3-1);
     - `clone`, `push`, `remote add`, `remote set-url`, `config` writes, `submodule`, a fetch without `--depth=1`, an extra refspec, a non-allowlisted repository and a URL with embedded credentials are each rejected;
     - no argv built by prtool contains a token;
-    - F-2: a PR whose `commits` count exceeds the number of commits fetched (for example 251 reported, 250 returned) fails closed with no snapshot directory written, and a PR whose count equals the number fetched proceeds.
+    - F-2: a PR whose `commits` count exceeds the number of commits fetched (for example 251 reported, 250 returned) fails closed with no snapshot directory written, and a PR whose count equals the number fetched proceeds;
+    - F-2 in the writer (RA-2, isolated from the fetch check): the snapshot writer called directly with a `commits` count greater than the commits array length refuses and writes nothing;
+    - a two-page list response in gh's plain `--paginate` form (`[...][...]`) is flattened into one list holding every element of both pages, and the argument list carries `--paginate` and not `--slurp`.
+  - (d2) Snapshot root (A3): with `fixtures/` replaced by a symbolic link to a directory outside the solution root, fetch fails closed and nothing is written outside the solution root; with the current directory set elsewhere, `rawRoot` is still under the solution root.
+  - (d3) Bugbot markers (A6): the confirmed markers are recorded (marker strings only), and WI-06's strip tests run against them.
   - (e) Faramir signs off.
 
 ### WI-18: `prtool hunks --json` with stable hunk ids (Gimli, Lane A)
@@ -325,17 +354,20 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
   - (b) Output is byte-identical across two runs, and contains no eval-only content (a canary string planted in a synthetic eval-only partition never appears).
   - (c) Excluded files appear as placeholders only.
   - (d) The command path never resolves `IEvaluationSnapshotReader` (a DI test).
-  - (e) Elrond's single review pass.
+  - (e) End-to-end, in the style of WI-04 (f): a synthetic snapshot written by the WI-06 writer in a temporary directory and read through the real `IAuthorVisibleSnapshotReader` gives exit 0 and the expected JSON; a missing snapshot directory gives exit 2.
+  - (f) Elrond's single review pass.
 
 ### WI-19: `prtool coverage` (Gimli, Lane A)
 - **Purpose:** a readable feedback signal for the agent, next to `prtool validate`.
 - **Deliverables:** `prtool coverage --story <file> --snapshot <dir>` prints, per hunk ref and path: covered, uncovered, or covered more than once, with totals and a percentage. It prints refs and paths only, no diff content. Exit codes: 0 full single coverage, 1 not, 2 usage or IO error. It reuses the validator's coverage rules; it does not reimplement them.
-- **Depends on:** WI-04 (validator), WI-18 (ref format).
+- **Depends on:** WI-04 (Legolas; the validator, its stage-1/load path and its coverage rules), WI-18 (ref format).
 - **Acceptance:**
   - (a) On every WI-10 coverage case, its uncovered and double-covered sets equal the validator's INV-COV findings.
   - (b) The baseline story (WI-04b) gives 100% for every synthetic fixture.
   - (c) Output is deterministic and carries no line content.
-  - (d) Elrond's single review pass.
+  - (d) The story is loaded through the same shared stage-1/load path as `validate` (WI-04 (g)). A malformed story (truncated, trailing junk, invalid UTF-8, 65-deep nesting) exits 1 with one INV-SCHEMA at pointer `""` and prints no coverage figures; no exception escapes. A story with a duplicated id is judged as WI-04 (h4) does (the duplicate counts as resolved).
+  - (e) End-to-end as in WI-04 (f): a snapshot from the WI-06 writer, read through the real reader, gives exit 0 for a fully covering story, exit 1 for a story that leaves a hunk uncovered, and exit 2 for a missing snapshot directory.
+  - (f) Elrond's single review pass.
 
 ### WI-20: Retro-author instruction file (Galadriel, Lane C)
 - **Deliverables:**
@@ -346,7 +378,7 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
   - The instruction file names no organisation, repository, host or person.
 - **Depends on:** WI-04, WI-18, WI-19, ADR-0002.
 - **Acceptance:**
-  - (a) A test (written by Galadriel, run in CI) checks that the example settings file denies `Read` of `fixtures/raw/**` and `.prtool/**`, `Bash(gh:*)`, and web fetch, and that the skill and the Copilot file carry the same version marker.
+  - (a) A test (Samwise's helper, run in CI) checks that the example settings file denies `Read` of `fixtures/raw/**` and `.prtool/**`, `Bash(gh:*)`, and web fetch, and that the skill and the Copilot file carry the same version marker.
   - (b) On a synthetic fixture, a hand-run of the skill produces a story that `prtool validate` accepts (recorded in the PR; done in WI-21 on a real PR).
   - (c) Faramir's sign-off (WI-15) on the deny rules and the leak rule, and Elrond's single review pass.
 
@@ -356,7 +388,7 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
   - The user runs `prtool fetch` on one benchmark PR, starts an authoring session with the WI-20 settings, and has the host agent author a story.
   - Galadriel writes `docs/experiments/EXP-01-story-grouping.md` (generic, no private specifics) with the hypothesis, method, and the result: validate rounds, final coverage, model, instruction-file SHA, number of groups, and the user's 1 to 5 coherence rating and preference against the flat view.
   - The leak check: the authoring session transcript contains no review comment or post-review commit text (user check, with the planted-canary test from WI-18 as the automated half).
-- **Depends on:** WI-07, WI-18, WI-19, WI-20.
+- **Depends on:** WI-04, WI-07, WI-18, WI-19, WI-20.
 - **Acceptance:** the story is valid with 100% coverage; the write-up records every field above and the decision (adopt, iterate, drop); the user has seen the grouped view or the story JSON and rated it. A failed run is a valid result and is written up.
 
 
@@ -365,7 +397,7 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
 - **Deliverables:** the new pure, BCL-only `PrTooling.Redaction` project (ADR-0001 §2), containing:
   - **Types:**
     - `RedactedText` (internal constructor; it carries text, records and policy version);
-    - `RedactionRecord` `{ path, side, line, startCol, endCol, category, severity, detectorId, placeholderId }`;
+    - `RedactionRecord` `{ path, side, line, startCol, endCol, category, severity, detectorId, placeholderId }`; `startCol` and `endCol` are engine-internal and never persisted, logged or shown (redaction-spec §7 as amended on the WI-R2 branch; WI-09 debug capture);
     - `SecretFinding` (the redaction-spec §6 finding shape);
     - `RedactionContext`, `Severity` and the `RedactionPolicyVersion` constant `"1.0.0"`.
     - **No type has a value, prefix, suffix, length or hash-of-value member.**
@@ -378,7 +410,7 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
     - fail-closed behaviour;
     - a line-count assertion.
   - **Detectors:** §3.1 (PEM), §3.2 (provider tokens), the §3.7 allowlists (emulator keys stored as SHA-256 hashes from WI-14) and the §3.8 file-exclusion classifier.
-  - `IRedactionKeyProvider` (the interface only). The file-backed implementation that creates `.prtool/redaction.key` with mode 0600 lives in `PrTooling.Cli` and is delivered by WI-07s.
+  - `IRedactionKeyProvider` (the interface only). The file-backed implementation that creates `.prtool/redaction.key` with mode 0600 lives in `PrTooling.Cli` and is delivered by WI-07s-a.
   - Publish the types in the first PR so that WI-08 and WI-06 can build against them.
 - **Depends on:** WI-01.
 - **Acceptance:** redaction-spec §8 cases 1–6, 8, 9, 14–17, 19, 29–34, 36 and 40 (construction clauses: `RedactedText` declared only in `PrTooling.Redaction`, sealed non-record class, no public, protected or `init` member that sets its text; R3-3) pass (written by Samwise in WI-R3), and Faramir signs off. Cases 8, 9 and 15–17 exercise §3.2 detectors and the §3.7 lockfile allowlist, which this item delivers. Case 35 needs the §3.3/§3.4 detectors and is accepted under WI-R2. Case 37 (fail closed: no HTTP request, cache or debug file) needs the LLM client and cache, so it is accepted under WI-09 (c) only.
@@ -399,6 +431,14 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
   - (a) A test enumerates the codes and checks that each has both a positive and a negative case.
   - (b) All diffs are synthetic.
   - (c) All cases are green once WI-04 lands.
+  - (d) Malformed-input ruling (README §9.2, §9.5): the case.json loader reads an optional `"malformed": true`. The harness applies the §9.2 well-formedness definition to the raw file bytes (strip one BOM, `Utf8.IsValid` on the rest, exactly one value, depth 64), not `File.ReadAllText` plus `JsonDocument.Parse`, because `ReadAllText` replaces invalid UTF-8 and strips the BOM. A case without the flag must be well formed; a flagged case must be malformed, its `expected.json` must hold exactly one entry with code INV-SCHEMA (pointer `""` if given), and it must not be positive. New cases: `ver-1-truncated-unsupported-version` (`{"schemaVersion":"2.0",`), `schema-trailing-junk-after-object`, `schema-two-root-values`, `schema-empty-input`, and `schema-invalid-utf8-in-string` (`schemaVersion` "2.0" with byte `FF` inside a string value).
+  - (e) WI-04 contract points (README §9.2 stage 2, INV-KIND-1, §9.3; Gandalf rulings 88dc199e, Elrond RC-2 2026-12-11). New cases:
+    - surrogate escapes at `schemaVersion` "1.0": a lone high (`\ud800`), a lone low (`\udc00`) and a reversed pair (`\udc00\ud800`) each give INV-SCHEMA at `""`; a lone high at "2.0" gives INV-VER-1 only; a valid pair (`\ud83d\ude00`) at "1.0" is positive;
+    - a nested duplicate member at "2.0" (`{"a":1,"a":2}` inside a non-root object) gives INV-VER-1 only;
+    - typed-value negatives, each INV-SCHEMA at the value's pointer: integers `7.0`, `7e0` and `2147483648`; date-times that are date only, have no offset, have no seconds, use `24:00:00`, use a lowercase `t`, have an 8-digit fraction, use offset `+14:01`, or have year `0000`;
+    - a binary added file (`oldPath` `/dev/null`): `kind: add` on its file unit is positive, and `kind: delete` gives INV-KIND-1;
+    - a group cycle through a duplicated `parentId` gives INV-ID-1 only (no INV-GRP-3);
+    - a comment whose `inReplyToId` names a duplicated comment id gives INV-ID-1 only (no INV-LNK-3).
 
 ### WI-11: Property and round-trip tests (Samwise, Lane D)
 - **Deliverables:** CsCheck generators for diffs, stories, anchors and interval sets. Properties:
@@ -410,7 +450,7 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
   - P6: `baseline(diff)` is always valid.
   - P7: mutations produce the expected codes (COV-1, COV-2, GRP-8).
   - Commit failing seeds as regression cases.
-- **Depends on:** WI-02, WI-03 (and WI-04 for P6 and P7).
+- **Depends on:** WI-02, WI-03 and WI-04a (P1-P5 start after WI-04a merges, because it removes `Core.Diff.DiffSide`); WI-04b for P6 and P7, which wait for it.
 - **Acceptance:** runs in CI in under 30 s with a fixed budget.
 
 ### WI-12: Golden tests (Samwise, Lane D)
@@ -449,7 +489,7 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
 - **Acceptance:** each PR has a verdict that references the checklist. **One pass per work item**, no multi-round requirement; extra rounds and mutation tables apply only to the validator.
 
 ### WI-17: M0 exit check (Gandalf)
-- **Deliverables:** an exit note appended to this file mapping each §4.5 criterion to its evidence. The evidence contains no private content: it names no benchmark repository, PR number or title, or internal host (it refers to "the 5 benchmark PRs listed in `docs/private/benchmark.md`").
+- **Deliverables:** an exit note appended to this file mapping each §4.5 criterion to its evidence. The note records the user's 5-PR benchmark fetch run (WI-07 acceptance (a), run after WI-07 merges): for each PR, success, diff parsed, file count matching GitHub, `diffSource` method and exit code (0 or 10), matching the section 4 row. The evidence contains no private content: it names no benchmark repository, PR number or title, or internal host (it refers to "the 5 benchmark PRs listed in `docs/private/benchmark.md`").
 - **Depends on:** everything above.
 
 ## 4. Mapping to PLAN §4.5 exit criteria
@@ -466,12 +506,12 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
 
 ## 5. Risks
 
-- **Gimli is still the bottleneck.** Gimli owns WI-01, 02, 04, 04b, 05, 06, 07, 18 and 19. Retiring WI-07s removes the heaviest item, and WI-18 and WI-19 are small, but the critical path to WI-21 runs through Gimli (WI-04, WI-07, WI-18, WI-19). Mitigations:
+- **Gimli is still the bottleneck.** Gimli owns WI-01, 02, 05, 06, 07, 18 and 19 (WI-04a, 04 and 04b are Legolas's). Retiring WI-07s removes the heaviest item, and WI-18 and WI-19 are small, but the critical path to WI-21 runs through Gimli (WI-06, WI-07, WI-18, WI-19) and needs Legolas's WI-04 before WI-19. Mitigations:
   - WI-03 has moved to Legolas (user decision, 2026-12-09);
   - run Lanes A and B in parallel;
   - Samwise's WI-10 data de-risks WI-04;
   - if WI-19 slips, WI-21 can start with `prtool validate` alone (it already reports coverage violations).
-- **Cross-lane hand-off:** WI-04 needs WI-03 from Legolas. WI-20 (Galadriel) needs the WI-18 and WI-19 output formats, so Gimli publishes the JSON shape of both in an early PR.
+- **Cross-lane hand-off:** WI-19 needs WI-04 from Legolas, and WI-04 (f) needs WI-06 merged. WI-20 (Galadriel) needs the WI-18 and WI-19 output formats, so Gimli publishes the JSON shape of both in an early PR.
 - **Experiment control is weaker.** The host agent's model, prompt handling and temperature are outside our control. Every result records the model and the instruction-file SHA (ADR-0002); reruns compare like with like.
 - **Leak rule is a configuration, not a type.** The authoring session has its own file and shell access. WI-20 ships the deny rules, a test of the example settings, and WI-21 checks a transcript; Faramir signs off.
 - **Unconfirmed assumption:** "if an engineer may view the PR and use `gh`, their approved agent may read it" is the user's assumption. Confirm with security or compliance before WI-21 (PLAN §11, ADR-0002).
@@ -492,7 +532,7 @@ Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fe
 
 ## 7. Deferred (explicitly not M0)
 
-- Redaction as a filter in `prtool fetch` (WI-07s, WI-R2, the rest of WI-R3): deferred, may return (`docs/security/redaction-spec.md`). The merged engine (WI-R1) stays.
+- Redaction as a filter in `prtool fetch` (WI-07s-a, WI-07s, WI-R2, WI-R2b, the rest of WI-R3): deferred, may return (`docs/security/redaction-spec.md`). The merged engine (WI-R1) stays.
 - Retired by ADR-0002: the in-process Authoring project, the LLM client and everything around it (WI-08, WI-09), and the `Scoring.Judge` LLM judge.
 - Scoring: `PrTooling.Scoring`, deterministic, the primary metric, run by the engineer outside the authoring session (M1). A judge, if wanted, is the host agent in a separate session.
 - Forward note for the instruction file (T-PI-4): untrusted PR content is treated as data, stated in the instruction file (WI-20).
