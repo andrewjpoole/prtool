@@ -10,10 +10,9 @@ namespace PrTooling.Cli.Tests.Configuration;
 internal sealed class ConfigTestTree : IDisposable
 {
     public const string ValidRepository = "example-org/example-repo";
-    public const string ValidHost = "gateway.example.net";
-    public const string ValidBoth = """{ "allowedRepositories": ["example-org/example-repo"], "llm": { "allowedHosts": ["gateway.example.net"] } }""";
     public const string OnlyRepositories = """{ "allowedRepositories": ["example-org/example-repo"] }""";
-    public const string OnlyHosts = """{ "llm": { "allowedHosts": ["gateway.example.net"] } }""";
+    /// <summary>A file from before the CLI-first decision: it still carries the removed llm section.</summary>
+    public const string LegacyWithLlm = """{ "allowedRepositories": ["example-org/example-repo"], "llm": { "allowedHosts": ["gateway.example.net"] } }""";
 
     private const UnixFileMode PrivateDirectory = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
@@ -65,7 +64,7 @@ internal sealed class ConfigTestTree : IDisposable
         CreatePrivateDirectory(Path.Combine(checkout, ".git"));
         WriteFile(
             Path.Combine(checkout, "prtool.local.json"),
-            """{ "allowedRepositories": ["planted-org/planted-repo"], "llm": { "allowedHosts": ["planted.example.net"] } }""");
+            """{ "allowedRepositories": ["planted-org/planted-repo"] }""");
         File.WriteAllText(Path.Combine(checkout, "PrTooling.slnx"), "<Solution />\n");
         return checkout;
     }

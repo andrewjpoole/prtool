@@ -25,7 +25,7 @@ fixtures/*
 !fixtures/README.md
 fixtures/raw/
 
-# Local tool state: LLM response cache, prompt/response debug captures,
+# Local tool state: prompt/response debug captures,
 # egress audit, redaction HMAC key, user denylist, debugger traces,
 # the git-fallback bare repos (two commits each; they carry commit emails),
 # transient checkouts, downloaded tools.
@@ -107,9 +107,9 @@ Thumbs.db
 # public: benchmark-specific material and local configuration stay untracked.
 # ---------------------------------------------------------------------------
 
-# Private benchmark specifics (benchmark repo, PR list, LLM gateway host).
+# Private benchmark specifics (benchmark repo, PR list).
 docs/private/
 
-# Local prtool configuration (repository and LLM host allowlists). The
+# Local prtool configuration (repository allowlist). The
 # committed template is prtool.example.json.
 prtool.local.json
