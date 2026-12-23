@@ -1,5 +1,7 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace PrTooling.Core.Tests.Validator;
 
@@ -7,7 +9,7 @@ namespace PrTooling.Core.Tests.Validator;
 /// WI-10: checks the validator case corpus itself (coverage of every INV-* code, layout, synthetic data),
 /// and runs every case through the validator once WI-04 lands.
 /// </summary>
-public sealed class ValidatorCorpusTests
+public sealed partial class ValidatorCorpusTests
 {
     /// <summary>
     /// Codes that cannot have a negative case, with the reason. Each entry is re-checked by
@@ -131,8 +133,8 @@ public sealed class ValidatorCorpusTests
             Assert.Empty(Directory.EnumerateFiles(c.FilesDirectory));
         }
 
-        // The document and the snapshot must at least be JSON; shape errors are the validator's job (INV-SCHEMA cases).
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(c.DocumentPath));
+        // The snapshot must at least be JSON. The document's well-formedness is checked on its raw bytes by
+        // Malformed_flag_matches_the_document_bytes; shape errors are the validator's job (INV-SCHEMA cases).
         if (File.Exists(c.SnapshotPath))
         {
             using JsonDocument snapshot = JsonDocument.Parse(File.ReadAllText(c.SnapshotPath));
@@ -142,18 +144,66 @@ public sealed class ValidatorCorpusTests
 
     [Theory]
     [MemberData(nameof(CaseNames))]
+    public void Malformed_flag_matches_the_document_bytes(string name)
+    {
+        // WI-10 acceptance (d), README §9.5: the §9.2 well-formedness definition is applied to the raw file bytes,
+        // never to File.ReadAllText, which replaces invalid UTF-8 and strips a BOM and so would hide the fault.
+        ValidatorCase c = ValidatorCorpus.Load(name);
+        string? fault = WellFormedness.Fault(File.ReadAllBytes(c.DocumentPath));
+        Assert.Empty(ValidatorCorpus.MalformedFlagProblems(c.Malformed, fault, c.ExpectedViolations));
+    }
+
+    public static TheoryData<string, bool, string?, string[], bool> MalformedFlagRows => new()
+    {
+        // description, flagged, well-formedness fault, expected entries (code@pointer, or code alone), accepted
+        { "unflagged and well formed", false, null, ["INV-COV-1"], true },
+        { "unflagged positive and well formed", false, null, [], true },
+        { "unflagged but malformed", false, "bad", ["INV-SCHEMA@"], false },
+        { "flagged but well formed", true, null, ["INV-SCHEMA@"], false },
+        { "flagged, malformed, one INV-SCHEMA at \"\"", true, "bad", ["INV-SCHEMA@"], true },
+        { "flagged, malformed, one INV-SCHEMA without pointer", true, "bad", ["INV-SCHEMA"], true },
+        { "flagged and positive", true, "bad", [], false },
+        { "flagged with two INV-SCHEMA entries", true, "bad", ["INV-SCHEMA@", "INV-SCHEMA"], false },
+        { "flagged with INV-SCHEMA and INV-VER-1", true, "bad", ["INV-SCHEMA@", "INV-VER-1@/schemaVersion"], false },
+        { "flagged with INV-VER-1 only", true, "bad", ["INV-VER-1@/schemaVersion"], false },
+        { "flagged with one INV-VER-1 at \"\" (wrong code only)", true, "bad", ["INV-VER-1@"], false },
+        { "flagged with one INV-VER-1 without pointer (wrong code only)", true, "bad", ["INV-VER-1"], false },
+        { "flagged with a non-root pointer", true, "bad", ["INV-SCHEMA@/schemaVersion"], false },
+    };
+
+    [Theory]
+    [MemberData(nameof(MalformedFlagRows))]
+    public void Malformed_flag_rule_holds_both_ways(string description, bool flagged, string? fault, string[] expected, bool accepted)
+    {
+        // README §9.5, one row per clause, so dropping any single clause fails exactly the rows that need it.
+        ExpectedViolation[] entries = [.. expected.Select(e => e.Split('@') is [var code, var pointer] ? new ExpectedViolation(code, pointer) : new ExpectedViolation(e, null))];
+        IReadOnlyList<string> problems = ValidatorCorpus.MalformedFlagProblems(flagged, fault, entries);
+        Assert.True(accepted == (problems.Count == 0), $"{description}: problems [{string.Join("; ", problems)}]");
+    }
+
+    [Theory]
+    [MemberData(nameof(CaseNames))]
     public void Case_uses_only_placeholder_identifiers(string name)
     {
         // WI-10 acceptance (b), public-repository rule: every case is synthetic. This is a tripwire, not proof:
         // a real prRef or pr:// link pasted into a case fails here.
         ValidatorCase c = ValidatorCorpus.Load(name);
-        AssertPlaceholderPrRef(c.DocumentPath);
+        string text = Encoding.UTF8.GetString(File.ReadAllBytes(c.DocumentPath));
+        if (c.Malformed)
+        {
+            // A malformed document cannot be parsed, so check every owner and repo member as text instead.
+            Assert.All(OwnerOrRepoMember().Matches(text), m => Assert.Equal(m.Groups[1].Value == "owner" ? "example-org" : "example-repo", m.Groups[2].Value));
+        }
+        else
+        {
+            AssertPlaceholderPrRef(c.DocumentPath);
+        }
+
         if (File.Exists(c.SnapshotPath))
         {
             AssertPlaceholderPrRef(c.SnapshotPath);
         }
 
-        string text = File.ReadAllText(c.DocumentPath);
         for (int i = text.IndexOf("pr://", StringComparison.Ordinal); i >= 0; i = text.IndexOf("pr://", i + 1, StringComparison.Ordinal))
         {
             Assert.True(string.CompareOrdinal(text, i, ExamplePrefix, 0, ExamplePrefix.Length) == 0, $"pr:// link at offset {i} does not use the placeholder owner/repo.");
@@ -170,6 +220,9 @@ public sealed class ValidatorCorpusTests
         ValidatorCase c = ValidatorCorpus.Load(name);
         Assert.Fail($"{c.Name}: validator not available yet.");
     }
+
+    [GeneratedRegex("\"(owner|repo)\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.CultureInvariant)]
+    private static partial Regex OwnerOrRepoMember();
 
     private static void AssertPlaceholderPrRef(string path)
     {

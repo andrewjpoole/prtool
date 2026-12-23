@@ -1,0 +1,3 @@
+{
+  "description": "cm1 replies to cm2, and both comments with id cm2 reply to cm1, so following cm1 to either cm2 would close a reply cycle. cm2 is duplicated, so the chain ends there: INV-ID-1 only, no INV-LNK-3 (README 9.3 converse)."
+}

@@ -1,0 +1,4 @@
+{
+  "description": "The example ReviewState with the text \"x\" right after the closing brace of the root object: not exactly one JSON value, so INV-SCHEMA at \"\" (README 9.2).",
+  "malformed": true
+}

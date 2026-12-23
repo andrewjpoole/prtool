@@ -1,0 +1,6 @@
+{
+  "description": "changes[2].reason ends with a correctly paired surrogate escape (U+1F600) at schemaVersion \"1.0\": not an INV-SCHEMA fault (README 9.2 stage 2).",
+  "exercises": [
+    "INV-SCHEMA"
+  ]
+}
