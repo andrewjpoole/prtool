@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Unicode;
 
 namespace PrTooling.Core.Json;
 
@@ -31,9 +32,21 @@ internal readonly record struct RootVersion(bool WellFormed, int Count, string? 
 /// </summary>
 internal static class VersionStage
 {
+    /// <summary>
+    /// Scans <paramref name="utf8Json"/>, which the caller has already passed through
+    /// <see cref="PrToolJson.StripBom"/> once. Input that is not valid UTF-8 throughout, including the
+    /// bytes inside strings and member names, is not well formed (README §9.2): the JSON reader
+    /// checks only structure, so the whole span is checked first. Nesting deeper than 64 levels
+    /// (root = level 1) is the reader's default <c>MaxDepth</c> and makes the input malformed too.
+    /// </summary>
     public static RootVersion ScanRoot(ReadOnlySpan<byte> utf8Json)
     {
-        var reader = new Utf8JsonReader(utf8Json, new JsonReaderOptions { CommentHandling = JsonCommentHandling.Disallow });
+        if (!Utf8.IsValid(utf8Json))
+        {
+            return new RootVersion(false, 0, null);
+        }
+
+        var reader = new Utf8JsonReader(utf8Json, new JsonReaderOptions { CommentHandling = JsonCommentHandling.Disallow, MaxDepth = WellFormedJson.MaxDepth });
         int count = 0;
         string? value = null;
         try

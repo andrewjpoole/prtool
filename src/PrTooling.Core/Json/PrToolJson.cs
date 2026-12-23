@@ -88,7 +88,12 @@ public static class PrToolJson
         return buffer.WrittenSpan.ToArray();
     }
 
-    private static ReadOnlySpan<byte> StripBom(ReadOnlySpan<byte> utf8Json) =>
+    /// <summary>
+    /// Removes one leading UTF-8 byte order mark (README §9.2 "Well-formed input"). Shared within
+    /// Core: the reader, stage 1 and the validator's own JSON load all remove the BOM this way, and
+    /// only once, so a second BOM is malformed.
+    /// </summary>
+    internal static ReadOnlySpan<byte> StripBom(ReadOnlySpan<byte> utf8Json) =>
         utf8Json.StartsWith("﻿"u8) ? utf8Json[3..] : utf8Json;
 
     /// <summary>

@@ -52,3 +52,11 @@
 - Learning: a pre-open lstat check hides whether the no-follow open works; test the open on its own (I confirmed by dropping O_NOFOLLOW: only the direct test failed).
 - Learning: CA2101 fires on `[MarshalAs(LPUTF8Str)] string` in DllImport; passing a NUL-terminated UTF-8 byte[] avoids it without AllowUnsafeBlocks.
 - Learning: the worktree guard refuses Bash commands whose paths contain "GitHub" (it reads them as git); use the Read tool or a script file in the scratchpad.
+
+### 2026-12-11: WI-06 snapshot store delivered on branch m0/wi-06-snapshot-store (interface 35213f1, then implementation and mutation-driven test fixes)
+- Outcome: the reader contract came first. Then SnapshotWriter (positive allowlist projection, post-review partition, Bugbot strip, staged all-or-nothing write, 0700/0600 at creation), SafeDirectory (path rule, link pre-check, canonical path from the handle), the author-visible and eval-only readers, SecurityFindingsWriter (exactly §6, line only), two closed-keyword schemas with golden, invalid and pattern vectors (ajv 8, u and non-u, 214 checks), `prtool purge`, and the allowlist doc parser moved to tests/Shared. 100-row mutation table: all valid mutants killed except one equivalent row (W6 issue-comments).
+- Learning: on .NET, DirectoryInfo.Attributes of a path that does not exist is -1 (every flag set), so `HasFlag(ReparsePoint)` is true. Always guard it with `Exists`.
+- Learning: defence in depth masks mutants (RA-2). A path-rule test that only asserts "throws" survives the rule's deletion, because the canonical check refuses the same input later. Assert the refusal message of the rule under test.
+- Learning: a mutant that removes the last use of a namespace fails on IDE0005 and is invalid. Write never-true mutants that keep the original call (`if (!Rule(x) && x.Length < 0)`).
+- Learning: the session scratchpad is shared across sibling lanes. I overwrote another lane's mutate.py. Always use a lane-named subdirectory.
+- Learning: RepoPath on main still accepts a trailing '/' until WI-04a. Store adds its own check, so it does not depend on merge order.

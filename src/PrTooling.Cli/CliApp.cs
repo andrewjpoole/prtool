@@ -6,7 +6,8 @@ namespace PrTooling.Cli;
 
 /// <summary>
 /// The prtool command tree: <c>--version</c>, <c>--help</c>, the <c>--otel</c> and
-/// <c>--config</c> switches, and <c>check</c> (WI-05). Other commands arrive with their work items.
+/// <c>--config</c> switches, <c>check</c> (WI-05), <c>purge</c> (WI-06) and <c>validate</c> (WI-04).
+/// Other commands arrive with their work items.
 /// </summary>
 internal static class CliApp
 {
@@ -32,6 +33,8 @@ internal static class CliApp
         Option<string?> configOption = CreateConfigOption();
         RootCommand root = BuildRootCommand(otelOption, configOption);
         root.Subcommands.Add(CheckCommand.Create(configOption, host, getEnvironmentVariable));
+        root.Subcommands.Add(PurgeCommand.Create(host));
+        root.Subcommands.Add(ValidateCommand.Create(host));
         ParseResult parseResult = root.Parse(args);
 
         // On a parse error, invocation prints the error and usage; never read an invalid value (it throws).
@@ -46,6 +49,13 @@ internal static class CliApp
 
         var configuration = new InvocationConfiguration { Output = output, Error = error };
         int exitCode = await parseResult.InvokeAsync(configuration).ConfigureAwait(false);
+
+        // validate keeps 1 for "violations found", so its usage errors (parse errors included) exit 2.
+        if (parseResult.Errors.Count > 0 && parseResult.CommandResult.Command.Name == ValidateCommand.Name)
+        {
+            exitCode = ValidateCommand.UsageExitCode;
+        }
+
         activity?.SetTag("prtool.exit_code", exitCode);
         return exitCode;
     }

@@ -1,3 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- M0 placeholder (WI-01). Pure, BCL only, no I/O (ADR-0001 §2, §4). -->
+  <!-- Pure, BCL only, no I/O (ADR-0001 §2, §4). -->
+
+  <ItemGroup>
+    <!--
+      WI-04 (d): the validator evaluates the committed schema files, embedded at build time. There is
+      one copy of each schema, in docs/schema; the build never copies or edits it.
+    -->
+    <EmbeddedResource Include="..\..\docs\schema\prstory.v1.schema.json" LogicalName="PrTooling.Core.Schemas.prstory.v1.schema.json" />
+    <EmbeddedResource Include="..\..\docs\schema\reviewstate.v1.schema.json" LogicalName="PrTooling.Core.Schemas.reviewstate.v1.schema.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PrTooling.Core.Tests" />
+  </ItemGroup>
 </Project>
