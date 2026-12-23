@@ -1,5 +1,7 @@
 # Redaction specification (v1, policy version `1.0.0`)
 
+**Status (2026-12-23): deferred (ADR-0002, CLI-first).** prtool has no LLM client, so no enforcement point E2 to E4 exists. The merged engine (WI-R1) stays dormant. This specification may return as a filter inside `prtool fetch` (E1) if the user's assumption that an engineer's approved agent may read what the engineer may view is not confirmed by their security or compliance team. Treat everything below as the design for that filter.
+
 Status: draft v1, revised 2026-12-09 to reconcile with `docs/adr/ADR-0001-solution-layout-and-stack.md`, `docs/schema/README.md` and `docs/M0-plan.md`; revised again 2026-12-09 by Bilbo to clear Elrond's review, and by Gimli to clear Elrond's re-review RR4 (both pre-implementation, so the policy version stays `1.0.0`); revised 2026-12-10 by Faramir for the WI-R1 review findings B1-B4 (§2, §3.1, §3.7, §3.8). WI-R1 had not merged or produced any stored, cached or egressed output, so the policy version still stays `1.0.0`; any change after WI-R1 merges bumps it per §4. Owner: Faramir. Implementers: Galadriel (the redaction engine, types, detectors and §3.9 limits per `docs/M0-plan.md` WI-R1/WI-R2; LLM egress, response scan, cache, debug capture), Gimli (wiring the fetch-time scan into `prtool fetch` and the file-backed key provider, WI-07s; **[forward]** trace capture). Tests: Samwise. Gate: Elrond.
 Companion: `docs/security/threat-model.md` (threat IDs referenced as T-xx-n).
 
