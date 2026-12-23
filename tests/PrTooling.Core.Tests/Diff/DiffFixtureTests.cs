@@ -1,4 +1,5 @@
 using PrTooling.Core.Diff;
+using PrTooling.Core.Model;
 
 namespace PrTooling.Core.Tests.Diff;
 
@@ -119,7 +120,7 @@ public sealed class DiffFixtureTests
         ParsedDiff diff = DiffParser.Parse(DiffTestData.Fixture("crlf-content.diff")).Diff!;
 
         Assert.Equal(
-            [new LineUnit(diff.Files[0].Hunks[0].Ref, DiffSide.Base, 2), new LineUnit(diff.Files[0].Hunks[0].Ref, DiffSide.Head, 2), new LineUnit(diff.Files[0].Hunks[0].Ref, DiffSide.Head, 3)],
+            [new LineUnit(diff.Files[0].Hunks[0].Ref, Side.Base, 2), new LineUnit(diff.Files[0].Hunks[0].Ref, Side.Head, 2), new LineUnit(diff.Files[0].Hunks[0].Ref, Side.Head, 3)],
             diff.LineUnits);
     }
 
@@ -148,8 +149,8 @@ public sealed class DiffFixtureTests
         Assert.Equal((3, 1, 3, 1), (modified.OldStart, modified.OldCount, modified.NewStart, modified.NewCount));
         Assert.Equal(DiffRefs.HunkRef("src/one.txt", "src/one.txt", 3, 1, 3, 1), modified.Ref);
         Assert.Equal((0, 0, 1, 1), (added.OldStart, added.OldCount, added.NewStart, added.NewCount));
-        Assert.False(added.TryGetSpan(DiffSide.Base, out _, out _));
-        Assert.True(added.TryGetSpan(DiffSide.Head, out int start, out int end));
+        Assert.False(added.TryGetSpan(Side.Base, out _, out _));
+        Assert.True(added.TryGetSpan(Side.Head, out int start, out int end));
         Assert.Equal((1, 1), (start, end));
     }
 

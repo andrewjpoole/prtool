@@ -1,0 +1,3 @@
+{
+  "description": "A ReviewState root with schemaVersion \"1.0\" then the escaped spelling schema\\u0056ersion \"2.0\": member names compare after unescaping, so this is a duplicate root schemaVersion and reports INV-SCHEMA only, never INV-VER-1 (README 9.2)."
+}
