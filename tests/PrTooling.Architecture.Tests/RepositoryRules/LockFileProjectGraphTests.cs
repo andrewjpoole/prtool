@@ -36,9 +36,9 @@ public sealed class LockFileProjectGraphTests
 
         const string Clean = "\"prtooling.github\": {\n        \"type\": \"Project\",\n        \"dependencies\": {\n          \"PrTooling.Core\": \"[0.1.0, )\",";
         Assert.Contains(Clean, lockJson.ReplaceLineEndings("\n"), StringComparison.Ordinal);
-        string stale = lockJson.ReplaceLineEndings("\n").Replace(Clean, Clean + "\n          \"PrTooling.Llm\": \"[0.1.0, )\",", StringComparison.Ordinal);
+        string stale = lockJson.ReplaceLineEndings("\n").Replace(Clean, Clean + "\n          \"PrTooling.Store\": \"[0.1.0, )\",", StringComparison.Ordinal);
 
-        Assert.Contains(Drift(cli, stale), d => d.Contains("PrTooling.GitHub", StringComparison.Ordinal) && d.Contains("PrTooling.Llm", StringComparison.Ordinal));
+        Assert.Contains(Drift(cli, stale), d => d.Contains("PrTooling.GitHub", StringComparison.Ordinal) && d.Contains("PrTooling.Store", StringComparison.Ordinal));
     }
 
     /// <summary>

@@ -24,9 +24,9 @@ public sealed class PlantedConfigTests
     {
         using var tree = new ConfigTestTree();
         tree.CreatePlantedCheckout();
-        tree.WriteSolutionConfig(ConfigTestTree.ValidBoth);
+        tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
 
-        LocalConfig config = LocalConfigLoader.Load(tree.StartDirectory, null, ConfigKeys.AllowedRepositories | ConfigKeys.LlmAllowedHosts);
+        LocalConfig config = LocalConfigLoader.Load(tree.StartDirectory, null, ConfigKeys.AllowedRepositories);
 
         AssertSolutionValues(config);
     }
@@ -49,11 +49,11 @@ public sealed class PlantedConfigTests
     {
         using var tree = new ConfigTestTree();
         string checkout = tree.CreatePlantedCheckout();
-        tree.WriteSolutionConfig(ConfigTestTree.ValidBoth);
+        tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
 
         await InDirectoryAsync(checkout, async () =>
         {
-            LocalConfig config = LocalConfigLoader.Load(tree.StartDirectory, null, ConfigKeys.AllowedRepositories | ConfigKeys.LlmAllowedHosts);
+            LocalConfig config = LocalConfigLoader.Load(tree.StartDirectory, null, ConfigKeys.AllowedRepositories);
             AssertSolutionValues(config);
 
             // Through the command too, with the production current-directory source.
@@ -94,7 +94,6 @@ public sealed class PlantedConfigTests
     private static void AssertSolutionValues(LocalConfig config)
     {
         Assert.Equal(["example-org/example-repo"], config.AllowedRepositories!.Select(r => r.ToString()));
-        Assert.Equal(["gateway.example.net"], config.LlmAllowedHosts);
         Assert.DoesNotContain("checkout", config.Path, StringComparison.Ordinal);
     }
 

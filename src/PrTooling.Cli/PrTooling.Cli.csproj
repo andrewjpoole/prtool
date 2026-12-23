@@ -24,7 +24,6 @@
     <ProjectReference Include="..\PrTooling.GitHub\PrTooling.GitHub.csproj" />
     <ProjectReference Include="..\PrTooling.Store\PrTooling.Store.csproj" />
     <ProjectReference Include="..\PrTooling.Store.Evaluation\PrTooling.Store.Evaluation.csproj" />
-    <ProjectReference Include="..\PrTooling.Llm\PrTooling.Llm.csproj" />
   </ItemGroup>
 
   <ItemGroup>

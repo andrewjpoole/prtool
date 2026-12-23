@@ -10,9 +10,6 @@ public enum ConfigKeys
 
     /// <summary><c>allowedRepositories</c>: used by fetch, check and the WI-07 git fallback.</summary>
     AllowedRepositories = 1,
-
-    /// <summary><c>llm.allowedHosts</c>: used by llm ping and every LLM call (WI-08).</summary>
-    LlmAllowedHosts = 2,
 }
 
 /// <summary>
@@ -23,16 +20,18 @@ public sealed record LocalConfig(
     string Path,
     string Sha256,
     ConfigKeys Keys,
-    IReadOnlyList<RepositoryName>? AllowedRepositories,
-    IReadOnlyList<string>? LlmAllowedHosts)
+    IReadOnlyList<RepositoryName>? AllowedRepositories)
 {
     public const string AllowedRepositoriesKey = "allowedRepositories";
-    public const string LlmKey = "llm";
-    public const string AllowedHostsKey = "allowedHosts";
-    public const string LlmAllowedHostsKey = "llm.allowedHosts";
 
     /// <summary>
-    /// The one stderr line every allowlist-using command prints before its first gh, git or LLM
+    /// The removed <c>llm</c> section (prtool has no LLM client; CLI-first decision). Kept only so
+    /// the loader can reject an old file with a clear message instead of "unknown key".
+    /// </summary>
+    public const string RemovedLlmKey = "llm";
+
+    /// <summary>
+    /// The one stderr line every allowlist-using command prints before its first gh or git
     /// call: path, SHA-256 and the values of the keys it uses (threat model T-CR-8).
     /// </summary>
     public string VisibilityLine()
@@ -41,11 +40,6 @@ public sealed record LocalConfig(
         if (AllowedRepositories is not null)
         {
             line += $" {AllowedRepositoriesKey}=[{string.Join(", ", AllowedRepositories)}]";
-        }
-
-        if (LlmAllowedHosts is not null)
-        {
-            line += $" {LlmAllowedHostsKey}=[{string.Join(", ", LlmAllowedHosts)}]";
         }
 
         return line;

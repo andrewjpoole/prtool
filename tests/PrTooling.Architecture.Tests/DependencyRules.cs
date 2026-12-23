@@ -17,7 +17,6 @@ internal static class DependencyRules
     public const string GitHub = "PrTooling.GitHub";
     public const string Store = "PrTooling.Store";
     public const string StoreEvaluation = "PrTooling.Store.Evaluation";
-    public const string Llm = "PrTooling.Llm";
     public const string Cli = "PrTooling.Cli";
     public const string Analysis = "PrTooling.Analysis";
     public const string Authoring = "PrTooling.Authoring";
@@ -37,14 +36,13 @@ internal static class DependencyRules
         Rule(GitHub, allowed: [Core, Redaction]),
         Rule(Store, allowed: [Core, Redaction], forbiddenTransitive: [StoreEvaluation]),
         Rule(StoreEvaluation, allowed: [Core, Store]),
-        Rule(Llm, allowed: [Core, Redaction]),
         new DependencyRule(Cli, AllowedDirect: null, ForbiddenTransitive: Set()),
 
         // M1 projects. Their rules skip until the project exists.
-        Rule(Authoring, allowed: [Core, Store, Llm, Redaction], forbiddenTransitive: [StoreEvaluation, ScoringJudge, Scoring, GitHub]),
+        Rule(Authoring, allowed: [Core, Store, Redaction], forbiddenTransitive: [StoreEvaluation, ScoringJudge, Scoring, GitHub]),
         Rule(WebApi, allowed: [Core, Store, Analysis], forbiddenTransitive: [StoreEvaluation, ScoringJudge]),
-        Rule(Scoring, allowed: [Core, Store, StoreEvaluation], forbiddenTransitive: [Llm, ScoringJudge]),
-        Rule(ScoringJudge, allowed: [Core, Store, StoreEvaluation, Redaction, Llm], forbiddenTransitive: [Authoring, WebApi, Scoring, GitHub]),
+        Rule(Scoring, allowed: [Core, Store, StoreEvaluation], forbiddenTransitive: [ScoringJudge]),
+        Rule(ScoringJudge, allowed: [Core, Store, StoreEvaluation, Redaction], forbiddenTransitive: [Authoring, WebApi, Scoring, GitHub]),
         Rule(WebBlazor, allowed: []),
     }.ToDictionary(r => r.Project, StringComparer.Ordinal);
 
