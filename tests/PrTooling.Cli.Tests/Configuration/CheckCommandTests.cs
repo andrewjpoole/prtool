@@ -16,7 +16,7 @@ public sealed class CheckCommandTests
         """{ "allowedRepositories": [] }""",
         """{ "allowedRepositories": ["not a repo"] }""",
         """{ "allowedRepositories": ["your-org/your-repo"] }""",
-        """{ "llm": { "allowedHosts": ["gateway.example.net"] } }""");
+        ConfigTestTree.LegacyWithLlm);
 
     [Theory]
     [MemberData(nameof(FailingFetchFiles))]
@@ -100,7 +100,7 @@ public sealed class CheckCommandTests
     public async Task A_valid_file_prints_the_config_line_before_the_first_gh_call()
     {
         using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig(ConfigTestTree.ValidBoth);
+        tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
         using var stderr = new StringWriter();
         var runner = new FakeProcessRunner(r =>
         {
@@ -117,7 +117,6 @@ public sealed class CheckCommandTests
         string line = Assert.Single(Lines(stderr.ToString()));
         Assert.Equal(0, exitCode);
         Assert.Matches("^prtool: config .+prtool\\.local\\.json sha256=[0-9a-f]{64} allowedRepositories=\\[example-org/example-repo\\]$", line);
-        Assert.DoesNotContain("allowedHosts", line, StringComparison.Ordinal);
         Assert.Equal(
             [["--version"], ["auth", "status", "--hostname", "github.com"], ["pr", "view", "7", "--repo", "example-org/example-repo", "--json", "number"]],
             runner.Requests.Select(r => r.Arguments.ToArray()).ToArray());

@@ -1,4 +1,4 @@
-# CI (ADR-0001 §8, M0-plan WI-01). No secrets, no gh, no LLM, no fixtures/raw/.
+# CI (ADR-0001 §8, M0-plan WI-01). No secrets, no gh, no fixtures/raw/.
 # Third-party actions are pinned by full commit SHA (T-SC-3).
 name: ci
 
