@@ -14,11 +14,12 @@ internal sealed record TraceabilityRow(int Case, string Clause, string Status, I
 internal static partial class TraceabilityTable
 {
     public const string PendingWiR2 = "pending-WI-R2";
+    public const string OracleWiR3b = "oracle-WI-R3b";
     public const string NoTests = "none (WI-R3b)";
 
     public static IReadOnlySet<string> Statuses { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "implemented", "gap-filled", PendingWiR2, "skipped-WI-08", "skipped-WI-09",
+        "implemented", "gap-filled", PendingWiR2, OracleWiR3b, "skipped-WI-08", "skipped-WI-09",
     };
 
     private const string Header = "| Case | Clause | Status | Tests |";
@@ -127,8 +128,11 @@ internal static partial class TraceabilityTable
 /// </summary>
 public sealed partial class TraceabilityTests
 {
-    /// <summary>The §8 cases that need WI-R2 detectors (design review c31282c6, "CONTRACT: REDACTION CATEGORIES").</summary>
+    /// <summary>The §8 cases that need WI-R2 detectors (design review c31282c6, "CONTRACT: REDACTION CATEGORIES"); WI-R3b writes them.</summary>
     private static readonly int[] WiR2Cases = [7, 10, 11, 12, 13, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 35];
+
+    /// <summary>The cases still pending a WI-R2 detector: none since WI-R3b.</summary>
+    private static readonly int[] PendingCases = [];
 
     private static readonly Assembly ThisAssembly = typeof(TraceabilityTests).Assembly;
 
@@ -213,12 +217,18 @@ public sealed partial class TraceabilityTests
     }
 
     [Fact]
-    public void Pending_rows_are_exactly_the_wi_r2_cases_and_list_no_tests()
+    public void Pending_rows_are_exactly_the_pending_cases_and_list_no_tests()
     {
         IReadOnlyList<TraceabilityRow> rows = Rows();
 
-        Assert.Equal(WiR2Cases, rows.Where(r => r.Status == TraceabilityTable.PendingWiR2).Select(r => r.Case).Order());
+        Assert.Equal(PendingCases, rows.Where(r => r.Status == TraceabilityTable.PendingWiR2).Select(r => r.Case).Order());
         Assert.All(rows, r => Assert.True((r.Status == TraceabilityTable.PendingWiR2) == (r.Tests.Count == 0), $"case {r.Case}: only pending rows may list no tests"));
+    }
+
+    [Fact]
+    public void Wi_r3b_oracle_rows_are_exactly_the_wi_r2_cases()
+    {
+        Assert.Equal(WiR2Cases, Rows().Where(r => r.Status == TraceabilityTable.OracleWiR3b).Select(r => r.Case).Order());
     }
 
     [Fact]
@@ -248,6 +258,10 @@ public sealed partial class TraceabilityTests
             {
                 case "implemented":
                     Assert.False(methods.Any(IsSpecTest), $"case {row.Case}: an implemented row lists a WI-R3a test; use gap-filled");
+                    Assert.All(skips, s => Assert.Null(s));
+                    break;
+                case TraceabilityTable.OracleWiR3b:
+                    Assert.True(methods.Length == row.Tests.Count && methods.All(IsSpecTest), $"case {row.Case}: an oracle-WI-R3b row lists only Spec/ tests (RA-6)");
                     Assert.All(skips, s => Assert.Null(s));
                     break;
                 case "gap-filled":
