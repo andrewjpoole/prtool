@@ -33,7 +33,7 @@ public sealed class ProviderTokenTests
 
     [Fact]
     public void Case04_negative_eyJ_with_short_segments_is_kept() =>
-        AssertUnchanged("var notAToken = \"ey" + "Jabc.ey" + "Jdef.ghi\";");
+        AssertUnchanged("var notAJwt = \"ey" + "Jabc.ey" + "Jdef.ghi\";");
 
     [Theory]
     [InlineData('p')]
@@ -175,14 +175,14 @@ public sealed class ProviderTokenTests
             { "shared access signature", "Authorization: SharedAccessSignature " + f.NextAlnum(16), true },
             { "basic 16", "Authorization: Basic " + f.NextAlnum(16), true },
             { "bearer 15", "Authorization: Bearer " + f.NextAlnum(15), false },
-            { "der 200", "blob = \"MI" + "I" + f.NextAlnum(200) + "\"", true },
-            { "der 199 without context", "blob = \"MI" + "I" + f.NextAlnum(199) + "\"", false },
-            { "run with cert", "cert = \"" + Run(200) + "\"", true },
-            { "run with p12", "p12 = \"" + Run(200) + "\"", true },
-            { "run with rawdata", "RawData = \"" + Run(200) + "\"", true },
-            { "run with pkcs12", "pkcs12 = \"" + Run(200) + "\"", true },
-            { "run 199 with cert", "cert = \"" + Run(199) + "\"", false },
-            { "run without context", "blob = \"" + Run(200) + "\"", false },
+            { "der 200", "blob = MI" + "I" + f.NextAlnum(200), true },
+            { "der 199 without context", "blob = MI" + "I" + f.NextAlnum(199), false },
+            { "run with cert", "cert = " + Run(200), true },
+            { "run with p12", "p12 = " + Run(200), true },
+            { "run with rawdata", "RawData = " + Run(200), true },
+            { "run with pkcs12", "pkcs12 = " + Run(200), true },
+            { "run 199 with cert", "cert = " + Run(199), false },
+            { "run without context", "blob = " + Run(200), false },
             { "placeholder word upper case", "amqp://u:CHANGEME@h", false },
             { "placeholder word", "amqp://u:SAS_KEY_VALUE@h", false },
             { "placeholder word lower case", "amqp://u:sas_key_value@h", false },
@@ -328,7 +328,7 @@ public sealed class ProviderTokenTests
     public void Case19_der_blob_without_key_context_is_info_and_still_redacted()
     {
         string blob = new FakeSecretFactory(191).DerBase64();
-        RedactionRecord record = AssertRedactedOnce($"var data = \"{blob}\";", blob, RedactionCategories.CertificateBlob);
+        RedactionRecord record = AssertRedactedOnce($"data: {blob}", blob, RedactionCategories.CertificateBlob);
         Assert.Equal(Severity.Info, record.Severity);
     }
 
@@ -336,7 +336,7 @@ public sealed class ProviderTokenTests
     public void Case19_long_base64_run_on_a_certificate_line_is_redacted()
     {
         string blob = new FakeSecretFactory(192).NextBase64(240);
-        RedactionRecord record = AssertRedactedOnce($"\"certificateRawData\": \"{blob}\"", blob, RedactionCategories.CertificateBlob, "settings.json");
+        RedactionRecord record = AssertRedactedOnce($"certificateRawData: {blob}", blob, RedactionCategories.CertificateBlob, "settings.yaml");
         Assert.Equal(Severity.Info, record.Severity);
     }
 
