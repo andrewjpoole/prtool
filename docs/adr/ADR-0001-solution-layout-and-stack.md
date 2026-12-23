@@ -71,10 +71,13 @@ prtool.local.json                local configuration: the repository allowlist.
 fixtures/synthetic/              committed SYNTHETIC fixtures only (hand-written diffs, stories,
                                  validator cases). The only committable folder under fixtures/.
 fixtures/raw/                    real PR snapshots. Gitignored. Never committed. Local only. 0700/0600.
-.prtool/                         local tool state: traces/, stories/, git/ (bare repos holding the
+.prtool/                         local tool state: traces/, git/ (bare repos holding the
                                  two fetched commits for the diff fallback), and, if redaction
                                  returns, redaction.key and denylist.txt (M0-plan WI-07s, deferred).
                                  Gitignored. 0700/0600.
+stories/                         PrStory files written by the baseline command and the host agent
+                                 (ADR-0002). Gitignored. 0700/0600. Outside .prtool/ on purpose: the
+                                 authoring session may not read .prtool/.
 ```
 
 Changes from PLAN §4.1, and why:
