@@ -1,67 +1,90 @@
 # M0 plan: foundation (Exp 0)
 
-- Owner of this plan: Gandalf. Status: proposed, 2026-12-09. Revised by Bilbo (assigned successor) on 2026-12-09 to clear Elrond's review (R1–R10) and apply the user's later decisions (WI-03 to Legolas, 5-PR exit gate, git fallback, GitHub Actions, Claude Code LLM configuration). Revised again by Gimli (assigned successor) on 2026-12-09 to clear Elrond's re-review (RR1–RR5) and adopt re-review advisories A2–A7. Revised by Bilbo on 2026-12-10 for the public repository (WI-00): benchmark specifics moved to the untracked `docs/private/benchmark.md`, and allowlists moved to the local configuration file `prtool.local.json`. Revised by Gandalf (assigned successor) on 2026-12-10 to clear Faramir's WI-00 BLOCK (F1, F2) and Elrond's WI-00 REJECT (H1–H5): configuration location rule and file checks (WI-05), distinct test values, WI-08 depends on WI-05, model taken from the environment only.
+- Owner of this plan: Gandalf. Status: proposed, 2026-12-09. Revised by Bilbo (assigned successor) on 2026-12-09 to clear Elrond's review (R1–R10) and apply the user's later decisions (WI-03 to Legolas, 5-PR exit gate, git fallback, GitHub Actions, Claude Code LLM configuration). Revised again by Gimli (assigned successor) on 2026-12-09 to clear Elrond's re-review (RR1–RR5) and adopt re-review advisories A2–A7. Revised by Bilbo on 2026-12-10 for the public repository (WI-00): benchmark specifics moved to the untracked `docs/private/benchmark.md`, and allowlists moved to the local configuration file `prtool.local.json`. Revised by Gandalf (assigned successor) on 2026-12-10 to clear Faramir's WI-00 BLOCK (F1, F2) and Elrond's WI-00 REJECT (H1–H5): configuration location rule and file checks (WI-05), distinct test values, WI-08 depends on WI-05, model taken from the environment only. **Rewritten by Gandalf on 2026-12-23 for the CLI-first design (ADR-0002):** prtool has no LLM client; the host agent is the retro-author; WI-07s, WI-08, WI-09, WI-R2 and WI-R3 are deferred or retired; WI-07 is re-scoped; WI-18 to WI-21 are new.
 - Sources of truth:
   - Goals: `docs/PLAN.md` §4 and §10.
-  - Architecture: `docs/adr/ADR-0001-solution-layout-and-stack.md`.
+  - Architecture: `docs/adr/ADR-0001-solution-layout-and-stack.md` and `docs/adr/ADR-0002-cli-first-no-llm-client.md` (CLI-first; the leak rule).
   - Contract: `docs/schema/` (the README invariants are normative).
-  - Security: `docs/security/threat-model.md` and `docs/security/redaction-spec.md` (Faramir).
+  - Security: `docs/security/threat-model.md` (Faramir). `docs/security/redaction-spec.md` is deferred (merged code stays, dormant).
 - Gate: PLAN §4.5 exit criteria (mapping in section 4).
 - Not regulatory guidance. These outputs are review aids only (PLAN §8, threat model §1 FCA note).
 
 ## 1. Ground rules for every work item
 
-- One branch per work item (`m0/wi-NN-<slug>`), a small PR, and Elrond's gate (WI-16) before merge. Trunk-based: rebase on `main` and merge quickly.
+- One branch per work item (`m0/wi-NN-<slug>`), a small PR, and **one reviewer pass** by Elrond (WI-16) before merge. Faramir adds one sign-off pass only where an item says so. There are no multi-round review requirements. Mutation tables and extra review rounds apply only to the validator (WI-04, WI-10, WI-11). Trunk-based: rebase on `main` and merge quickly.
 - Each item has exactly **one owner**. Reviewers are listed separately and do not co-own.
-- CI never touches `gh`, a git remote of the benchmark repo, the LLM, `fixtures/raw/` or `.prtool/`. Tests that need them are `LocalOnly` and skip when their prerequisites are missing.
-- Committed test data lives only in `fixtures/synthetic/`. Fake secrets are built at runtime by a seeded `FakeSecretFactory`, never written as literals (redaction-spec §8).
+- CI never touches `gh`, a git remote of the benchmark repo, `fixtures/raw/` or `.prtool/`. Tests that need them are `LocalOnly` and skip when their prerequisites are missing. No model is called anywhere in prtool.
+- Committed test data lives only in `fixtures/synthetic/`. Any secret-shaped test value is built at runtime, never written as a literal.
 - Never commit anything from `fixtures/raw/` or `.prtool/`, or anything derived from a real snapshot, without a recorded user decision. Never log tokens or keys. Never shell out through a shell; use `ProcessStartInfo.ArgumentList`.
-- Any item that touches fixtures, redaction or LLM egress also needs Faramir's sign-off (WI-15), in addition to Elrond's. The threat model's per-PR checklist applies to every PR.
+- Items that touch fixtures, the git fallback or the authoring-session deny rules (WI-06, WI-07, WI-20) also get Faramir's sign-off (WI-15), as the same single pass. The threat model's per-PR checklist applies to every PR.
 - `main` has an initial commit (approved by the user, 2026-12-09), so branches can be cut. Agents may commit on their own work-item branch (user directive, 2026-12-09). Merging to `main` waits for Elrond's gate (WI-16), and nothing is pushed without an explicit user instruction (coordinator working rules).
-- **Public repository** (user decision 2026-12-10): tracked files never name the benchmark repository, its PRs (numbers or titles), internal hostnames (including the LLM gateway host) or internal people or teams. Those live only in the gitignored `docs/private/` (`docs/private/benchmark.md`). The repository and LLM host allowlists come only from the gitignored `prtool.local.json` (WI-05); the code ships no defaults for either.
-- Never print, log or copy the values of `ANTHROPIC_CUSTOM_HEADERS` or any token. Agents never read `.env` or `.env.*` files (the user has applied deny-read rules; threat model T-AG-1).
+- **Public repository** (user decision 2026-12-10): tracked files never name the benchmark repository, its PRs (numbers or titles), internal hostnames or internal people or teams. Those live only in the gitignored `docs/private/` (`docs/private/benchmark.md`). The repository allowlist comes only from the gitignored `prtool.local.json` (WI-05); the code ships no default.
+- Never print, log or copy any token. Agents never read `.env` or `.env.*` files (the user has applied deny-read rules; threat model T-AG-1). prtool reads no model credentials.
 
 ## 2. Dependency graph and parallel lanes
 
 ```
-                                       WI-01 scaffold + CI (Gimli)
-   +---------------+----------------+-----------------+------------------+-----------------+
-   |               |                |                 |                  |                 |
- Lane A (Gimli)  Lane F (Legolas) Lane B (Gimli)   Lane C (Galadriel)  Lane D (Samwise)  Lane E (Faramir)
- WI-02 diff,     WI-03 types,     WI-05 read-only  WI-R1 redaction     WI-10 validator   WI-14 residual
-  HunkRef,        URIs,            gh wrapper       engine + types      cases (data,      security inputs
-  fingerprint     IntervalSet      + gh check       (publish types      day 1)            (field allowlist,
-       \         (publish types   WI-06 snapshot     first)            WI-R3 redaction    emulator hashes;
-        \         first)           store + manifest WI-R2 detectors     tests (cases from  needs WI-01 for
-         \          /              + findings file   §3.3-3.6           spec, day 1)       gitleaks)
-     WI-04 validator               WI-07 fetch       WI-08 LLM client  WI-11 property +
-      (needs 02, 03)                (+ read-only     (needs R1 types;   round-trip
-     WI-04b baseline                 git fallback)    acceptance needs  WI-12 golden
-                                   WI-07s secret      WI-05 loader       (needs 07, 04b)
-                                    scan, exit 10,    from Lane B)
-                                    redaction key     WI-09 cache, cost,
-                                    provider          audit, capture
-                                    (needs R1, R2)    (needs 08, R2,
-                                                      and WI-07s from
-                                                      Lane B)
-          WI-15 security sign-offs (Faramir) | WI-16 review gate (Elrond) | WI-17 exit check (Gandalf)
+                           WI-01 scaffold + CI (Gimli)  [delivered]
+   +-----------+-----------+-------------+-------------+-----------+
+   |           |           |             |             |           |
+ Lane A      Lane F      Lane B        Lane D        Lane C      Lane E
+ (Gimli)     (Legolas)   (Gimli)       (Samwise)     (Galadriel) (Faramir)
+ WI-02       WI-03       WI-05         WI-10         WI-R1       WI-14
+  diff,       types,      gh wrapper    validator     (delivered, (delivered)
+  HunkRef     URIs,       + config      cases         dormant)    WI-15
+    \        IntervalSet WI-06 store                              sign-offs
+     \        /           |            WI-11 property
+   WI-04 validator         |            WI-12 golden
+    + `validate`           |             (needs 07, 04b)
+   WI-04b baseline         |
+        |                  v
+        |            WI-07 fetch + snapshot
+        |                  |
+        +--------+---------+
+                 v
+        WI-18 `prtool hunks --json`   (Gimli; needs 02, 06, 07)
+                 |
+        WI-19 `prtool coverage`       (Gimli; needs 04, 18)
+                 |
+        WI-20 retro-author instruction file (Galadriel; needs 04, 18, 19)
+                 |
+        WI-21 Exp 1 on one benchmark PR (Galadriel + user; needs 07, 18, 19, 20)
+
+   WI-16 review gate (Elrond, one pass per item) | WI-17 exit check (Gandalf)
 ```
 
 | Lane | Owner | Items | Notes |
 |---|---|---|---|
-| A | Gimli | WI-02, WI-04, WI-04b | WI-04 also needs WI-03 from Lane F. |
-| F | Legolas | WI-03 | Moved from Gimli by user decision (2026-12-09). Publish the types early: WI-04 and WI-11 build on them. |
-| B | Gimli | WI-05, WI-06, WI-07, WI-07s | WI-07s needs WI-R1 and WI-R2. WI-07s delivers the file-backed redaction key provider that WI-09 uses. |
-| C | Galadriel | WI-R1, WI-R2, WI-08, WI-09 | Serial. WI-08 starts on the WI-R1 types and receives `llm.allowedHosts` as options, but its acceptance needs the WI-05 configuration loader from Lane B. WI-09 also needs WI-07s from Lane B (key provider and fetch-scan pipeline). |
-| D | Samwise | WI-10, WI-R3, WI-11, WI-12 | WI-10 and WI-R3 start on day 1. |
-| E | Faramir | WI-14, WI-15 | WI-14 needs WI-01 (gitleaks). WI-14 (a) blocks WI-06/07; (b) blocks WI-R1. |
+| A | Gimli | WI-02, WI-04, WI-04b, WI-18, WI-19 | WI-04 also needs WI-03 from Lane F. WI-18 and WI-19 need WI-07 and WI-04 respectively. |
+| F | Legolas | WI-03 | Moved from Gimli by user decision (2026-12-09). Types are published. |
+| B | Gimli | WI-05, WI-06, WI-07 | WI-07 is re-scoped (fetch and snapshot only; the secret scan moved out with redaction). |
+| C | Galadriel | WI-20, WI-21 (WI-R1 delivered) | WI-20 and WI-21 are new. WI-R2, WI-08 and WI-09 are retired or deferred. |
+| D | Samwise | WI-10, WI-11, WI-12 | WI-10 starts on day 1. WI-R3 is deferred (WI-R3a merged). |
+| E | Faramir | WI-14 (delivered), WI-15 | WI-15 is one pass per item named in it. |
 | Gates | Elrond, Gandalf | WI-16, WI-17 | |
 
-Lanes A and B both belong to Gimli. They can run as two parallel Gimli sessions on separate branches because they touch disjoint projects (Core versus GitHub and Store). This is still the main schedule risk (section 5), reduced by moving WI-03 to Legolas.
+Lanes A and B both belong to Gimli and touch disjoint projects (Core and CLI versus GitHub and Store), so they can run as two Gimli sessions on separate branches. Gimli's load is still the main schedule risk (section 5).
 
-There is no WI-13. The number is unused; the other items keep their numbers so that references from the threat model, the redaction spec and `.squad/decisions` stay valid.
+
+There is no WI-13. The number is unused; the other items keep their numbers so that references from the threat model, the redaction spec and `.squad/decisions` stay valid. WI-18 to WI-21 are new (CLI-first).
 
 ## 3. Work items
+
+### Retired and deferred items (CLI-first, ADR-0002)
+
+The earlier text of these items is in git history (the commit on `main` before the CLI-first plan change). Code already merged for them stays unless noted.
+
+| Item | Status | One line |
+|---|---|---|
+| WI-07s | deferred (redaction) | Fetch-time secret and PII scan, exit code 10, file-backed key provider. May return as a filter in `prtool fetch`. Not started. |
+| WI-R2 (and any R2b split) | deferred (redaction) | Redaction detectors §3.3 to §3.6. Whatever merged stays dormant; the rest is not started. |
+| WI-R3 | deferred (redaction) | Redaction test suite. WI-R3a (traceability table and gap tests) merged and stays; the rest is not started. |
+| WI-08 | retired (LLM client) | LLM provider, gateway client, `llm ping`, `.env.example`. PRs closed unmerged. |
+| WI-09 | retired (LLM client) | Response cache, cost budget, egress audit, response redaction, debug capture. Not started. |
+| WI-R1 | delivered, dormant | Redaction engine and types merged; not used by any command until redaction returns. |
+
+Items that stay with reduced scope: WI-06 (no security-findings file), WI-07 (fetch and snapshot only), WI-15 (one pass per item).
+
 
 ### WI-01: Solution scaffold and CI (Gimli)
 - **Deliverables:**
@@ -69,7 +92,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - `Directory.Build.props` and `Directory.Packages.props` per ADR-0001 §5.
   - `nuget.config` (`<clear/>`, nuget.org only, package source mapping).
   - `.editorconfig`.
-  - The solution with the M0 projects from ADR-0001 §2 (Core, Redaction, GitHub, Store, Store.Evaluation, Llm, Cli, plus their test projects and Architecture.Tests), each holding only a placeholder.
+  - The solution with the M0 projects from ADR-0001 §2 (Core, Redaction, GitHub, Store, Store.Evaluation, Cli, plus their test projects and Architecture.Tests), each holding only a placeholder. (Amended by ADR-0002: no `Llm` project; Gimli removes the one already scaffolded.)
   - `packages.lock.json` for every project.
   - `.github/workflows/ci.yml` per ADR-0001 §8: actions pinned by SHA, `permissions: contents: read`, no secrets, and the gitleaks step (pinned, checksum-verified CLI, `gitleaks git --redact`). The checkout step uses `fetch-depth: 0`, so gitleaks scans the full history rather than one commit.
   - A **fixtures path check** in CI (T-PII-1): the build fails if any tracked file under `fixtures/` (`git ls-files fixtures/`) is outside `fixtures/synthetic/` and is not `fixtures/README.md`. It reads the git index only, never the working tree. (A pre-commit hook for the same check is deferred; see section 8.)
@@ -84,13 +107,11 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (b) `dotnet restore --locked-mode` succeeds from a clean checkout.
   - (c) A deliberately misformatted file makes `dotnet format --verify-no-changes` fail. Show this once in the PR, then revert it.
   - (d) `PrTooling.Architecture.Tests` encodes every ADR-0001 §4 rule and passes. Rules for projects that do not exist yet skip until the project exists. They include:
-    - `Authoring` must not reference `Store.Evaluation`, `Scoring`, `Scoring.Judge` or `GitHub`;
-    - `Web.Api` must not reference `Scoring.Judge` (nor `Store.Evaluation` unless an evaluation endpoint is agreed);
-    - `Scoring` (deterministic) must not reference `Llm` or `Scoring.Judge`;
-    - `Scoring.Judge` may reference `Core`, `Store`, `Store.Evaluation`, `Redaction` and `Llm`; it must not reference `Authoring`, `Web.Api`, `Scoring` or `GitHub`, and no project other than `Cli` may reference it;
+    - `Web.Api` must not reference `Store.Evaluation` unless an evaluation endpoint is agreed;
+    - `Store` must not reference `Store.Evaluation` or `GitHub`; `GitHub` must not reference `Store.Evaluation`;
+    - `Scoring` (deterministic, M1) is referenced by nothing except `Cli`;
     - the leak-guard rules are checked over transitive solution references.
-    The judge's "only `RedactedText` leaves" rule is covered by the existing `Llm` rule (no public `string` prompt overload; redaction-spec test 40).
-    Redaction-spec test 40's ADR §4 reference clauses (Authoring has no eval-only reference, no public `string` prompt overload in `Llm`, `Redaction` grants `InternalsVisibleTo` only to `PrTooling.Redaction.Tests`, `Redaction` references only the BCL) are accepted here; its `RedactedText` construction clauses are accepted under WI-R1 (user override 2026-12-09, Elrond R3-3).
+    `Redaction` grants `InternalsVisibleTo` only to `PrTooling.Redaction.Tests` and references only the BCL (dormant; kept). The rules about `Llm`, `Authoring` and `Scoring.Judge` are removed with those projects (ADR-0002).
   - (e) No package versions appear in any `.csproj`.
   - (f) gitleaks runs in CI and through the local script, and reports nothing on the repository.
   - (g) A check (script or test) confirms that every file listed in the CODEOWNERS deliverable above matches a `.github/CODEOWNERS` pattern.
@@ -165,29 +186,27 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - a subcommand allowlist (`auth status`, `pr view`, `pr diff`, `api`, with `api` limited to GET);
     - reject `-X`/`--method` values other than GET, `-f`/`-F`/`--input`, and `graphql`;
     - a repository allowlist read from `allowedRepositories` in `prtool.local.json` (below). There is no default in code.
-  - **Local configuration loader** (user decision 2026-12-10; ADR-0001 §2.1), used by WI-05, WI-07 and WI-08:
-    - It lives in `PrTooling.Cli` (the composition root), which passes the values to `PrTooling.GitHub` and `PrTooling.Llm` as options; neither library reads files.
+  - **Local configuration loader** (user decision 2026-12-10; ADR-0001 §2.1), used by WI-05 and WI-07:
+    - It lives in `PrTooling.Cli` (the composition root), which passes the values to `PrTooling.GitHub` as options; the library reads no files.
     - **Location rule (ADR-0001 §2.1; threat model T-CR-8):** `--config <path>` if given; otherwise `prtool.local.json` in the prtool solution root, the nearest directory at or above `AppContext.BaseDirectory` that contains `PrTooling.slnx`; otherwise fail closed and ask for `--config`. The loader never uses the current directory or `git rev-parse`, and no environment variable names the file. That file is gitignored. The committed `prtool.example.json` is the template, with placeholder values only.
     - **File checks:** refuse a resolved path with a `fixtures` or `.prtool` directory in it, a symbolic link, or (on Unix) a group- or other-writable file.
     - **Test seam:** the loader takes the start directory for the solution-root search and the optional `--config` value as inputs, and has no current-directory input. Production passes `AppContext.BaseDirectory`; tests pass a temporary directory holding a stub `PrTooling.slnx`.
-    - Keys (closed set; an unknown key is an error): `allowedRepositories` (array of `owner/repo`; the gh wrapper and the WI-07 git fallback) and `llm.allowedHosts` (array of bare hostnames; WI-08).
-    - **Visibility:** every command that uses an allowlist prints one stderr line before its first gh, git or LLM call: the config file path, its SHA-256 and the values of the keys it uses.
-    - **No defaults in code.** No environment variable can set or extend either list.
-    - **Fail closed:** a missing or unreadable file, a file refused by the location rule or file checks, malformed JSON, an unknown key, a missing or empty list, an entry that is not a valid `owner/repo` or bare hostname (no scheme, path, port or whitespace), or a value left as the template placeholder (`your-org/your-repo`, `llm-gateway.example.com`) stops the command before any gh, git or LLM call. It prints one actionable line that names the file and the key and points to `prtool.example.json`, and exits with code 2. A command checks only the keys it needs (`fetch` needs `allowedRepositories`; `llm ping` needs `llm.allowedHosts`).
+    - Keys (closed set; an unknown key is an error): `allowedRepositories` (array of `owner/repo`; the gh wrapper and the WI-07 git fallback) only.
+    - **Visibility:** every command that uses the allowlist prints one stderr line before its first gh or git call: the config file path, its SHA-256 and the allowlisted repositories.
+    - **No defaults in code.** No environment variable can set or extend the list.
+    - **Fail closed:** a missing or unreadable file, a file refused by the location rule or file checks, malformed JSON, an unknown key, a missing or empty list, an entry that is not a valid `owner/repo`, or a value left as the template placeholder (`your-org/your-repo`) stops the command before any gh or git call. It prints one actionable line that names the file and the key and points to `prtool.example.json`, and exits with code 2.
   - Input validation for `owner/repo#n` using the schema's `prRef` patterns.
   - A startup check (`gh --version`, then `gh auth status`) that prints one actionable line and no stack trace.
   - Our process never reads or holds the gh token, and never puts it on argv (T-CR-1, T-CR-2).
 - **Depends on:** WI-01.
 - **Acceptance:**
   - (a) Fake-runner tests cover: gh not installed, not authenticated, timeout, non-zero exit, pagination, and each forbidden verb or flag.
-  - (b) Token-shaped strings in stderr are redacted before logging or exceptions. Use the WI-R1 redactor once it lands; until then, a stub that fails closed.
+  - (b) Token-shaped strings in gh stderr never reach logs or exception messages (a small local scrub, no dependency on the dormant redaction engine).
   - (c) The `gh.invoke` span carries the subcommand, exit code and duration, and no content.
   - (d) Faramir signs off.
-  - (e) Configuration tests, using synthetic values only (`example-org/example-repo`, `gateway.example.net`; never the template placeholders as valid values) in a temporary directory:
+  - (e) Configuration tests, using synthetic values only (`example-org/example-repo`; never the template placeholder as a valid value) in a temporary directory:
     - a missing file, malformed JSON, an unknown key, a missing or empty `allowedRepositories`, an invalid `owner/repo` entry, the template placeholder `your-org/your-repo` and a repository not on the list each fail closed with one actionable line and exit code 2, and no gh or git process is started;
-    - loader level for `llm.allowedHosts`: missing, empty, an invalid hostname (a value with a scheme, a path, a port, or whitespace) and the template placeholder `llm-gateway.example.com` each fail with exit code 2 and name `llm.allowedHosts`;
-    - per-command key scoping: a file with only `allowedRepositories` loads for the `fetch` key set and fails (exit 2, naming `llm.allowedHosts`) for the `llm ping` key set; a file with only `llm.allowedHosts` does the reverse;
-    - a positive path: a file with `example-org/example-repo` and `gateway.example.net` loads, and the stderr line shows the path, the SHA-256 and the values;
+    - a positive path: a file with `example-org/example-repo` loads, and the stderr line shows the path, the SHA-256 and the values;
     - **planted file (T-CR-8):** a fake benchmark checkout (a temporary directory with its own `.git` and a `prtool.local.json` listing other values) is never loaded. With a valid solution-root file the solution-root values win; with no solution-root file and no `--config` the command fails closed (exit 2). A test in a non-parallel collection also sets the process current directory to the fake checkout and gets the same results;
     - no `PrTooling.slnx` above the start directory and no `--config` fails closed (exit 2) and names `--config`;
     - `--config` pointing at a file under a `fixtures/` or `.prtool/` directory, at a symbolic link, or (Unix only, skipped on Windows) at a 0666 or 0620 file fails closed (exit 2).
@@ -200,15 +219,14 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - `diffSha256`: SHA-256 over the **stored** `author-visible/diff.patch` bytes, i.e. after the excluded-file replacement below, so it always verifies against what is on disk. It is local only and never copied into stories (stories carry the content-blind `diffFingerprint`).
     - `fetchedAt` and `toolVersion`;
     - `diffSource`: `{ method: "gh-pr-diff" | "git", reason? }`. `git` means the read-only local git fallback in WI-07 produced the diff, and `reason` records why (for example `truncated` or `refused`); the git recipe (options and version) is recorded with it;
-    - `redactionPolicyVersion`, the policy used for the fetch-time scan;
+    - (no `redactionPolicyVersion`: no fetch-time scan in M0; it returns if redaction does);
     - `emailsDropped: true`;
     - `firstReviewAt` and `bodyEditedAfterReview` (T-EV-2). `bodyEditedAfterReview` is nullable: `null` means unknown, and every consumer treats unknown as edited. Fetch is GET-only (T-CR-3), and the REST pull object has no body-edit time, so fetch writes `null` in M0 (WI-14 open item F-1, Faramir's option 1). Option 2, one fixed read-only GraphQL query, would need a T-CR-3 change and is out of M0 scope;
     - `files[]`, each with `{ path, partition: "author-visible" | "eval-only", sha256 }`;
     - `excludedFiles[]`, each with `{ path, side, reason }`.
-  - `security-findings.json`: exactly the redaction-spec §6 format. No value field, ever.
   - `author-visible/`:
     - `pr.json`: title, and body with the Bugbot block stripped. The raw body is not stored here.
-    - `diff.patch`: raw bytes, except that excluded text files get a **line-preserving** replacement: every hunk body line keeps its prefix character (`' '`, `'+'`, `'-'`), and its content becomes `[[REDACTED:EXCLUDED_FILE:<id>]]`. The `diff --git`, `index`, `---` and `+++` lines and the `@@` ranges stay unchanged. The text after the closing `@@` (git's function-context line) is replaced with the same `[[REDACTED:EXCLUDED_FILE:<id>]]` placeholder, because in a `.key` or `.pem` file git fills it from the private key. HunkRefs and the fingerprint do not use that text, so they are unaffected. This matches redaction-spec §3.8 and test 29 (agreed with Faramir). Binary files are already hunk-less in the diff.
+    - `diff.patch`: raw bytes, except that excluded text files get a **line-preserving** replacement: every hunk body line keeps its prefix character (`' '`, `'+'`, `'-'`), and its content becomes `[[EXCLUDED_FILE:<n>]]`. The `diff --git`, `index`, `---` and `+++` lines and the `@@` ranges stay unchanged. The text after the closing `@@` (git's function-context line) is replaced with the same `[[EXCLUDED_FILE:<n>]]` placeholder, because in a `.key` or `.pem` file git fills it from the private key. HunkRefs and the fingerprint do not use that text, so they are unaffected. `<n>` is the 1-based index in the manifest's `excludedFiles` (no redaction key is needed; amended from redaction-spec §3.8, which is deferred). Binary files are already hunk-less in the diff.
     - `commits.json`: pre-review commits only; sha, message and timestamps; logins but **no emails**.
     - `files/base/**` and `files/head/**`: touched files only, excluded files omitted.
   - `eval-only/`:
@@ -227,21 +245,21 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
 - **Also:**
   - Path safety for every written path: the schema path rules, no symlinks, and the resolved path stays under the root.
   - Bugbot stripping, with delimiters identified from real bodies during WI-07. Fail closed on an unterminated block.
-  - `prtool purge` deletes `fixtures/raw/` and `.prtool/` (including the git-fallback repositories under `.prtool/git/` and `.prtool/redaction.key`) after confirmation (threat model §1.1 item 7).
-  - JSON Schemas `docs/schema/snapshot-manifest.v1.schema.json` and `docs/schema/security-findings.v1.schema.json`, authored by Gimli and reviewed by Gandalf.
-- **Depends on:** WI-01. Also needs the WI-R1 types (`SecretFinding`) for the findings file and WI-14 for the field allowlist.
+  - `prtool purge` deletes `fixtures/raw/` and `.prtool/` (including the git-fallback repositories under `.prtool/git/`) after confirmation (threat model §1.1 item 7).
+  - JSON Schema `docs/schema/snapshot-manifest.v1.schema.json`, authored by Gimli and reviewed by Gandalf.
+- **Depends on:** WI-01, and WI-14 for the field allowlist.
 - **Acceptance:**
-  - (a) Architecture tests show that `Store` does not reference `Store.Evaluation` and that `Authoring` (once it exists) does not either.
+  - (a) Architecture tests show that `Store` does not reference `Store.Evaluation`.
   - (b) The author reader cannot read `../eval-only/x`.
   - (c) Path-traversal fixtures are rejected: `../`, absolute paths, `\`, NUL, symlinks.
-  - (d) No email address appears in the author-visible JSON files (`pr.json`, `commits.json`) or in the manifest (tested with an email-detector pass). This matches redaction-spec E1: `author-visible/diff.patch` and `author-visible/files/**` are stored raw and are scan-only, so an email in code is reported (WI-07s), not removed. Email fields are never written (WI-14 (a) allowlist), and email text in the PR title and body and in commit messages is replaced by WI-07s (allowlist rule 5).
+  - (d) No email address appears in the author-visible JSON files (`pr.json`, `commits.json`) or in the manifest as a field value: email fields are never written (WI-14 (a) allowlist), and the test checks every written field against the allowlist. Email text inside free text (title, body, commit messages, diff content) is not scanned in M0; this is a recorded residual under the user's assumption (ADR-0002) and returns with redaction.
   - (e) File permissions are tested on macOS and Linux.
   - (f) The post-review rule is tested on synthetic timelines: no reviews; a review between commits; a rebased commit with an old author date and a new committer date; a commit timestamped exactly at `T` (eval-only); timestamps in different UTC offsets that are the same instant.
   - (g) The manifest's `diffSource` is written for both methods and validates against `snapshot-manifest.v1.schema.json`. The manifest writes `bodyEditedAfterReview` as `null` when unknown (always in M0, F-1), and `snapshot-manifest.v1.schema.json` permits `null` for it.
   - (h) Every written snapshot JSON file contains only fields on the WI-14 (a) field allowlist.
   - (i) Faramir signs off.
 
-### WI-07: `prtool fetch <owner/repo#n>` (Gimli, Lane B)
+### WI-07: Fetch and snapshot a PR: `prtool fetch <owner/repo#n>` (Gimli, Lane B)
 - **Deliverables:**
   - Run the gh startup check, then fetch:
     - PR metadata;
@@ -251,12 +269,13 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - commits, reviews, inline comments and issue comments.
   - **Commit completeness (WI-14 open item F-2):** the pull commits endpoint returns at most 250 commits. If the PR's `commits` count from `gh api repos/{o}/{r}/pulls/{n}` exceeds the number of commits fetched, fetch fails closed: one actionable line, a non-zero exit code, and no snapshot written. The post-review partition (WI-06) cannot be computed from a partial commit list.
   - **Apply before writing to disk:**
-    - the file exclusions in redaction-spec §3.8;
-    - email removal (commit author and committer). The one recorded exception is the git fallback's two commit objects inside `.prtool/git/` (below; threat model T-PII-2); nothing from them reaches the snapshot with an email.
+    - the file exclusions (binary and key-material files, as listed in redaction-spec §3.8; the classifier is in the merged `PrTooling.Redaction` and stays the single list);
+    - email removal by the field allowlist (commit author and committer). The one recorded exception is the git fallback's two commit objects inside `.prtool/git/` (below; threat model T-PII-2); nothing from them reaches the snapshot with an email.
   - Partition the data per WI-06.
   - Parse the diff (WI-02) as a self-check.
   - Make the command idempotent: skip when the manifest matches; `--force` refetches.
   - Emit OpenTelemetry spans.
+  - **No secret scan, no exit code 10.** A secret in a PR is a finding for the engineer, and the agent reads only what the engineer may already read (ADR-0002 assumption). The scan returns as a filter here if redaction does.
   - Do not fetch linked work item text (threat model §1.6).
 - **Post-review rule notes (Faramir's T-EV-2 residuals, non-blocking):** a commit is eval-only if its author or committer date is at or after `T`, compared as UTC instants (WI-06). Record, without using them in `T`, the count and timestamps of top-level PR (issue) comments relative to commits in the manifest, so we can decide in M1 whether those comments should also move `T`.
 - **Truncated diffs: read-only git fallback** (user decision E, 2026-12-09; closes ADR-0001 Q5):
@@ -274,7 +293,7 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - `fetch --depth=1 --filter=blob:none` against the allowlisted repository's URL with exactly the two SHAs;
     - local read commands (`rev-parse`, `diff`, `cat-file`, `show`) on that repository, naming only the two fetched SHAs (`<sha>`, `<sha>:<path>`, `<sha>^{tree}`), with `diff` only between them (user override 2026-12-09, Elrond R3-1).
     Every git invocation except the fixed-recipe diff sets `GIT_NO_LAZY_FETCH=1`, so no read can lazily fetch a third commit and its emails. It rejects `clone`, `push`, `remote add` and `remote set-url` from input, `config` writes from input, `submodule`, any fetch without `--depth=1`, any refspec other than the two SHAs, and any URL that embeds credentials or is not on the allowlist. Every invocation sets `GIT_TERMINAL_PROMPT=0` and `-c core.hooksPath=<empty directory under .prtool/git/>`, and `init` uses an empty template directory, so no hook can run. It relies on the user's existing git credential setup; our process never reads or passes a token.
-  - The git-derived diff goes through the same exclusions, scan (WI-07s) and partitioning as a gh diff. The manifest records the method in `diffSource` (WI-06).
+  - The git-derived diff goes through the same exclusions and partitioning as a gh diff. The manifest records the method in `diffSource` (WI-06).
 - **Depends on:** WI-02, WI-05, WI-06.
 - **Acceptance:**
   - (a) The user runs fetch on the 5 benchmark PRs listed in `docs/private/benchmark.md` (the benchmark core; the M0 exit gate, user decision 2026-12-09). Each succeeds, its diff parses, and its file count matches GitHub's. The other candidate PRs listed there are optional for M0.
@@ -292,36 +311,57 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
     - F-2: a PR whose `commits` count exceeds the number of commits fetched (for example 251 reported, 250 returned) fails closed with no snapshot directory written, and a PR whose count equals the number fetched proceeds.
   - (e) Faramir signs off.
 
-### WI-07s: Fetch-time secret and PII scan, exit code 10 (Gimli, Lane B)
-- **Deliverables:**
-  - Run the WI-R1/R2 redactor in **scan-only** mode (enforcement point E1) over the diff (whether it came from gh or the git fallback), the touched files, the PR body and the commit messages, before or while writing.
-  - Print `SECURITY:` lines for every CRITICAL or HIGH finding to stderr, as fetch runs, in the exact redaction-spec §6 format. Removed lines count.
-  - Print a summary of MEDIUM, LOW and INFO counts.
-  - Write `security-findings.json`.
-  - **Email replacement, snapshot field allowlist rule 5 (WI-14 (a); redaction-spec E1):** before writing, replace every EMAIL-detector (§3.6, WI-R2) match with `[[REDACTED:EMAIL:<id>]]` in the author-visible text (`pr.json` title and body, `commits.json` `commit.message`) and in `eval-only/post-review-commits.json` `commit.message`. It reuses this scan's records, so each placeholder id equals its finding's `placeholderId` (§2 HMAC id, from the key provider below). Replacement is within a line, so line numbers in findings hold. This is the one replacement WI-07s makes; everything else stays scan-only, including `diff.patch`, `files/**` and eval-only review and comment bodies.
-  - **Side mapping (WI-04 (iii)):** at its boundary, WI-07s maps `PrTooling.Redaction.DiffSide` to Core's `Side` (schema `$defs/side`) explicitly, because Redaction is BCL-only and references no other project (ADR-0001 §4).
-  - **Exit code 10** when any CRITICAL or HIGH finding exists. The snapshot is still written.
-  - There is no flag that disables scanning.
-  - **The file-backed `IRedactionKeyProvider`** in `PrTooling.Cli` (redaction-spec §1.6, §2; threat model T-PII-4). WI-07s is its first consumer (placeholder ids in findings); WI-09 reuses it.
-    - On first use it creates `.prtool/` with mode 0700 if absent, then `.prtool/redaction.key` holding 32 bytes from a cryptographic RNG, created with mode 0600 at creation time (no window with wider permissions) and without overwriting an existing file.
-    - On later runs it reads and reuses the existing key.
-    - The key is loaded before fetch writes anything, so a key failure leaves no partial snapshot.
-    - It fails closed: if the key file exists but cannot be read, or is not exactly 32 bytes, the command stops with one actionable line and exit code 2. It never regenerates a key silently, because that would change every placeholder id.
-    - The key value, any part of it and its length never appear in stdout, stderr, logs, spans, exceptions, findings, the manifest or the cache.
-- **Depends on:** WI-07, WI-R1 (including the `IRedactionKeyProvider` interface), WI-R2.
+### WI-18: `prtool hunks --json` with stable hunk ids (Gimli, Lane A)
+- **Purpose:** the host agent's input. It reads the PR as hunks it can cite by id in a `PrStory`.
+- **Deliverables:** `prtool hunks <owner/repo#n> [--file <path>] [--context]` writes JSON to stdout:
+  - one entry per file unit and hunk, with the `f1-` or `h1-` ref exactly as the validator expects (README §3, §4), the path, side ranges and the diff lines (kind, line number, text);
+  - for excluded files, the placeholder text from WI-06, never the content;
+  - `--context` adds the PR title, the body (Bugbot block stripped) and the pre-review commit messages, all from the author-visible partition;
+  - a deterministic order and byte-stable output (same snapshot, same bytes).
+- **Reads only the author-visible partition**, through `IAuthorVisibleSnapshotReader`. It never resolves `IEvaluationSnapshotReader`.
+- **Depends on:** WI-02, WI-06, WI-07.
 - **Acceptance:**
-  - (a) A synthetic snapshot with planted fakes (generated by the factory at runtime) produces the expected findings, line numbers, `diffChange` values and exit code 10. A clean snapshot exits 0.
-  - (b) No planted value appears in stderr, stdout, `security-findings.json`, the manifest, logs or spans (a subset of redaction-spec test 38).
-  - (c) Real-run findings on the candidate PRs are reported to the user and Faramir immediately (PLAN §8).
-  - (d) Key provider tests (temporary directory, macOS and Linux):
-    - first use creates `.prtool/` with mode 0700 and `redaction.key` with mode 0600 and 32 bytes;
-    - a second run reuses the same key (placeholder ids for the same value are identical across the two runs);
-    - an unreadable key file (mode 0000) or a key of the wrong length fails closed: exit code 2, one actionable line, no snapshot written, no new key generated;
-    - the key bytes, in hex and base64, appear in no stdout, stderr, log, span, exception message, `security-findings.json` or manifest captured during the tests.
-  - (e) Rule 5: a synthetic PR with an email in the title, the body, a pre-review commit message trailer and a post-review commit message trailer is written with each replaced by `[[REDACTED:EMAIL:<id>]]`, each id equal to the matching finding's `placeholderId`, and the same email in `diff.patch` left raw and reported.
-  - (f) Faramir signs off.
+  - (a) Every ref it prints is accepted by the validator for the same snapshot: a story built only from printed refs has no INV-COV unknown-ref violations (synthetic fixture).
+  - (b) Output is byte-identical across two runs, and contains no eval-only content (a canary string planted in a synthetic eval-only partition never appears).
+  - (c) Excluded files appear as placeholders only.
+  - (d) The command path never resolves `IEvaluationSnapshotReader` (a DI test).
+  - (e) Elrond's single review pass.
 
-### WI-R1: Redaction engine and types (Galadriel, Lane C)
+### WI-19: `prtool coverage` (Gimli, Lane A)
+- **Purpose:** a readable feedback signal for the agent, next to `prtool validate`.
+- **Deliverables:** `prtool coverage --story <file> --snapshot <dir>` prints, per hunk ref and path: covered, uncovered, or covered more than once, with totals and a percentage. It prints refs and paths only, no diff content. Exit codes: 0 full single coverage, 1 not, 2 usage or IO error. It reuses the validator's coverage rules; it does not reimplement them.
+- **Depends on:** WI-04 (validator), WI-18 (ref format).
+- **Acceptance:**
+  - (a) On every WI-10 coverage case, its uncovered and double-covered sets equal the validator's INV-COV findings.
+  - (b) The baseline story (WI-04b) gives 100% for every synthetic fixture.
+  - (c) Output is deterministic and carries no line content.
+  - (d) Elrond's single review pass.
+
+### WI-20: Retro-author instruction file (Galadriel, Lane C)
+- **Deliverables:**
+  - The protocol of PLAN §7 as one instruction file in two forms: a Claude Code skill (`.claude/skills/prtool-retro-author/SKILL.md`) and Copilot instructions (`.github/instructions/prtool-retro-author.instructions.md`), generated from one source so they cannot drift.
+  - It tells the agent to: read `prtool hunks --json --context`; group by intent; classify with the rubric; write a story with at least one tour to `.prtool/stories/<owner>/<repo>/<n>/story.json`; run `prtool validate` and `prtool coverage`; fix and repeat for a fixed number of rounds; then stop and report. It names the producer fields to record (model, instruction-file version).
+  - It treats PR text as untrusted data (T-PI-4) and says so in its own text.
+  - **The leak rule:** an example settings file for the authoring session with the deny rules from ADR-0002 (`docs/security/authoring-session-settings.example.json` for Claude Code, and the Copilot equivalent in the docs), and a short "start an authoring session" note.
+  - The instruction file names no organisation, repository, host or person.
+- **Depends on:** WI-04, WI-18, WI-19, ADR-0002.
+- **Acceptance:**
+  - (a) A test (written by Galadriel, run in CI) checks that the example settings file denies `Read` of `fixtures/raw/**` and `.prtool/**`, `Bash(gh:*)`, and web fetch, and that the skill and the Copilot file carry the same version marker.
+  - (b) On a synthetic fixture, a hand-run of the skill produces a story that `prtool validate` accepts (recorded in the PR; done in WI-21 on a real PR).
+  - (c) Faramir's sign-off (WI-15) on the deny rules and the leak rule, and Elrond's single review pass.
+
+### WI-21: Exp 1 on one benchmark PR (Galadriel, with the user)
+- **Precondition:** the user has either confirmed the assumption in ADR-0002 with their security or compliance team, or recorded a decision to proceed, and has created `prtool.local.json` and the benchmark list in `docs/private/`.
+- **Deliverables:**
+  - The user runs `prtool fetch` on one benchmark PR, starts an authoring session with the WI-20 settings, and has the host agent author a story.
+  - Galadriel writes `docs/experiments/EXP-01-story-grouping.md` (generic, no private specifics) with the hypothesis, method, and the result: validate rounds, final coverage, model, instruction-file SHA, number of groups, and the user's 1 to 5 coherence rating and preference against the flat view.
+  - The leak check: the authoring session transcript contains no review comment or post-review commit text (user check, with the planted-canary test from WI-18 as the automated half).
+- **Depends on:** WI-07, WI-18, WI-19, WI-20.
+- **Acceptance:** the story is valid with 100% coverage; the write-up records every field above and the decision (adopt, iterate, drop); the user has seen the grouped view or the story JSON and rated it. A failed run is a valid result and is written up.
+
+
+### WI-R1: Redaction engine and types (Galadriel, Lane C) [delivered; dormant (redaction deferred)]
+- **Status (CLI-first):** merged and kept; no command calls it. The text below is the delivered scope, kept for reference.
 - **Deliverables:** the new pure, BCL-only `PrTooling.Redaction` project (ADR-0001 §2), containing:
   - **Types:**
     - `RedactedText` (internal constructor; it carries text, records and policy version);
@@ -343,67 +383,6 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
 - **Depends on:** WI-01.
 - **Acceptance:** redaction-spec §8 cases 1–6, 8, 9, 14–17, 19, 29–34, 36 and 40 (construction clauses: `RedactedText` declared only in `PrTooling.Redaction`, sealed non-record class, no public, protected or `init` member that sets its text; R3-3) pass (written by Samwise in WI-R3), and Faramir signs off. Cases 8, 9 and 15–17 exercise §3.2 detectors and the §3.7 lockfile allowlist, which this item delivers. Case 35 needs the §3.3/§3.4 detectors and is accepted under WI-R2. Case 37 (fail closed: no HTTP request, cache or debug file) needs the LLM client and cache, so it is accepted under WI-09 (c) only.
 
-### WI-R2: Redaction detectors §3.3–3.6 (Galadriel, Lane C)
-- **Deliverables:** the connection-string, keyword-assignment, high-entropy and PII/financial/identifier detectors (Luhn, mod-97, NI prefixes, the `CUSTOM_TERM` denylist passed in as data), plus their allowlists.
-  - Every new category is added to `RedactionCategories.All`; the WI-R1 test that enforces this must stay green.
-  - If not already wired at merge integration: set `KnownPublicValues.DefaultSha256 = KnownPublicValueHashes.Sha256`, and replace `EngineTests.Built_in_known_public_set_is_empty_until_wi14_delivers_it` with a positive test asserting the built-in set is exactly the four WI-14 hashes (`KnownPublicValues.DefaultSha256.SetEquals(KnownPublicValueHashes.Sha256)`).
-  - The §3.7 known-public set (WI-14 (b)) is matched on a detector span's exact value. Confirm that some detector emits a span equal to exactly `devstoreaccount1` and exactly `UseDevelopmentStorage=true`; otherwise those two entries can never fire. Either show the detector and a test, or record which detector change makes them reachable.
-- **Depends on:** WI-R1.
-- **Acceptance:** redaction-spec §8 cases 7, 10–13, 18, 20–28 and 35 pass; case 28 covers all four §3.7 known-public values, including `devstoreaccount1` and `UseDevelopmentStorage=true` in their usual connection-string context, each kept and recorded as INFO `KNOWN_PUBLIC`; and Faramir signs off.
-
-### WI-08: LLM provider, LiteLLM client, LLM startup check (Galadriel, Lane C)
-- **Deliverables:**
-  - Configuration from the user's Claude Code environment (user decision C; ADR-0001 Q3/Q4), read from prtool's own process environment only. prtool never parses Claude Code's, Copilot's or any other tool's settings files (decision "prtool reads only its own process environment", Gimli 2026-12-09; changing that needs a new decision).
-    - **How the values reach prtool:** the user runs prtool from a Claude Code session, which passes its `ANTHROPIC_*` environment on to the commands it starts. `ANTHROPIC_CUSTOM_HEADERS` must **never** be put in a plaintext dotfile (`.zshrc`, `.bashrc`, `.profile`, `.env` or similar). The startup check reports "missing" when prtool is run outside such a session.
-    - `ANTHROPIC_BASE_URL`: the gateway base URL.
-    - `ANTHROPIC_CUSTOM_HEADERS`: the gateway auth headers. **These values are credentials.** They are parsed into an in-memory, `ToString()`-safe type and sent only on requests to the allowlisted host. They are never logged, cached, captured, put in spans or exception messages, written to disk, or written to `.squad/`. A parse error names the variable but never quotes its content.
-    - Model: `ANTHROPIC_MODEL`, otherwise an `ANTHROPIC_DEFAULT_*_MODEL` value (document which tier).
-  - **A base URL that must be HTTPS and whose host is on the allowlist.** The allowlist is `llm.allowedHosts` in `prtool.local.json` (loader from WI-05). There is no default in code: a missing or empty list fails closed before any request, and no environment variable extends it. Plain HTTP is allowed only for loopback. TLS validation is never disabled. Redirects to any other host are refused, so the credential headers never leave for a non-allowlisted host. Direct provider hosts are refused unless the user allowlists them (T-CR-4).
-  - An `IChatClient` built from the provider adapter that matches the gateway's format (ADR-0001 §5): the `OpenAI` client for an OpenAI-compatible endpoint, otherwise an Anthropic Messages adapter.
-  - **The public API accepts only `RedactedText`** for prompt content (redaction-spec E2). There is no `string` overload.
-  - Timeout and retry through `Microsoft.Extensions.Http.Resilience`, with exactly one retry layer (document which).
-  - `UseOpenTelemetry()` with sensitive-data capture off, and no headers or bodies in spans.
-  - A startup check: base URL present and allowlisted, credential headers present (printed as "present" or "missing" only), and endpoint reachable, with no token spend.
-  - `prtool llm ping`: one fixed, source-free prompt (a compile-time constant, wrapped through the redactor). `llm ping` **always** uses a temporary in-memory key: the constant prompt contains no value to identify, no placeholder ids are emitted, and no key file is written. This is the one exception to the file-backed key in redaction-spec §1.6/§2 (user override 2026-12-09, Elrond R3-2). Prints the model, latency and tokens.
-  - `.env.example` at the repository root (T-CR-5): it documents the **names** of the environment variables prtool reads (`ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS`, `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_*_MODEL`, `OTEL_EXPORTER_OTLP_ENDPOINT`), one comment line each, with **no values**. There is no `.env` workflow: prtool reads its process environment and never loads a `.env` file.
-- **Depends on:** WI-01 and the WI-R1 types to start building (the allowlist arrives as options); **acceptance depends on the WI-05 configuration loader** (`llm.allowedHosts`, exit code 2 cases) **and on the WI-R1 engine** (tests 39 and `llm ping` need a `RedactedText`, which only the engine constructs; user override 2026-12-09, Elrond R3-2). Q3 and Q4 are closed (user decision C).
-- **Acceptance:**
-  - (a) Fake-handler tests cover 401, 429 with retry, timeout, an unreachable host, missing `ANTHROPIC_BASE_URL`, missing or malformed `ANTHROPIC_CUSTOM_HEADERS`, an HTTP non-loopback URL, a non-allowlisted host and a redirect to a non-allowlisted host. Each gives a one-line actionable error with no stack trace and no header content.
-  - (a2) Through the WI-05 loader, `llm ping` with `llm.allowedHosts` missing, empty, holding an invalid hostname or holding the template placeholder `llm-gateway.example.com` exits with code 2 before any request and names the key. With a file that holds only `llm.allowedHosts` (synthetic `gateway.example.net`) and no `allowedRepositories`, `llm ping` passes the configuration check.
-  - (b) The credential canary (redaction-spec test 39) passes.
-  - (c) **The user runs `prtool llm ping` once successfully** through the gateway (PLAN §4.5).
-  - (d) **Gateway format check:** Galadriel confirms whether the user's gateway (the host in `llm.allowedHosts`) offers an OpenAI-compatible endpoint or needs the Anthropic Messages format, records the answer in `.squad/decisions/inbox`, and the shipped adapter matches it. The check never prints environment variable values.
-  - (e) `.env.example` lists every variable prtool reads, and a test asserts that no line in it assigns a non-empty value.
-  - (f) Faramir signs off.
-
-### WI-09: Cache, cost, egress audit, response redaction, debug capture (Galadriel, Lane C)
-- **Deliverables:**
-  - **Cache:** a `DelegatingChatClient` under `.prtool/cache/llm/`.
-    - The key is SHA-256 over canonical JSON of `{ promptVersion, redactionPolicyVersion, model, redacted messages, output-affecting options }` (T-EG-4).
-    - `promptVersion` is required for cacheable calls. Without it the call bypasses the cache and logs a warning.
-    - Supports `--no-cache` and `--refresh-cache`.
-  - **Response handling (E3):** redact the response, then log any findings as category and count only.
-  - **Cost:** tokens from `Usage`. Cost comes from the gateway's per-response cost header if it returns one (Galadriel checks this in this item), otherwise from a local price table. Emitted as a log line and as metrics.
-  - **No request headers** are written to the cache, debug captures or the egress audit; in particular no `ANTHROPIC_CUSTOM_HEADERS` value.
-  - **Budget:** a per-run token and cost cap that aborts the run.
-  - **Egress audit (T-EG-3):** append to `.prtool/audit/egress.jsonl`, with no content. Each record holds:
-    - timestamp, run id, PR ref;
-    - prompt version and redaction policy version;
-    - SHA-256 of the redacted payload;
-    - redaction counts by category;
-    - the snapshot partitions used, which must be `author-visible` only on the authoring path;
-    - model, tokens and cost;
-    - SHA-256 of the `prtool.local.json` in effect (threat model T-CR-8).
-  - **Debug capture:** opt-in with `--capture`, written to `.prtool/debug/<run-id>/`. The writer accepts only `RedactedText` (E4).
-  - **Redaction key:** uses the file-backed `IRedactionKeyProvider` delivered by WI-07s; it does not create its own.
-- **Depends on:** WI-08, WI-R2, WI-07s (key provider, and the fetch-scan pipeline used by test 38).
-- **Acceptance:**
-  - (a) A repeated request gives a cache hit.
-  - (b) Changing the prompt version, redaction policy version or model misses the cache.
-  - (c) An injected redactor fault means no request is sent and no file is written (redaction-spec test 37).
-  - (d) The end-to-end canary (redaction-spec test 38) passes, using the WI-07s pipeline.
-  - (e) Faramir signs off.
-
 ### WI-10: Validator invariant cases (Samwise, Lane D)
 - **Deliverables:** data-driven cases under `fixtures/synthetic/validator/` (README §9). Every `INV-*` code the validator checks gets at least one positive and one negative case (consumer rule INV-RS-4 is exempt: no document can violate it, README §8). Include these edge cases:
   - a selection on a span boundary, and a selection on an empty side;
@@ -420,11 +399,6 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (a) A test enumerates the codes and checks that each has both a positive and a negative case.
   - (b) All diffs are synthetic.
   - (c) All cases are green once WI-04 lands.
-
-### WI-R3: Redaction test suite (Samwise, Lane D)
-- **Deliverables:** redaction-spec §8 cases 1–37 and the architecture test 40, in `PrTooling.Redaction.Tests` and `PrTooling.Architecture.Tests`, using the seeded `FakeSecretFactory` (no secret-shaped literals in source). Case 37 and canary test 38 are accepted under WI-09, and canary test 39 under WI-08, but Samwise writes them here.
-- **Depends on:** WI-01. Writing can start on day 1 against the published WI-R1 API.
-- **Acceptance:** the suite runs in CI; the gitleaks scan (WI-01, ADR-0001 §8) reports nothing on the repository, both in CI and through the local script, with the suite committed; seeds are printed on failure. (GitHub push protection is added once the GitHub remote exists; it is not an M0 criterion.)
 
 ### WI-11: Property and round-trip tests (Samwise, Lane D)
 - **Deliverables:** CsCheck generators for diffs, stories, anchors and interval sets. Properties:
@@ -447,7 +421,8 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
 - **Acceptance:** CI is green; the local suite is green on all snapshots; `git status` is clean afterwards.
 
 ### WI-14: Residual security inputs (Faramir, Lane E)
-- **Already delivered:** `docs/security/threat-model.md` and `docs/security/redaction-spec.md`, which cover the redaction rules, secret-scan rules, egress allowlist, retention and the T-CR-5 ruling.
+- **Status:** delivered and merged (the field allowlist is live in WI-06; the emulator hashes are used only by the dormant redaction engine).
+- **Already delivered:** `docs/security/threat-model.md` and `docs/security/redaction-spec.md`.
 - **Remaining deliverables:**
   - (a) A per-endpoint **field allowlist** for every snapshot JSON file (which GitHub fields are kept). Gimli implements it in WI-06/07.
   - (b) SHA-256 hashes of the known-public emulator values for redaction-spec §3.7.
@@ -459,19 +434,19 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
   - (c) Elrond's gate (WI-16) passes on the PR that delivers (a) and (b).
 
 ### WI-15: Security sign-off (Faramir)
-- **Scope:** the PRs for WI-01 (gitleaks choice and configuration, CODEOWNERS, fixtures path check), WI-05, WI-06, WI-07 (including the two-commit git fallback), WI-07s (including the redaction key provider), WI-R1, WI-R2, WI-08 and WI-09.
-- **Acceptance:** an explicit approve or reject on each, citing the threat-model or redaction-spec rule.
+- **Scope (one pass per item):** the PRs for WI-01 (gitleaks choice and configuration, CODEOWNERS, fixtures path check), WI-05, WI-06, WI-07 (including the two-commit git fallback) and WI-20 (the deny rules and the leak rule).
+- **Acceptance:** an explicit approve or reject on each, citing the threat-model rule (or ADR-0002 for the leak rule).
 
 ### WI-16: Review gate (Elrond)
 - **Scope:** every M0 PR. The checklist is the threat model's per-PR checklist plus:
-  - no secret-shaped literals;
+  - no secret-shaped literals; no LLM client, model credential or `ANTHROPIC_*` reference anywhere in prtool;
   - nothing committed under `fixtures/` except `fixtures/synthetic/`;
   - architecture tests never weakened;
   - no INV case deleted or loosened without a schema README change approved by Gandalf;
   - no path from eval-only types to anything author-facing;
   - lock files updated together with `Directory.Packages.props`;
   - CI green.
-- **Acceptance:** each PR has a verdict that references the checklist.
+- **Acceptance:** each PR has a verdict that references the checklist. **One pass per work item**, no multi-round requirement; extra rounds and mutation tables apply only to the validator.
 
 ### WI-17: M0 exit check (Gandalf)
 - **Deliverables:** an exit note appended to this file mapping each §4.5 criterion to its evidence. The evidence contains no private content: it names no benchmark repository, PR number or title, or internal host (it refers to "the 5 benchmark PRs listed in `docs/private/benchmark.md`").
@@ -481,27 +456,30 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
 
 | §4.5 criterion | Satisfied by | Evidence |
 |---|---|---|
-| `prtool fetch` works on the benchmark-core PRs (user decision 2026-12-09: the 5 benchmark PRs listed in `docs/private/benchmark.md`; the other candidates are optional for M0) | WI-05, WI-06, WI-07, WI-07s | 5/5 core snapshots; file counts match GitHub; `diffSource` recorded (gh or git fallback); findings reported (exit 0 or 10, both count as success) |
-| every diff line maps to a `Change` | WI-02, WI-04, WI-04b, WI-12 | baseline story valid (INV-COV-1/2) for every snapshot |
+| `prtool fetch` works on the benchmark-core PRs (user decision 2026-12-09: the 5 benchmark PRs listed in `docs/private/benchmark.md`; the other candidates are optional for M0) | WI-05, WI-06, WI-07 | 5/5 core snapshots; file counts match GitHub; `diffSource` recorded (gh or git fallback) |
+| every diff line maps to a `Change` | WI-02, WI-04, WI-04b, WI-12, WI-19 | baseline story valid (INV-COV-1/2) for every snapshot; `prtool coverage` shows 100% |
 | `PrStory` schema validates | schemas, WI-03, WI-04, WI-10, WI-11 | examples valid; P5; all INV cases green |
 | unit tests green | WI-01 CI and all test items | CI on `main` |
-| one end-to-end LLM call with the user's LiteLLM auth | WI-08 (with WI-R1) | user-run `prtool llm ping` through the user's approved gateway (host from `llm.allowedHosts` in `prtool.local.json`) using the Claude Code `ANTHROPIC_*` configuration (output: model, tokens, latency; no header values) |
-| (§4.3) startup checks, clear errors | WI-05, WI-08 | fake tests; a manual run with gh logged out |
-| (§4.3) prompt/response capture with secret redaction | WI-R1, WI-R2, WI-08, WI-09, WI-R3 | redaction-spec tests 1–40 green, including the canaries |
+| one benchmark PR taken end to end by the host agent (replaces "one end-to-end LLM call") | WI-18, WI-19, WI-20, WI-21 | a valid story with 100% coverage on one real PR, authored by the user's approved agent from `prtool hunks --json`; model and instruction-file SHA recorded; `docs/experiments/EXP-01-story-grouping.md` |
+| (§4.3) startup check, clear errors | WI-05 | fake tests; a manual run with gh logged out |
+| (§4.3) leak rule enforced for the authoring session | WI-18, WI-20 | canary eval-only text never appears in prtool output; deny-rule test; Faramir sign-off |
 
 ## 5. Risks
 
-- **Gimli is the bottleneck.** Gimli owns eight items (WI-01, 02, 04, 04b, 05, 06, 07, 07s). Mitigations:
+- **Gimli is still the bottleneck.** Gimli owns WI-01, 02, 04, 04b, 05, 06, 07, 18 and 19. Retiring WI-07s removes the heaviest item, and WI-18 and WI-19 are small, but the critical path to WI-21 runs through Gimli (WI-04, WI-07, WI-18, WI-19). Mitigations:
   - WI-03 has moved to Legolas (user decision, 2026-12-09);
   - run Lanes A and B in parallel;
-  - Samwise's WI-10 data de-risks WI-04.
-- **Cross-lane hand-off:** WI-04 needs WI-03 from Legolas. Legolas publishes the types first, as Galadriel does for WI-R1. WI-09 (Galadriel) needs WI-07s (Gimli) for the redaction key provider and the fetch-scan pipeline, so WI-07s sits on Galadriel's critical path; Gimli can land the key provider in an early WI-07s PR if WI-09 is otherwise ready.
-- **Galadriel's lane is serial** (R1, R2, 08, 09). WI-08 only needs the R1 *types*, so publish them first.
-- **Gateway format unknown:** whether the gateway is OpenAI-compatible or needs the Anthropic Messages format is confirmed in WI-08 (d). The adapter is isolated behind `IChatClient`, so either answer only changes the adapter.
+  - Samwise's WI-10 data de-risks WI-04;
+  - if WI-19 slips, WI-21 can start with `prtool validate` alone (it already reports coverage violations).
+- **Cross-lane hand-off:** WI-04 needs WI-03 from Legolas. WI-20 (Galadriel) needs the WI-18 and WI-19 output formats, so Gimli publishes the JSON shape of both in an early PR.
+- **Experiment control is weaker.** The host agent's model, prompt handling and temperature are outside our control. Every result records the model and the instruction-file SHA (ADR-0002); reruns compare like with like.
+- **Leak rule is a configuration, not a type.** The authoring session has its own file and shell access. WI-20 ships the deny rules, a test of the example settings, and WI-21 checks a transcript; Faramir signs off.
+- **Unconfirmed assumption:** "if an engineer may view the PR and use `gh`, their approved agent may read it" is the user's assumption. Confirm with security or compliance before WI-21 (PLAN §11, ADR-0002).
+- **Schema:** `producer.redactionPolicyVersion` is required for author producers but redaction is deferred (PLAN §11.6). Gandalf amends the schema in a MINOR before WI-20's validate loop is used on a real PR.
 - **Large diffs:** GitHub may truncate them (expected for the largest benchmark PRs). The read-only git fallback in WI-07 handles this; the manifest records the method.
 - **Missing local configuration:** every command that needs an allowlist fails closed until the user creates `prtool.local.json` from `prtool.example.json` in the prtool solution root, or passes `--config` (WI-05). This is deliberate: the code ships no defaults.
 - **Bugbot delimiters** are not yet known. Stripping fails closed.
-- **Real secrets found at fetch:** this is an incident path, not a tooling one (redaction-spec §6.6).
+- **Real secrets in a PR:** an incident path, not a tooling one. There is no fetch-time scan in M0; the engineer already has access to the PR. The scan returns with redaction if the assumption is not confirmed.
 - **The HunkRef depends on the generator.** That is acceptable for experiments (Q-M0-4).
 
 ## 6. Open questions specific to M0
@@ -514,16 +492,12 @@ There is no WI-13. The number is unused; the other items keep their numbers so t
 
 ## 7. Deferred (explicitly not M0)
 
-- Retro-author prompts and the Authoring project.
-  - **Forward note for M1 Authoring (O-1, owner Galadriel):** the authoring prompt builder has a single switch that controls whether the PR body and commit messages are sent. It stays in the code and is **on by default**, so they are sent (after redaction, E2) under the user's O-1 approval; turning it off omits them. M1 acceptance: one test per switch state, and the egress audit records the state.
-  - **Forward note for M1 Authoring (T-EG-1, owner Galadriel):** the author-visible prompt builder. It takes only `IAuthorVisibleSnapshotReader` input, sends only author-visible content after redaction, and chunks oversize PRs hierarchically (Exp 1) instead of sending them whole. M0 has no prompt builder; the M0 parts of T-EG-1 are the per-run cap (WI-09) and the partition record in the egress audit (WI-09).
-  - **Forward note for M1 Authoring (T-EG-1, owner Galadriel):** a per-request token cap, enforced before the request is sent; a request over the cap is refused, not truncated. M0 has only the per-run cap (WI-09).
-  - **Forward note for M1 Authoring (T-PI-4, owner Galadriel):** untrusted PR content is wrapped in per-request random fences, and the system prompt states that fenced content is data. The M0 part of T-PI-4 is Bugbot stripping (WI-06).
-- Scoring, split per ADR-0001 §4 (user approval O-4):
-  - `PrTooling.Scoring`: deterministic scoring. The primary metric. It does not reference `Llm`.
-  - `PrTooling.Scoring.Judge`: an LLM judge that interprets human reviewer comments. It may reference `Llm` and `Store.Evaluation`, is never referenced by `Authoring` or `Web.Api`, and sends only `RedactedText`. Its scores are reported separately from the deterministic score and labelled as LLM-judge scores.
+- Redaction as a filter in `prtool fetch` (WI-07s, WI-R2, the rest of WI-R3): deferred, may return (`docs/security/redaction-spec.md`). The merged engine (WI-R1) stays.
+- Retired by ADR-0002: the in-process Authoring project, the LLM client and everything around it (WI-08, WI-09), and the `Scoring.Judge` LLM judge.
+- Scoring: `PrTooling.Scoring`, deterministic, the primary metric, run by the engineer outside the authoring session (M1). A judge, if wanted, is the host agent in a separate session.
+- Forward note for the instruction file (T-PI-4): untrusted PR content is treated as data, stated in the instruction file (WI-20).
 - Heuristics classifier; Analysis and Roslyn.
-- Web.Api and both viewers (M1; ADR-0002 comparison criteria; loopback binding and CSP per Faramir).
+- Web.Api and both viewers (M1; ADR-0003 comparison criteria; loopback binding and CSP per Faramir).
 - ReviewState persistence and re-mapping (M2); tours UI (M3).
 - DAP and trace capture with E6 redaction (M4). Trace narration is approved (O-3) for locally run tests against emulators only, with every redaction-spec safeguard.
 - SQLite, Aspire, GitHub write-back.
@@ -543,13 +517,13 @@ Elrond's review and re-review of the M0 design set (2026-12-09) raised advisorie
 - Re-review A4: the git wrapper sets `-c core.hooksPath=<empty dir>` on every invocation (WI-07, threat model T-CR-7).
 - Re-review A5: `.github/CODEOWNERS` also covers `.gitignore`, `.gitattributes` and `.github/CODEOWNERS`, with a placeholder owner until the user names one (WI-01).
 - Re-review A6: "Faramir signs off" is in WI-01 acceptance (i).
-- Re-review A7: the note on how `ANTHROPIC_*` reaches prtool, and never putting `ANTHROPIC_CUSTOM_HEADERS` in a plaintext dotfile (WI-08, ADR-0001 Q3).
+- Re-review A7: withdrawn with WI-08 (ADR-0002). prtool reads no `ANTHROPIC_*` variables.
 
 **Deferred, from the first review:**
 
 - Give `author-visible/` its own `prRef` and policy version, so the author path never reads the root `manifest.json`.
 - Move eval-only snapshot writing out of `PrTooling.Store` (into `Store.Evaluation` or `Cli`).
-- Add a DI test that the authoring command path never resolves `IEvaluationSnapshotReader`.
+- Add a DI test that the authoring command path never resolves `IEvaluationSnapshotReader`. (Adopted for `hunks` in WI-18 (d).)
 - Add "PR body edited after review stays author-visible (flag only)" as an explicit T-EV-2 residual.
 - Define how a bare-diff validator run (no snapshot) reports that INV-DIFF-3 was not checked.
 - Consider making `model` required for `producer.kind` `"author"`.
