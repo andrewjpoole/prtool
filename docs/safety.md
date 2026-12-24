@@ -6,6 +6,7 @@ PoC guardrails. Short on purpose. Not regulatory guidance.
 
 - No raw fixtures or snapshots are committed. `fixtures/raw/` and `.prtool/` are gitignored, and CI fails if a tracked file under `fixtures/` is outside `fixtures/synthetic/`. Agents have deny rules on `fixtures/raw`, `.prtool` and `.env*`.
 - gitleaks scans this repository's history in CI and in `eng/gitleaks.sh`. It does not scan snapshots; secrets in the benchmark repository are not prtool's concern.
+- `prtool fetch` keeps the merge base and head commits in `.prtool/git/` (gitignored), including their author and committer emails. They are never copied into a snapshot. `prtool purge` deletes them.
 - Never print or commit credentials. prtool holds none; `gh` keeps its own token.
 - Benchmark specifics (repo, PR list) live only in the gitignored `docs/private/`. Tracked content stays generic: no org names, internal hosts, emails or PR numbers.
 - Keep PII to the minimum needed, with a legitimate reason for any you hold.

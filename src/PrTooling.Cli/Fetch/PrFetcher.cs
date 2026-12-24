@@ -19,7 +19,7 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
 {
     private const int PerPage = 100;
 
-    public async Task<FetchOutcome> RunAsync(PullRequestRef reference, bool force, CancellationToken cancellationToken, DiffVia diffVia = DiffVia.Auto)
+    public async Task<FetchOutcome> RunAsync(PullRequestRef reference, bool force, CancellationToken cancellationToken)
     {
         RepositoryName repository = reference.Repository;
         string n = reference.Number.ToString(CultureInfo.InvariantCulture);
@@ -70,9 +70,9 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         byte[] reviewComments = (await ListAsync(repository, $"/pulls/{n}/comments?per_page={PerPage}", cancellationToken).ConfigureAwait(false)).Bytes;
         byte[] issueComments = (await ListAsync(repository, $"/issues/{n}/comments?per_page={PerPage}", cancellationToken).ConfigureAwait(false)).Bytes;
 
-        // 5. The diff: gh first; the git fallback when it is refused, truncated or does not parse.
-        Progress($"reading the diff ({changedFiles} files expected)");
-        (string diffText, DiffSource source, ITouchedFileSource files) = await GetDiffAsync(roots, reference, mergeBase, headSha, changedFiles, diffVia, cancellationToken).ConfigureAwait(false);
+        // 5. The diff and the touched files: the read-only git method (two commits, depth 1), see GetDiffAsync.
+        Progress($"reading the diff with git ({changedFiles} files expected)");
+        (string diffText, DiffSource source, GitTouchedFileSource files) = await GetDiffAsync(roots, reference, mergeBase, headSha, changedFiles, cancellationToken).ConfigureAwait(false);
 
         // 6. File exclusions: key material, .pem/.crt and binary files keep their diff shape but not their content.
         DiffParseResult parsed = DiffParser.Parse(Encoding.UTF8.GetBytes(diffText));
@@ -152,49 +152,15 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         };
 
         SnapshotWriteResult written = SnapshotWriter.Write(roots.RawRoot, input, replaceExisting: exists);
-        string method = source.Method == DiffMethod.Git ? "git" : "gh";
-        return new FetchOutcome(false, $"ok: wrote {written.SnapshotDirectory} (diff via {method}, {parsed.Diff.Files.Count} files, {excludedDiff.ExcludedFiles.Count} excluded entries, {touched.Count} touched files stored).");
+        return new FetchOutcome(false, $"ok: wrote {written.SnapshotDirectory} (diff via git, {parsed.Diff.Files.Count} files, {excludedDiff.ExcludedFiles.Count} excluded entries, {touched.Count} touched files stored).");
     }
 
     /// <summary>One content-free status line on stderr (counts and step names only), so a long fetch is visibly alive.</summary>
     private void Progress(string message) => error.WriteLine("prtool: " + message);
 
-    private async Task<(string Diff, DiffSource Source, ITouchedFileSource Files)> GetDiffAsync(
-        SnapshotRoots roots, PullRequestRef reference, string mergeBase, string headSha, int changedFiles, DiffVia diffVia, CancellationToken cancellationToken)
+    private async Task<(string Diff, DiffSource Source, GitTouchedFileSource Files)> GetDiffAsync(
+        SnapshotRoots roots, PullRequestRef reference, string mergeBase, string headSha, int changedFiles, CancellationToken cancellationToken)
     {
-        var ghFiles = new GhTouchedFileSource(gh, reference.Repository, mergeBase, headSha);
-        string reason;
-        if (diffVia == DiffVia.Git)
-        {
-            reason = "requested";
-            error.WriteLine("note: --diff-via git; using the read-only git method (two commits, depth 1).");
-        }
-        else
-        {
-            try
-            {
-                string diff = await gh.PrDiffAsync(reference, cancellationToken).ConfigureAwait(false);
-                DiffParseResult result = DiffParser.Parse(Encoding.UTF8.GetBytes(diff));
-                if (result.Succeeded && result.Diff!.Files.Count == changedFiles)
-                {
-                    return (diff, DiffSource.GhPrDiff, ghFiles);
-                }
-
-                reason = "truncated";
-            }
-            catch (GhException ex) when (ex.Kind is GhFailureKind.Failed or GhFailureKind.OutputTooLarge)
-            {
-                reason = "refused";
-            }
-
-            if (diffVia == DiffVia.Gh)
-            {
-                throw FetchFailure.Incomplete($"gh pr diff was {reason} and --diff-via gh forbids the git fallback; nothing was written.");
-            }
-
-            error.WriteLine($"note: gh pr diff was {reason}; using the read-only git fallback (two commits, depth 1).");
-        }
-
         string gitRoot = roots.PrepareGitRoot(roots.CanonicalRoot);
         string repoDirectory = Path.Join(gitRoot, reference.Repository.Owner, reference.Repository.Repo);
         string hooks = Path.Join(gitRoot, ".empty-hooks");
@@ -209,7 +175,7 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
             string? real = PurgeCommand.RealPath(directory);
             if (!string.Equals(real, directory, StringComparison.Ordinal))
             {
-                throw FetchFailure.Usage($"refused: {directory} resolves to {real ?? "(unreadable)"}; the git fallback stays inside .prtool/git.");
+                throw FetchFailure.Usage($"refused: {directory} resolves to {real ?? "(unreadable)"}; the git method stays inside .prtool/git.");
             }
         }
 
@@ -217,19 +183,19 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         var git = new GitClient(host.ProcessRunner, new GitOptions(gitPath, allowed), new InterimStderrRedactor());
         string version = await git.VersionAsync(cancellationToken).ConfigureAwait(false);
         await git.InitBareAsync(session, cancellationToken).ConfigureAwait(false);
-        Progress("git fallback: fetching the merge base and head commits (can take minutes on a large repository)");
+        Progress("git: fetching the merge base and head commits (can take minutes on a large repository)");
         await git.FetchAsync(session, cancellationToken).ConfigureAwait(false);
-        Progress("git fallback: computing the diff locally");
+        Progress("git: computing the diff locally");
         string gitDiff = await git.DiffAsync(session, cancellationToken).ConfigureAwait(false);
 
         DiffParseResult parsed = DiffParser.Parse(Encoding.UTF8.GetBytes(gitDiff));
         if (!parsed.Succeeded || parsed.Diff!.Files.Count != changedFiles)
         {
-            throw FetchFailure.Incomplete("the git fallback diff does not match the pull request's changed file count; nothing was written.");
+            throw FetchFailure.Incomplete("the git diff does not match the pull request's changed file count; nothing was written.");
         }
 
         var recipe = new GitRecipe(GitArgumentPolicy.DiffRecipe, version);
-        return (gitDiff, DiffSource.Git(reason, recipe), new GitTouchedFileSource(git, session));
+        return (gitDiff, DiffSource.Git("default", recipe), new GitTouchedFileSource(git, session));
     }
 
     private async Task<(byte[] Bytes, int Count)> ListAsync(RepositoryName repository, string relativePath, CancellationToken cancellationToken)

@@ -22,8 +22,6 @@ public sealed class FetchCommandTests : IDisposable
     private const string HeadSha = "2222222222222222222222222222222222222222";
     private const string BaseTip = "4444444444444444444444444444444444444444";
     private const string MergeBase = "1111111111111111111111111111111111111111";
-    private const string BlobBase = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    private const string BlobHead = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     private const string Canary = "CANARY_KEY_MATERIAL_0123";
 
     private const string TwoFileDiff =
@@ -79,16 +77,11 @@ public sealed class FetchCommandTests : IDisposable
 
     private sealed record Scenario
     {
-        public string Diff { get; init; } = TwoFileDiff;
-
         public int ChangedFiles { get; init; } = 2;
 
         public int CommitsReported { get; init; } = 2;
 
         public int CommitsReturned { get; init; } = 2;
-
-        /// <summary>gh pr diff: null for success, otherwise the failing exit code.</summary>
-        public int? DiffExit { get; init; }
 
         /// <summary>What the fake git prints for the diff.</summary>
         public string GitDiff { get; init; } = TwoFileDiff;
@@ -161,11 +154,6 @@ public sealed class FetchCommandTests : IDisposable
             return s.Authenticated ? Ok(string.Empty) : Fail(1, "not logged in");
         }
 
-        if (r.Arguments[0] == "pr" && r.Arguments[1] == "diff")
-        {
-            return s.DiffExit is { } code ? Fail(code, "diff too large") : Ok(s.Diff);
-        }
-
         string endpoint = r.Arguments[1];
         string tail = endpoint["repos/example-org/example-repo".Length..];
         if (tail == "/pulls/7")
@@ -195,22 +183,6 @@ public sealed class FetchCommandTests : IDisposable
         if (tail.StartsWith("/pulls/7/reviews", StringComparison.Ordinal) || tail.StartsWith("/pulls/7/comments", StringComparison.Ordinal) || tail.StartsWith("/issues/7/comments", StringComparison.Ordinal))
         {
             return Ok("[]");
-        }
-
-        if (tail.StartsWith("/git/trees/", StringComparison.Ordinal))
-        {
-            string blob = tail.Contains(HeadSha, StringComparison.Ordinal) ? BlobHead : BlobBase;
-            return Ok(new JsonObject
-            {
-                ["truncated"] = false,
-                ["tree"] = new JsonArray(new JsonObject { ["path"] = "src/a.cs", ["type"] = "blob", ["sha"] = blob }),
-            }.ToJsonString());
-        }
-
-        if (tail.StartsWith("/git/blobs/", StringComparison.Ordinal))
-        {
-            string text = tail.EndsWith(BlobHead, StringComparison.Ordinal) ? "line one\nline 2\n" : "line one\nline two\n";
-            return Ok(new JsonObject { ["encoding"] = "base64", ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(text)) }.ToJsonString());
         }
 
         return Fail(1, "unexpected endpoint");
@@ -254,7 +226,7 @@ public sealed class FetchCommandTests : IDisposable
         Assert.StartsWith("ok: wrote ", output, StringComparison.Ordinal);
         Assert.StartsWith("prtool: config ", error, StringComparison.Ordinal);
         Assert.Contains("allowedRepositories=[example-org/example-repo]", error, StringComparison.Ordinal);
-        Assert.Equal("gh-pr-diff", Manifest().GetProperty("diffSource").GetProperty("method").GetString());
+        Assert.Equal("git", Manifest().GetProperty("diffSource").GetProperty("method").GetString());
         Assert.Equal(MergeBase, Manifest().GetProperty("prRef").GetProperty("baseSha").GetString());
         Assert.Equal(HeadSha, Manifest().GetProperty("prRef").GetProperty("headSha").GetString());
 
@@ -266,9 +238,8 @@ public sealed class FetchCommandTests : IDisposable
         Assert.Equal("line one\nline 2\n", Encoding.UTF8.GetString(snapshot.TryReadFile(Side.Head, "src/a.cs")!));
         Assert.Equal("line one\nline two\n", Encoding.UTF8.GetString(snapshot.TryReadFile(Side.Base, "src/a.cs")!));
 
-        // The config line is on stderr before the first gh call; no git process, no pr view, no token on argv.
-        Assert.DoesNotContain(runner.Requests, r => r.FileName.EndsWith("/git", StringComparison.Ordinal));
-        Assert.DoesNotContain(runner.Requests, r => r.Arguments.Count > 1 && r.Arguments[0] == "pr" && r.Arguments[1] == "view");
+        // The config line is on stderr before the first gh call; the diff never comes from gh pr diff, no pr view, no token on argv.
+        Assert.DoesNotContain(runner.Requests, r => r.Arguments.Count > 1 && r.Arguments[0] == "pr");
         Assert.DoesNotContain(runner.Requests.SelectMany(q => q.Arguments), a => a.Contains("ghp_", StringComparison.Ordinal) || a.Contains("Authorization", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -283,39 +254,6 @@ public sealed class FetchCommandTests : IDisposable
         Assert.DoesNotContain(Directory.EnumerateFiles(SnapshotDirectory, "*", SearchOption.AllDirectories), f => f.Contains("client.pfx", StringComparison.Ordinal));
         Assert.DoesNotContain(Canary, File.ReadAllText(Path.Combine(SnapshotDirectory, "author-visible", "diff.patch")), StringComparison.Ordinal);
         Assert.DoesNotContain(runner.Requests.SelectMany(q => q.Arguments), a => a.Contains("client.pfx", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task Diff_via_git_uses_the_git_method_even_when_gh_would_have_worked()
-    {
-        (int exit, _, string error, FakeProcessRunner runner) = await RunAsync(new Scenario(), diffVia: "git");
-
-        Assert.Equal(0, exit);
-        JsonElement source = Manifest().GetProperty("diffSource");
-        Assert.Equal("git", source.GetProperty("method").GetString());
-        Assert.Equal("requested", source.GetProperty("reason").GetString());
-        Assert.Contains("--diff-via git", error, StringComparison.Ordinal);
-        Assert.DoesNotContain(runner.Requests, r => r.Arguments.Contains("diff") && r.FileName.EndsWith("/gh", StringComparison.Ordinal) && r.Arguments.Contains("pr"));
-    }
-
-    [Fact]
-    public async Task Diff_via_gh_fails_closed_instead_of_using_git_and_writes_nothing()
-    {
-        (int exit, _, string error, FakeProcessRunner runner) = await RunAsync(new Scenario { DiffExit = 1 }, diffVia: "gh");
-
-        Assert.Equal(4, exit);
-        Assert.Contains("--diff-via gh forbids the git fallback", error, StringComparison.Ordinal);
-        Assert.DoesNotContain(runner.Requests, r => r.FileName.EndsWith("/git", StringComparison.Ordinal));
-        Assert.False(Directory.Exists(SnapshotDirectory));
-    }
-
-    [Fact]
-    public async Task Diff_via_rejects_an_unknown_value_as_a_usage_error()
-    {
-        (int exit, _, _, FakeProcessRunner runner) = await RunAsync(new Scenario(), diffVia: "svn");
-
-        Assert.NotEqual(0, exit);
-        Assert.Empty(runner.Requests);
     }
 
     [Fact]
@@ -352,21 +290,15 @@ public sealed class FetchCommandTests : IDisposable
 
     private const int FetchFailExit = 4;
 
-    [Theory]
-    [InlineData("truncated")]
-    [InlineData("refused")]
-    public async Task A_truncated_or_refused_gh_diff_falls_back_to_git_and_the_manifest_records_it(string kind)
+    [Fact]
+    public async Task The_diff_and_touched_files_come_from_the_read_only_git_method_and_the_manifest_records_it()
     {
-        Scenario scenario = kind == "truncated"
-            ? new Scenario { Diff = OneFileDiff }
-            : new Scenario { DiffExit = 1 };
-
-        (int exit, _, _, FakeProcessRunner runner) = await RunAsync(scenario);
+        (int exit, _, _, FakeProcessRunner runner) = await RunAsync(new Scenario());
 
         Assert.Equal(0, exit);
         JsonElement source = Manifest().GetProperty("diffSource");
         Assert.Equal("git", source.GetProperty("method").GetString());
-        Assert.Equal(kind, source.GetProperty("reason").GetString());
+        Assert.Equal("default", source.GetProperty("reason").GetString());
         Assert.Equal("2.47.1", source.GetProperty("gitRecipe").GetProperty("gitVersion").GetString());
 
         // init --bare, then exactly one fetch, never clone; touched files come from git, not the gh blob API.
@@ -390,7 +322,7 @@ public sealed class FetchCommandTests : IDisposable
     [Fact]
     public async Task A_git_diff_whose_file_count_differs_from_changed_files_fails_closed()
     {
-        (int exit, _, string error, _) = await RunAsync(new Scenario { DiffExit = 1, GitDiff = OneFileDiff });
+        (int exit, _, string error, _) = await RunAsync(new Scenario { GitDiff = OneFileDiff });
         Assert.Equal(FetchFailExit, exit);
         Assert.Contains("changed file count", error, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(Raw, "example-org")));
