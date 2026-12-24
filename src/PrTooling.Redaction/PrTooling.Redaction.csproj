@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <!-- Pure, BCL only. InternalsVisibleTo only PrTooling.Redaction.Tests (ADR-0001 §4, redaction-spec §4). -->
-  <ItemGroup>
-    <InternalsVisibleTo Include="PrTooling.Redaction.Tests" />
-  </ItemGroup>
-</Project>

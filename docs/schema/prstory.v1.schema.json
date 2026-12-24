@@ -345,7 +345,7 @@
         "redactionPolicyVersion": {
           "type": "string",
           "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
-          "description": "Version of the redaction policy (docs/security/redaction-spec.md) applied to every input sent to the model that produced this story. Required for retroAuthor."
+          "description": "Version of the input policy applied to every input sent to the model that produced this story. Required for retroAuthor."
         }
       },
       "allOf": [

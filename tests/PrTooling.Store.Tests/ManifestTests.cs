@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using PrTooling.Redaction;
 using PrTooling.Store.Json;
 
 namespace PrTooling.Store.Tests;
@@ -113,7 +112,7 @@ public sealed class ManifestTests
         JsonElement entry = Assert.Single(excluded.EnumerateArray());
         Assert.Equal("certs/client.pfx", entry.GetProperty("path").GetString());
         Assert.Equal("head", entry.GetProperty("side").GetString());
-        Assert.Equal(FileExclusion.KeyMaterialExtension, entry.GetProperty("reason").GetString());
+        Assert.Equal("key-material-extension", entry.GetProperty("reason").GetString());
     }
 
     public static TheoryData<DiffSource> InvalidDiffSources() =>

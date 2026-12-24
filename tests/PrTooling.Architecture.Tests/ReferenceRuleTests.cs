@@ -1,7 +1,7 @@
 namespace PrTooling.Architecture.Tests;
 
 /// <summary>
-/// ADR-0001 §4 reference rules (M0-plan WI-01 (d); redaction-spec test 40, reference clauses).
+/// ADR-0001 §4 reference rules (M0-plan WI-01 (d)).
 /// Each rule is checked twice: on the project files (catches references the compiler drops because
 /// nothing uses them yet) and on assembly metadata (GetReferencedAssemblies, as the ADR specifies).
 /// </summary>
@@ -37,7 +37,7 @@ public sealed class ReferenceRuleTests
         // Guards against a rename silently turning M0 rules into skips.
         string[] m0 =
         [
-            DependencyRules.Core, DependencyRules.Redaction, DependencyRules.GitHub, DependencyRules.Store,
+            DependencyRules.Core, DependencyRules.GitHub, DependencyRules.Store,
             DependencyRules.StoreEvaluation, DependencyRules.Cli,
         ];
 
@@ -120,7 +120,6 @@ public sealed class ReferenceRuleTests
     {
         // Self-test of the closure walk on the real graph: Store.Evaluation reaches Core through Store.
         Assert.Contains(DependencyRules.Core, RepoLayout.TransitiveProjectReferences(DependencyRules.StoreEvaluation));
-        Assert.Contains(DependencyRules.Redaction, RepoLayout.TransitiveProjectReferences(DependencyRules.StoreEvaluation));
     }
 
     internal static string RequireProject(string project)

@@ -26,7 +26,7 @@ fixtures/*
 fixtures/raw/
 
 # Local tool state: prompt/response debug captures,
-# egress audit, redaction HMAC key, user denylist, debugger traces,
+# egress audit, user denylist, debugger traces,
 # the git-fallback bare repos (two commits each; they carry commit emails),
 # transient checkouts, downloaded tools.
 .prtool/

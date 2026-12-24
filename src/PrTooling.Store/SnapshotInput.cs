@@ -1,5 +1,4 @@
 using PrTooling.Core.Model;
-using PrTooling.Redaction;
 
 namespace PrTooling.Store;
 

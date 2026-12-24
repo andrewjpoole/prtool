@@ -18,7 +18,7 @@ public interface IAuthorVisibleSnapshotReader
 
     /// <summary>
     /// The stored <c>author-visible/diff.patch</c> bytes, verified against the manifest's
-    /// <c>diffSha256</c>. Excluded files carry the line-preserving replacement (redaction-spec §3.8).
+    /// <c>diffSha256</c>. Excluded files carry the line-preserving replacement.
     /// </summary>
     ReadOnlyMemory<byte> ReadDiff();
 

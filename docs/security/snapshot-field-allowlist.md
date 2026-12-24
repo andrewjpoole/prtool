@@ -21,24 +21,8 @@ Changing it needs Faramir's sign-off recorded in `.squad/decisions`.
    a commit `author` or `committer`; `commit.verification` (its `payload` is the raw commit object,
    which carries the author and committer emails); `*_url`, `url`, `_links`, `node_id`, `gravatar_id`,
    `reactions`, `body_html`, `body_text`; any user object other than its `login` and `type`.
-5. **Email addresses inside kept text.** Before writing, every match of the redaction-spec §3.6 `EMAIL`
-   detector (with its allowlist) in these string fields is replaced with
-   `[[REDACTED:EMAIL:<id>]]` (id per redaction-spec §2):
-   - every kept string in the **author-visible** files (`pr.json` `title` and `body`, `commits.json`
-     `commit.message`), as WI-06 acceptance (d) requires no email in the author-visible JSON files
-     (`pr.json`, `commits.json`) or the manifest. `author-visible/diff.patch` and `author-visible/files/**`
-     are stored raw and are scan-only (redaction-spec E1): an email in code is reported by WI-07s, not removed;
-   - `commit.message` in `post-review-commits.json`, because `Co-authored-by:` and `Signed-off-by:`
-     trailers are commit author identities and threat model §1.1 item 3 drops those.
-
-   Review, comment and `pr-raw.json` bodies under `eval-only/` stay scan-only (redaction-spec E1).
-
-   **Where rule 5 is applied: WI-07s**, not WI-06 or WI-07. WI-07s applies it in the fetch pipeline
-   before anything is written to disk, and builds each placeholder from WI-07s's own scan results for
-   that field, so every finding id equals the id in the placeholder that replaced it. Rule 5 depends on
-   the §3.6 `EMAIL` detector (delivered by WI-R2) and on the file-backed redaction key provider for the
-   §2 ids (delivered by WI-07s). WI-06 and WI-07 write only the paths listed below; they do not replace
-   text themselves.
+5. **Kept text is stored as GitHub sent it.** No text inside a kept string field is rewritten (no email
+   or secret replacement). Fields that carry identity are kept out by rule 4, not scrubbed.
 6. **Endpoints.** Every source is a `gh api` GET on the allowlisted repository (T-CR-3). List endpoints are
    fetched with `--paginate` and concatenated into one array.
 

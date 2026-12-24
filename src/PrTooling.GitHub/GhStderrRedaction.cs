@@ -5,7 +5,6 @@ namespace PrTooling.GitHub;
 
 /// <summary>
 /// Redacts gh stderr before it reaches a message, an exception or a log (M0-plan WI-05 (b)).
-/// The WI-R1 redactor replaces <see cref="InterimStderrRedactor"/> once it lands.
 /// </summary>
 public interface IGhStderrRedactor
 {
@@ -13,7 +12,7 @@ public interface IGhStderrRedactor
 }
 
 /// <summary>
-/// Stand-in until the WI-R1 redactor lands. It over-redacts on purpose, and fails closed: if
+/// A small stderr scrubber, independent of any snapshot handling. It over-redacts on purpose, and fails closed: if
 /// anything goes wrong, the whole text is withheld.
 /// <list type="bullet">
 /// <item>GitHub token prefixes (<c>ghp_</c>, <c>gho_</c>, <c>ghu_</c>, <c>ghs_</c>, <c>ghr_</c>, <c>github_pat_</c>).</item>

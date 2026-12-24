@@ -1,10 +1,9 @@
 using System.Text.Json;
-using PrTooling.Redaction;
 using PrTooling.Store.Json;
 
 namespace PrTooling.Store;
 
-/// <summary>The manifest's <c>excludedFiles[]</c> (redaction-spec §3.8): checked, then written field by field.</summary>
+/// <summary>The manifest's <c>excludedFiles[]</c>: checked, then written field by field.</summary>
 internal static class ExcludedFilesJson
 {
     public static void Require(ExcludedFile excluded)

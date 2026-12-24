@@ -20,7 +20,7 @@ internal sealed record TelemetryOptions(bool Console, Uri? OtlpEndpoint)
 /// <summary>
 /// OpenTelemetry wiring for prtool. This is the only place the SDK is configured.
 /// With no exporter requested, no SDK provider is created at all.
-/// Telemetry never carries prompt or response bodies, file content, headers, tokens or keys (redaction-spec E5).
+/// Telemetry never carries prompt or response bodies, file content, headers, tokens or keys.
 /// </summary>
 internal static class CliTelemetry
 {

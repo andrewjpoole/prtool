@@ -4,7 +4,7 @@ using System.Reflection.PortableExecutable;
 namespace PrTooling.Architecture.Tests;
 
 /// <summary>
-/// ADR-0001 §4: Core and Redaction are pure and reference only the BCL. Best effort, as the ADR
+/// ADR-0001 §4: Core is pure and reference only the BCL. Best effort, as the ADR
 /// says: the type-reference scan catches direct use of file, network and process APIs.
 /// </summary>
 public sealed class PurityTests

@@ -6,7 +6,6 @@
   -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\PrTooling.Core\PrTooling.Core.csproj" />
-    <ProjectReference Include="..\..\src\PrTooling.Redaction\PrTooling.Redaction.csproj" />
     <ProjectReference Include="..\..\src\PrTooling.GitHub\PrTooling.GitHub.csproj" />
     <ProjectReference Include="..\..\src\PrTooling.Store\PrTooling.Store.csproj" />
     <ProjectReference Include="..\..\src\PrTooling.Store.Evaluation\PrTooling.Store.Evaluation.csproj" />

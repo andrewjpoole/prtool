@@ -7,7 +7,7 @@ namespace PrTooling.Core.Diff;
 /// <summary>
 /// HunkRef (<c>h1-</c>), file ref (<c>f1-</c>) and diff fingerprint (<c>dfp1-</c>), algorithm v1
 /// (docs/schema/README.md §4). Inputs are paths, header numbers, status and line-prefix characters
-/// only: nothing here ever sees line content (redaction-spec §1.4).
+/// only: nothing here ever sees line content.
 /// </summary>
 public static class DiffRefs
 {

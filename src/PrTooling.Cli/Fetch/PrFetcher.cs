@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -7,7 +6,6 @@ using PrTooling.Core.Diff;
 using PrTooling.Core.Model;
 using PrTooling.GitHub;
 using PrTooling.GitHub.Git;
-using PrTooling.Redaction;
 using PrTooling.Store;
 
 namespace PrTooling.Cli.Fetch;
@@ -72,14 +70,14 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         // 5. The diff: gh first; the git fallback when it is refused, truncated or does not parse.
         (string diffText, DiffSource source, ITouchedFileSource files) = await GetDiffAsync(roots, reference, mergeBase, headSha, changedFiles, cancellationToken).ConfigureAwait(false);
 
-        // 6. File exclusions (the classifier in PrTooling.Redaction stays the single list).
+        // 6. File exclusions: key material, .pem/.crt and binary files keep their diff shape but not their content.
         DiffParseResult parsed = DiffParser.Parse(Encoding.UTF8.GetBytes(diffText));
         if (!parsed.Succeeded)
         {
             throw FetchFailure.Incomplete("the diff could not be parsed; nothing was written.");
         }
 
-        ExcludedDiff excludedDiff = ExcludeFiles(diffText);
+        ExcludedDiff excludedDiff = FileExclusions.Apply(diffText, parsed.Diff!);
         var excluded = new HashSet<string>(excludedDiff.ExcludedFiles.Select(e => e.Path), StringComparer.Ordinal);
 
         // 7. Touched files at base and head, excluded files omitted.
@@ -94,7 +92,7 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
 
             foreach ((bool head, string path) in Sides(entry))
             {
-                if (excluded.Contains(path) || FileExclusion.Classify(path, isBinary: false, content: null) is not null)
+                if (excluded.Contains(path))
                 {
                     continue;
                 }
@@ -216,14 +214,6 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         }
 
         return (stream.ToArray(), items.Count);
-    }
-
-    /// <summary>The §3.8 line-preserving replacement. The engine's placeholder id needs a key but the id is only a hash of a path that is in the diff header anyway, so a fixed derived key keeps the stored diff deterministic.</summary>
-    private static ExcludedDiff ExcludeFiles(string diff)
-    {
-        byte[] keyBytes = SHA256.HashData("prtool/excluded-file-placeholder/v1"u8);
-        using RedactionKey key = RedactionKey.FromBytes(keyBytes);
-        return new Redactor(key).ExcludeFiles(diff);
     }
 
     private static IEnumerable<(bool Head, string Path)> Sides(DiffFileEntry entry)

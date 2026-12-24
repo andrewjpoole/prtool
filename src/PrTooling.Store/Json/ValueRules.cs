@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using PrTooling.Core.Model;
-using PrTooling.Redaction;
 
 namespace PrTooling.Store.Json;
 
@@ -67,13 +66,6 @@ internal static partial class ValueRules
 
         return true;
     }
-
-    public static string SideName(DiffSide side) => side switch
-    {
-        DiffSide.Base => "base",
-        DiffSide.Head => "head",
-        _ => throw new SnapshotException("refused: a side that is neither base nor head."),
-    };
 
     public static string SideName(Side side) => side switch
     {

@@ -29,14 +29,14 @@ public sealed class LockFileProjectGraphTests
     [Fact]
     public void Drift_check_detects_an_undeclared_project_dependency()
     {
-        // Self-test on the real graph: GitHub declares Core and Redaction only.
+        // Self-test on the real graph: GitHub declares Core only.
         string cli = RepoLayout.SrcProjects[DependencyRules.Cli];
         string lockJson = File.ReadAllText(Path.Combine(Path.GetDirectoryName(cli)!, "packages.lock.json"));
         Assert.Empty(Drift(cli, lockJson));
 
-        const string Clean = "\"prtooling.github\": {\n        \"type\": \"Project\",\n        \"dependencies\": {\n          \"PrTooling.Core\": \"[0.1.0, )\",";
+        const string Clean = "\"prtooling.github\": {\n        \"type\": \"Project\",\n        \"dependencies\": {\n          \"PrTooling.Core\": \"[0.1.0, )\"";
         Assert.Contains(Clean, lockJson.ReplaceLineEndings("\n"), StringComparison.Ordinal);
-        string stale = lockJson.ReplaceLineEndings("\n").Replace(Clean, Clean + "\n          \"PrTooling.Store\": \"[0.1.0, )\",", StringComparison.Ordinal);
+        string stale = lockJson.ReplaceLineEndings("\n").Replace(Clean, Clean + ",\n          \"PrTooling.Store\": \"[0.1.0, )\"", StringComparison.Ordinal);
 
         Assert.Contains(Drift(cli, stale), d => d.Contains("PrTooling.GitHub", StringComparison.Ordinal) && d.Contains("PrTooling.Store", StringComparison.Ordinal));
     }

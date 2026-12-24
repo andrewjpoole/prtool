@@ -35,7 +35,7 @@ public enum DiffLineKind
 
 /// <summary>
 /// One hunk body line. Content-blind by design: the model holds the line's kind and numbers, never
-/// its text (README §4, redaction-spec §1.4). <see cref="DiffLineNumber"/> is the 1-based line of
+/// its text (README §4). <see cref="DiffLineNumber"/> is the 1-based line of
 /// the raw diff text, so a caller holding the diff bytes can find the text itself.
 /// </summary>
 /// <param name="Kind">Line kind.</param>

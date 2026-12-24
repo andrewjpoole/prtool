@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Json.Nodes;
 using PrTooling.Cli.Tests.Configuration;
 using PrTooling.Core.Model;
-using PrTooling.Redaction;
 using PrTooling.Store;
 
 namespace PrTooling.Cli.Tests;
