@@ -1,12 +1,12 @@
 ---
 name: retro-author
 description: Group the hunks of one merged pull request into an ordered, hierarchical story (PrStory) without reading review comments.
-version: 0.3.1
+version: 0.4.0
 ---
 
 # Retro-author: group one PR into a story
 
-Version `retro-author/0.3.1`. Command shapes below may change; run `prtool --help` if a flag is rejected.
+Version `retro-author/0.4.0`. Command shapes below may change; run `prtool --help` if a flag is rejected.
 
 ## Role and rules
 
@@ -23,7 +23,7 @@ You write a `PrStory` (JSON, schema v1, see `docs/schema/README.md`; set `schema
 - `prtool show --snapshot <dir> [--json]`: the PR title, body and the commits made before the first review. This is the only place to read them. Reviews, review comments and later commits are not in it.
 - `prtool hunks --snapshot <dir> [--json]`: every hunk with its stable id (`h1-...` or `f1-...` for whole-file units), file, kind, line ranges and counts. `--hunk <id>` prints one hunk's text.
 - `prtool coverage --story <file> --snapshot <dir> [--json]`: uncovered and double-covered hunks.
-- `prtool validate --story <file> --snapshot <dir>`: schema and snapshot checks, reported as `INV-*` codes.
+- `prtool validate --story <file> --snapshot <dir> --require-class`: schema and snapshot checks, reported as `INV-*` codes, plus `PROFILE-CLASS` for any change without a `class`. Always pass `--require-class`.
 - The author-visible snapshot holds the PR title, body, pre-review commits, the diff and the touched files. Read the first three with `prtool show`, the diff with `prtool hunks`. You do not need `gh` or `git` to read the PR, and you should not use them to look at commits or comments.
 
 ## Method
@@ -34,21 +34,27 @@ You write a `PrStory` (JSON, schema v1, see `docs/schema/README.md`; set `schema
 4. Order groups as a narrative a reviewer can follow: contract before use, cause before effect, tests after what they prove, churn last. For a large PR use two levels: themes (top-level groups), then chapters (children via `parentId`). Keep small PRs flat.
 5. Give every group a `title` and a one-line `rationale` (why these belong together). Siblings need unique `order` values.
 6. Every hunk goes in exactly one group. Make one `change` per hunk id (copy ids from `prtool hunks`, never compute them), put its id in one group's `changeIds`, and leave `ungroupedChangeIds` empty. Use a `selection` to split a hunk only if it truly holds two intents.
-7. Give each change a `kind`, a short `reason` for non-obvious ones, `tags` (may be empty) and an `anchor` on the head side (base side for deletes) matching the hunk's path and range: `startLine` is the range `start` and `endLine` is `start + count - 1`, taken from the `newRange` (head) or, for a delete, the `oldRange` (base) in `prtool hunks --json`. `tags` are free text; use a few short, consistent words. Copy `prRef` and `diffFingerprint` from the top level of `prtool hunks --snapshot <dir> --json`. Leave `comments` and `tours` empty.
+7. Give each change a `kind`, a `class` (step 8), a short `reason` for non-obvious ones, `tags` (may be empty) and an `anchor` on the head side (base side for deletes) matching the hunk's path and range: `startLine` is the range `start` and `endLine` is `start + count - 1`, taken from the `newRange` (head) or, for a delete, the `oldRange` (base) in `prtool hunks --json`. `tags` are free text; use a few short, consistent words. Copy `prRef` and `diffFingerprint` from the top level of `prtool hunks --snapshot <dir> --json`. Leave `comments` and `tours` empty.
 
-   Required fields only, plus the ones named here. On a change: `id`, `hunkRef`, `kind`, `anchor`, `tags` are required; add `reason` when asked above; omit `class`, `selection` (unless splitting a hunk) and `moveCounterpartId`. On a group: `id`, `title`, `order` and `changeIds` are required; add `rationale`; omit `summary`. A parent group (one with children) may have an empty `changeIds`; that is valid. `docs/schema/examples/prstory.example.json` shows every shape.
+   Required fields only, plus the ones named here. On a change: `id`, `hunkRef`, `kind`, `class`, `anchor`, `tags` are required; add `reason` when asked above; `class` is required (see below); omit `selection` (unless splitting a hunk) and `moveCounterpartId`. On a group: `id`, `title`, `order` and `changeIds` are required; add `rationale`; omit `summary`. A parent group (one with children) may have an empty `changeIds`; that is valid. `docs/schema/examples/prstory.example.json` shows every shape.
+
+8. Classify every change with `class`, so the reviewer can clear the low-risk ones first. Judge the hunk's own content, not its file or group:
+   - `trivial`: a reviewer needs no thought. Formatting or whitespace only, comment or typo fixes, import or using changes, pure renames and moves with no edits, generated or lock files, version bumps.
+   - `supporting`: needed but low-risk and routine. Tests, docs, configuration, wiring or registration, logging, straightforward plumbing, mechanical refactors that change no behaviour.
+   - `significant`: behaviour, contracts, data, security, error handling, concurrency, public API, migrations, anything a reviewer must understand to approve. Use it for any hunk that mixes mechanical and behavioural edits.
+   When unsure between two classes, pick the higher one. Missing a significant change is the costly mistake; over-flagging a trivial one is cheap. A test hunk that asserts a new behaviour is `supporting`; a test hunk that changes an existing expectation is `significant`.
 
 ## Loop
 
 1. Write the story to `<stories folder>/retro-<model-id>.json` (for example `retro-claude-sonnet-5-5.json`). Never overwrite another file in that folder; if the name exists, add `-2`, `-3`.
-2. Run `prtool validate` and `prtool coverage`.
-3. Fix every `INV-*` error and every uncovered or double-covered hunk, then rerun both.
+2. Run `prtool validate --require-class` and `prtool coverage`.
+3. Fix every `INV-*` and `PROFILE-CLASS` error and every uncovered or double-covered hunk, then rerun both.
 4. Stop when both are clean. Also stop after three rounds with no progress (the error set is no smaller than the previous round) and report exactly what is stuck.
 
 ## Producer fields
 
-Set `producer.kind` to `retroAuthor`, `producer.model` to your model ID (for example `claude-sonnet-5-5`), and `producer.promptVersion` to `retro-author/0.3.1` (this file's version; the schema requires `<name>/<semver>`). Set `generatedAt` to the current UTC time from the system clock (`date -u +%Y-%m-%dT%H:%M:%SZ`). Do not set `redactionPolicyVersion`.
+Set `producer.kind` to `retroAuthor`, `producer.model` to your model ID (for example `claude-sonnet-5-5`), and `producer.promptVersion` to `retro-author/0.4.0` (this file's version; the schema requires `<name>/<semver>`). Set `generatedAt` to the current UTC time from the system clock (`date -u +%Y-%m-%dT%H:%M:%SZ`). Do not set `redactionPolicyVersion`.
 
 ## Output
 
-Reply with the story path and the group list (titles, indented for nesting), and nothing else. If you stopped stuck, add one line per unresolved error. If you saw review comments, later commits or a review outcome (including one in the PR body), add one line saying so. Add one line saying how many unit texts you read with `--hunk` out of the total, because grouping from file names alone is a weaker result.
+Reply with the story path, the group list (titles, indented for nesting) and one line of class counts (trivial, supporting, significant), and nothing else. If you stopped stuck, add one line per unresolved error. If you saw review comments, later commits or a review outcome (including one in the PR body), add one line saying so. Add one line saying how many unit texts you read with `--hunk` out of the total, because grouping from file names alone is a weaker result.

@@ -39,26 +39,34 @@ internal static class ValidateCommand
         var snapshot = new Option<string?>("--snapshot") { Description = "Snapshot directory (fixtures/raw/<owner>/<repo>/<n>): supplies the diff, file contents and the prRef for INV-DIFF-3." };
         var diff = new Option<string?>("--diff") { Description = "Bare unified diff file, instead of a snapshot. INV-DIFF-3 is then not checked." };
 
+        var requireClass = new Option<bool>("--require-class") { Description = "With --story: also fail when any change has no class (trivial, supporting or significant). The retro-author needs this; the schema does not." };
+
         var command = new Command(Name, "Validate a PrStory or ReviewState against the schema and every INV-* rule. Exit 0 valid, 1 violations, 2 usage, I/O or internal error.");
         command.Options.Add(story);
         command.Options.Add(reviewState);
         command.Options.Add(snapshot);
         command.Options.Add(diff);
+        command.Options.Add(requireClass);
         command.SetAction(parseResult => Run(
             host,
-            new Request(parseResult.GetValue(story), parseResult.GetValue(reviewState), parseResult.GetValue(snapshot), parseResult.GetValue(diff)),
+            new Request(parseResult.GetValue(story), parseResult.GetValue(reviewState), parseResult.GetValue(snapshot), parseResult.GetValue(diff), parseResult.GetValue(requireClass)),
             parseResult.InvocationConfiguration.Output,
             parseResult.InvocationConfiguration.Error));
         return command;
     }
 
-    internal sealed record Request(string? Story, string? ReviewState, string? Snapshot, string? Diff);
+    internal sealed record Request(string? Story, string? ReviewState, string? Snapshot, string? Diff, bool RequireClass = false);
 
     internal static int Run(CliHost host, Request request, TextWriter output, TextWriter error)
     {
         if ((request.Story is null) == (request.ReviewState is null))
         {
             return Usage(error, "give exactly one of --story or --review-state.");
+        }
+
+        if (request.RequireClass && request.Story is null)
+        {
+            return Usage(error, "--require-class applies to --story only.");
         }
 
         if (request.Snapshot is not null && request.Diff is not null)
@@ -97,6 +105,21 @@ internal static class ValidateCommand
                 output.WriteLine(violation.ToString());
             }
 
+            // Profile check, only on a document the validator accepted (so the shape is known): a change with no class.
+            int unclassified = 0;
+            if (request.RequireClass && result.IsValid)
+            {
+                System.Text.Json.Nodes.JsonArray changes = System.Text.Json.Nodes.JsonNode.Parse(document)!["changes"]!.AsArray();
+                for (int i = 0; i < changes.Count; i++)
+                {
+                    if (changes[i]!["class"] is null)
+                    {
+                        unclassified++;
+                        output.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"PROFILE-CLASS /changes/{i}/class missing: set trivial, supporting or significant."));
+                    }
+                }
+            }
+
             // Every bare --diff story run, valid or not: the result never covers the snapshot binding.
             if (request.Story is not null && reader is null)
             {
@@ -108,13 +131,13 @@ internal static class ValidateCommand
                 error.WriteLine("note: INV-RS-3 was not checked (no --snapshot or --diff).");
             }
 
-            if (result.IsValid)
+            if (result.IsValid && unclassified == 0)
             {
                 output.WriteLine("ok: valid");
                 return 0;
             }
 
-            error.WriteLine($"{result.Violations.Count} violation(s).");
+            error.WriteLine($"{result.Violations.Count + unclassified} violation(s).");
             return ViolationsExitCode;
         }
         catch (Exception ex) when (ex is SnapshotException or IOException or UnauthorizedAccessException or ArgumentException)

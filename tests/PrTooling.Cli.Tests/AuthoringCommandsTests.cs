@@ -215,6 +215,32 @@ public sealed class AuthoringCommandsTests : IDisposable
     }
 
     [Fact]
+    public async Task Validate_require_class_fails_a_change_without_a_class_and_passes_when_all_have_one()
+    {
+        string snapshot = WriteSnapshot();
+        JsonObject story = ExampleStory();
+        string classified = WriteStory(story);
+
+        (int okExit, string okOut, _) = await RunAsync("validate", "--story", classified, "--snapshot", snapshot, "--require-class");
+        Assert.Equal(0, okExit);
+        Assert.Contains("ok: valid", okOut, StringComparison.Ordinal);
+
+        story["changes"]![0]!.AsObject().Remove("class");
+        string unclassified = WriteStory(story);
+
+        (int badExit, string badOut, string badErr) = await RunAsync("validate", "--story", unclassified, "--snapshot", snapshot, "--require-class");
+        Assert.Equal(1, badExit);
+        Assert.Contains("PROFILE-CLASS /changes/0/class", badOut, StringComparison.Ordinal);
+        Assert.DoesNotContain("ok: valid", badOut, StringComparison.Ordinal);
+        Assert.Contains("1 violation(s)", badErr, StringComparison.Ordinal);
+
+        // Without the flag an unclassified story is still valid (the schema allows it).
+        Assert.Equal(0, (await RunAsync("validate", "--story", unclassified, "--snapshot", snapshot)).ExitCode);
+        // The flag is for stories only.
+        Assert.Equal(2, (await RunAsync("validate", "--review-state", unclassified, "--require-class")).ExitCode);
+    }
+
+    [Fact]
     public async Task Render_puts_no_line_break_between_code_lines_which_would_double_space_them()
     {
         string snapshot = WriteSnapshot();
