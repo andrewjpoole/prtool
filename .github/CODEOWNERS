@@ -1,5 +1,5 @@
 # Code owners for dependency, build-supply-chain and repository-safety files
-# (M0-plan WI-01, threat model T-SC-1).
+# (supply-chain safety, see docs/safety.md).
 #
 # OWNER PENDING: the user has not yet named the GitHub account or team. Every
 # pattern uses the placeholder @OWNER-PENDING-USER-TO-NAME (user-approved for M0,
