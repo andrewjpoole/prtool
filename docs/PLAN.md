@@ -26,7 +26,7 @@ Why a retro-author: we only have merged PRs. The real author's reasoning is miss
 - Local web UI first. VS Code extension is a later spike for Exp 5 and 6.
 - CLI-first, no LLM client, no gateway, no credentials in prtool.
 - Benchmark repo and PR list stay private (`docs/private/`, gitignored).
-- Redaction deferred. May return as a filter in `prtool fetch`.
+- Redaction dropped for the PoC. If it returns, it would be a new filter in `prtool fetch`.
 - The PR body is passed through as fetched. No stripping of bot or AI text.
 - Working team: Gandalf, Gimli, Galadriel, Legolas. Reviews are advisory.
 
@@ -54,7 +54,6 @@ Each gets a line in `docs/experiments/README.md`. Time-box each. Record failures
 - Snapshot store: author-visible and evaluation-only partitions on disk.
 - `gh` wrapper with fail-fast auth check.
 - `prtool fetch` (on its own branch, not yet merged).
-- Redaction library (merged, now unused; see `docs/safety.md`).
 
 ## Next, in order
 
@@ -69,4 +68,3 @@ Each gets a line in `docs/experiments/README.md`. Time-box each. Record failures
 2. Where does a real authoring agent's `PrStory` live: on the PR branch, a PR comment or artefact, or a sidecar?
 3. Is posting tours back to GitHub as review comments in scope, or viewer-only?
 4. Who can be reviewers in a small user study?
-5. Does the redaction code get removed, or kept for a later `fetch` filter?
