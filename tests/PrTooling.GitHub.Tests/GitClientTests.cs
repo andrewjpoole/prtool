@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using PrTooling.GitHub.Git;
 using PrTooling.GitHub.Processes;
 
@@ -87,17 +88,53 @@ public sealed class GitClientTests
     }
 
     [Fact]
-    public async Task Environment_drops_trace_and_config_injection_variables()
+    public async Task The_child_inherits_only_the_allowlisted_variables_and_prtool_sets_prompt_protocol_and_locale()
     {
         FakeProcessRunner runner = Ok();
         await Client(runner).FetchAsync(Session(), TestContext.Current.CancellationToken);
-        IReadOnlyDictionary<string, string?> env = runner.Requests.Single().Environment;
-        foreach (string name in new[] { "GIT_TRACE", "GIT_TRACE_CURL", "GIT_CURL_VERBOSE", "GIT_CONFIG_PARAMETERS", "GIT_EXTERNAL_DIFF", "GIT_DIR" })
+        ProcessRequest request = runner.Requests.Single();
+
+        // The inherited environment is an allowlist: nothing outside it reaches git.
+        Assert.NotNull(request.InheritedAllowlist);
+        Assert.Same(GitClient.InheritedEnvironment, request.InheritedAllowlist);
+        Assert.Contains("PATH", request.InheritedAllowlist);
+        Assert.Contains("GIT_CONFIG_GLOBAL", request.InheritedAllowlist);
+        Assert.DoesNotContain(request.InheritedAllowlist, e => e.StartsWith("GIT_TRACE", StringComparison.Ordinal));
+        foreach (string name in new[] { "GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_EXTERNAL_DIFF", "GIT_EXEC_PATH", "GIT_SSL_NO_VERIFY", "GIT_SSL_CAINFO", "GIT_CURL_VERBOSE", "GIT_NAMESPACE" })
         {
-            Assert.True(env.ContainsKey(name) && env[name] is null, name);
+            Assert.DoesNotContain(name, request.InheritedAllowlist);
         }
 
-        Assert.Equal("https", env["GIT_ALLOW_PROTOCOL"]);
+        // Every GIT_ entry in the allowlist is a user-configuration or credential variable, listed on purpose.
+        Assert.Equal(
+            ["GIT_ASKPASS", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM"],
+            request.InheritedAllowlist.Where(e => e.StartsWith("GIT_", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray());
+
+        // What prtool sets (applied over the allowlisted environment).
+        Assert.Equal("0", request.Environment["GIT_TERMINAL_PROMPT"]);
+        Assert.Equal("https", request.Environment["GIT_ALLOW_PROTOCOL"]);
+        Assert.Equal("C", request.Environment["LC_ALL"]);
+        Assert.DoesNotContain(request.Environment, kv => kv.Value is null);
+    }
+
+    [Theory]
+    [InlineData("git version 2.43.9", false)]
+    [InlineData("git version 2.44.0", true)]
+    [InlineData("git version 2.9.5", false)]
+    [InlineData("git version 3.0.0", true)]
+    public async Task A_git_older_than_2_44_fails_closed_with_a_clear_message(string output, bool supported)
+    {
+        Task<string> version = Client(Ok(output + "\n")).VersionAsync(TestContext.Current.CancellationToken);
+        if (supported)
+        {
+            Assert.NotEmpty(await version);
+            return;
+        }
+
+        GitException ex = await Assert.ThrowsAsync<GitException>(() => version);
+        Assert.Equal(GitFailureKind.UnsupportedVersion, ex.Kind);
+        Assert.Contains("2.44", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("upgrade git", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -117,6 +154,8 @@ public sealed class GitClientTests
         "config user.name x",
         "submodule update",
         "--version --build-options",
+        "show " + "2222222222222222222222222222222222222222:a.txt",
+        "rev-parse --verify 2222222222222222222222222222222222222222",
     ];
 
     [Theory]
@@ -169,6 +208,8 @@ public sealed class GitClientTests
     [InlineData("blob", ThirdSha + ":a.txt")]
     [InlineData("blob", "a.txt")]
     [InlineData("-p", HeadSha + ":a.txt")]
+    [InlineData("-s", HeadSha + ":a.txt")]
+    [InlineData("-t", HeadSha + ":a.txt")]
     public void A_read_that_names_a_third_sha_or_an_unlisted_form_is_refused(string mode, string target)
     {
         GitSession s = Session();
@@ -192,7 +233,6 @@ public sealed class GitClientTests
     {
         GitSession s = Session();
         Assert.Null(GitArgumentPolicy.Check(GitArgumentPolicy.CatBlobArguments(s, BaseSha, "src/a.cs"), s));
-        Assert.Null(GitArgumentPolicy.Check(GitArgumentPolicy.RevParseTreeArguments(s, HeadSha), s));
         Assert.Null(GitArgumentPolicy.Check(GitArgumentPolicy.DiffArguments(s), s));
         Assert.Null(GitArgumentPolicy.Check(GitArgumentPolicy.VersionArguments, null));
     }
@@ -202,7 +242,7 @@ public sealed class GitClientTests
     {
         GitSession s = Session();
         Assert.NotNull(GitArgumentPolicy.Check(["--git-dir=" + s.RepositoryDirectory, "diff", BaseSha, HeadSha], s));
-        Assert.NotNull(GitArgumentPolicy.Check(["-c", "core.hooksPath=/elsewhere", "--git-dir=" + s.RepositoryDirectory, "rev-parse", "--verify", HeadSha], s));
+        Assert.NotNull(GitArgumentPolicy.Check(["-c", "core.hooksPath=/elsewhere", "--git-dir=" + s.RepositoryDirectory, "cat-file", "blob", HeadSha + ":a.txt"], s));
     }
 
     [Fact]
@@ -223,10 +263,14 @@ public sealed class GitClientTests
     [Fact]
     public async Task Stderr_is_redacted_in_the_failure_message()
     {
-        string stderr = "fatal: could not read from ghp_abcdefghijklmnopqrstuvwxyz0123456789";
-        FakeProcessRunner runner = FakeProcessRunner.Returning(exitCode: 128, stderr: stderr);
+        // Assembled at run time: no token-shaped literal is committed.
+        const string Alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        string value = "ghp_" + new string([.. Enumerable.Range(0, 36).Select(_ => Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)])]);
+        FakeProcessRunner runner = FakeProcessRunner.Returning(exitCode: 128, stderr: "fatal: could not read from " + value);
         GitException ex = await Assert.ThrowsAsync<GitException>(() => Client(runner).FetchAsync(Session(), TestContext.Current.CancellationToken));
         Assert.Equal(GitFailureKind.Failed, ex.Kind);
+        Assert.DoesNotContain(value, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(value[4..], ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("ghp_", ex.Message, StringComparison.Ordinal);
     }
 

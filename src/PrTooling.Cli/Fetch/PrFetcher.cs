@@ -115,6 +115,14 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
             error.WriteLine($"note: {notStored} touched path(s) were not stored (submodule, not a blob, or binary content).");
         }
 
+        // 8. The head must not have moved while the fetch ran; otherwise the lists, diff and files may mix two heads.
+        string recheckText = await gh.ApiGetAsync(repository, "/pulls/" + n, cancellationToken).ConfigureAwait(false);
+        string headAtEnd = ReadPull(recheckText).Head;
+        if (!string.Equals(headAtEnd, headSha, StringComparison.Ordinal))
+        {
+            throw FetchFailure.Incomplete($"the pull request head moved from {headSha} to {headAtEnd} while it was being fetched; nothing was written; run the fetch again.");
+        }
+
         var input = new SnapshotInput
         {
             PrRef = new PrRef { Owner = repository.Owner, Repo = repository.Repo, Number = reference.Number, BaseSha = mergeBase, HeadSha = headSha },

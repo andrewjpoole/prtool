@@ -30,9 +30,6 @@ public static class GitArgumentPolicy
     public static string[] CatBlobArguments(GitSession s, string sha, string path) =>
         [.. Prefix(s, true), "cat-file", "blob", sha + ":" + path];
 
-    public static string[] RevParseTreeArguments(GitSession s, string sha) =>
-        [.. Prefix(s, true), "rev-parse", "--verify", sha + "^{tree}"];
-
     /// <summary>Returns null when the argument list is allowed, otherwise a one-line reason.</summary>
     public static string? Check(IReadOnlyList<string> arguments, GitSession? session)
     {
@@ -86,27 +83,17 @@ public static class GitArgumentPolicy
                 ? null
                 : "git diff must be the fixed recipe between exactly the two fetched SHAs",
             "cat-file" => CheckCatFile(rest, session),
-            "show" => rest.Count == 2 && IsFetchedObject(rest[1], session, treeOk: false) ? null : "git show takes exactly <sha>:<path> of a fetched SHA",
-            "rev-parse" => rest.Count == 3 && rest[1] == "--verify" && IsFetchedObject(rest[2], session, treeOk: true)
-                ? null
-                : "git rev-parse takes exactly --verify <sha> or <sha>^{tree} of a fetched SHA",
             _ => $"'git {Truncate(rest[0])}' is not a read-only git command prtool allows",
         };
     }
 
     private static string? CheckCatFile(IReadOnlyList<string> rest, GitSession session) =>
-        rest.Count == 3 && rest[1] is "blob" or "-s" or "-t" && IsFetchedObject(rest[2], session, treeOk: false)
+        rest.Count == 3 && rest[1] == "blob" && IsFetchedBlob(rest[2], session)
             ? null
-            : "git cat-file takes exactly blob|-s|-t <sha>:<path> of a fetched SHA";
+            : "git cat-file takes exactly blob <sha>:<path> of a fetched SHA";
 
-    private static bool IsFetchedObject(string value, GitSession session, bool treeOk)
+    private static bool IsFetchedBlob(string value, GitSession session)
     {
-        if (treeOk && (value == session.BaseSha || value == session.HeadSha
-            || value == session.BaseSha + "^{tree}" || value == session.HeadSha + "^{tree}"))
-        {
-            return true;
-        }
-
         int colon = value.IndexOf(':', StringComparison.Ordinal);
         if (colon != 40)
         {

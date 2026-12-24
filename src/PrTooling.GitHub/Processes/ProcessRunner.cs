@@ -35,6 +35,17 @@ public sealed class ProcessRunner : IProcessRunner
             startInfo.ArgumentList.Add(argument);
         }
 
+        if (request.InheritedAllowlist is { } allowlist)
+        {
+            foreach (string name in startInfo.Environment.Keys.ToList())
+            {
+                if (!IsAllowed(name, allowlist))
+                {
+                    startInfo.Environment.Remove(name);
+                }
+            }
+        }
+
         foreach ((string name, string? value) in request.Environment)
         {
             if (value is null)
@@ -95,6 +106,21 @@ public sealed class ProcessRunner : IProcessRunner
 
             return new ProcessResult(ProcessOutcome.TimedOut, -1, output.Text, error.Text);
         }
+    }
+
+    private static bool IsAllowed(string name, IReadOnlyCollection<string> allowlist)
+    {
+        foreach (string entry in allowlist)
+        {
+            if (entry.EndsWith('*')
+                ? name.StartsWith(entry.AsSpan(0, entry.Length - 1), StringComparison.OrdinalIgnoreCase)
+                : string.Equals(name, entry, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void Kill(Process process)

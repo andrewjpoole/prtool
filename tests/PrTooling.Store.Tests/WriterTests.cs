@@ -186,29 +186,15 @@ public sealed class WriterTests
     }
 
     [Fact]
-    public void The_author_visible_body_has_the_Bugbot_block_stripped_and_the_raw_body_keeps_it()
+    public void The_PR_body_is_passed_through_as_fetched_with_nothing_stripped()
     {
-        string body = "Summary.\n\n<!-- CURSOR_SUMMARY -->\nBot text.\n<!-- /CURSOR_SUMMARY -->";
+        // User ruling: no block, bot summary or marker is removed from the body, in either partition.
+        string body = "Summary.\n\n<!-- CURSOR_SUMMARY -->\nBot text.\n<!-- /CURSOR_SUMMARY -->\n\nTail.";
         using var temp = new TempDir();
         SnapshotWriteResult result = SnapshotWriter.Write(temp.Raw, Synthetic.Input(pullRequest: Synthetic.PullRequest(body)));
 
-        Assert.Equal("Summary.", Synthetic.ReadJson(Path.Combine(result.SnapshotDirectory, "author-visible/pr.json")).GetProperty("body").GetString());
+        Assert.Equal(body, Synthetic.ReadJson(Path.Combine(result.SnapshotDirectory, "author-visible/pr.json")).GetProperty("body").GetString());
         Assert.Equal(body, Synthetic.ReadJson(Path.Combine(result.SnapshotDirectory, "eval-only/pr-raw.json")).GetProperty("body").GetString());
-        Assert.Equal(Partition.BugbotStripOutcome.Stripped, result.Bugbot);
-    }
-
-    [Fact]
-    public void An_unrecognised_Bugbot_shape_writes_a_null_author_visible_body_and_the_raw_body_keeps_it()
-    {
-        // Faramir WI-06 B1 probe, end to end: nothing of the body reaches author-visible/pr.json.
-        string body = "pre <!-- CURSOR_SUMMARY --> s1 <!-- /CURSOR_SUMMARY --> LEAK_MID <!-- /CURSOR_SUMMARY --> tail";
-        using var temp = new TempDir();
-        SnapshotWriteResult result = SnapshotWriter.Write(temp.Raw, Synthetic.Input(pullRequest: Synthetic.PullRequest(body)));
-
-        Assert.Equal(System.Text.Json.JsonValueKind.Null, Synthetic.ReadJson(Path.Combine(result.SnapshotDirectory, "author-visible/pr.json")).GetProperty("body").ValueKind);
-        Assert.DoesNotContain("LEAK_MID", File.ReadAllText(Path.Combine(result.SnapshotDirectory, "author-visible/pr.json")), StringComparison.Ordinal);
-        Assert.Equal(body, Synthetic.ReadJson(Path.Combine(result.SnapshotDirectory, "eval-only/pr-raw.json")).GetProperty("body").GetString());
-        Assert.Equal(Partition.BugbotStripOutcome.Unrecognised, result.Bugbot);
     }
 
     [Theory]

@@ -14,8 +14,7 @@ public sealed record SnapshotWriteResult(
     string SnapshotDirectory,
     ReviewCutoff Cutoff,
     int AuthorVisibleCommits,
-    int EvalOnlyCommits,
-    BugbotStripOutcome Bugbot);
+    int EvalOnlyCommits);
 
 /// <summary>
 /// Writes one snapshot under <c>fixtures/raw/&lt;owner&gt;/&lt;repo&gt;/&lt;n&gt;/</c> (M0-plan WI-06).
@@ -25,7 +24,7 @@ public sealed record SnapshotWriteResult(
 /// <item>GitHub responses are projected onto the snapshot field allowlist (positive projection).</item>
 /// <item>Commits are partitioned by the post-review rule into <c>author-visible/commits.json</c>
 /// and <c>eval-only/post-review-commits.json</c>.</item>
-/// <item>The author-visible PR body has the Bugbot block stripped; <c>eval-only/pr-raw.json</c> keeps it.</item>
+/// <item>The PR body is passed through as fetched: <c>author-visible/pr.json</c> and <c>eval-only/pr-raw.json</c> hold the same text.</item>
 /// <item>The snapshot is written into a 0700 staging directory beside its final place and renamed
 /// into place only when complete, so a failure leaves no partial snapshot. An existing snapshot is
 /// replaced only when the caller passes <c>replaceExisting</c> (<c>prtool fetch --force</c>): the old
@@ -127,15 +126,14 @@ public static class SnapshotWriter
             throw;
         }
 
-        return new SnapshotWriteResult(final, built.Cutoff, built.AuthorVisibleCommits, built.EvalOnlyCommits, built.Bugbot);
+        return new SnapshotWriteResult(final, built.Cutoff, built.AuthorVisibleCommits, built.EvalOnlyCommits);
     }
 
     private sealed record Built(
         List<(string Relative, byte[] Bytes)> Files,
         ReviewCutoff Cutoff,
         int AuthorVisibleCommits,
-        int EvalOnlyCommits,
-        BugbotStripOutcome Bugbot);
+        int EvalOnlyCommits);
 
     private static Built Build(SnapshotInput input)
     {
@@ -148,7 +146,7 @@ public static class SnapshotWriter
         var files = new List<(string Relative, string Partition, byte[] Bytes)>();
         IReadOnlyDictionary<string, FieldProjection> lists = SnapshotFieldAllowlist.Files;
 
-        // Pull request: author-visible title and Bugbot-stripped body; eval-only raw.
+        // Pull request: author-visible title and body, as fetched; eval-only raw.
         using JsonDocument pr = StoreJson.Parse(input.PullRequestJson, "the pull request response");
         if (pr.RootElement.ValueKind != JsonValueKind.Object)
         {
@@ -156,23 +154,12 @@ public static class SnapshotWriter
         }
 
         int declaredCommits = RequireCount(pr.RootElement, "commits");
-        string? body = pr.RootElement.TryGetProperty("body", out JsonElement bodyElement)
-            ? bodyElement.ValueKind switch
-            {
-                JsonValueKind.String => bodyElement.GetString(),
-                JsonValueKind.Null => null,
-                _ => throw new SnapshotException("refused: author-visible/pr.json $.body is not a string."),
-            }
-            : null;
-        BugbotStripOutcome bugbot = BugbotStripOutcome.NoBlock;
-        if (body is { } rawBody)
+        if (pr.RootElement.TryGetProperty("body", out JsonElement bodyElement) && bodyElement.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
         {
-            // An unrecognised marker shape gives a null body: nothing of it is author-visible.
-            (body, bugbot) = BugbotBlock.Strip(rawBody);
+            throw new SnapshotException("refused: author-visible/pr.json $.body is not a string.");
         }
 
-        var replaceBody = new Dictionary<string, string?>(StringComparer.Ordinal) { ["body"] = body };
-        Add(files, SnapshotFieldAllowlist.PrJson, w => lists[SnapshotFieldAllowlist.PrJson].Write(w, pr.RootElement, SnapshotFieldAllowlist.PrJson, replaceBody));
+        Add(files, SnapshotFieldAllowlist.PrJson, w => lists[SnapshotFieldAllowlist.PrJson].Write(w, pr.RootElement, SnapshotFieldAllowlist.PrJson));
         Add(files, SnapshotFieldAllowlist.PrRawJson, w => lists[SnapshotFieldAllowlist.PrRawJson].Write(w, pr.RootElement, SnapshotFieldAllowlist.PrRawJson));
 
         // Reviews, inline comments, then the post-review cutoff.
@@ -252,7 +239,7 @@ public static class SnapshotWriter
         var output = new List<(string, byte[])>(files.Count + 1);
         output.AddRange(files.Select(f => (f.Relative, f.Bytes)));
         output.Add((SnapshotLayout.Manifest, manifest));
-        return new Built(output, cutoff, authorVisible.Count, evalOnly.Count, bugbot);
+        return new Built(output, cutoff, authorVisible.Count, evalOnly.Count);
     }
 
     private static byte[] WriteManifest(SnapshotInput input, ReviewCutoff cutoff, byte[] diff, List<(string Relative, string Partition, byte[] Bytes)> files, List<(DateTimeOffset CreatedAt, int CommitsAtOrBefore)> timeline) =>

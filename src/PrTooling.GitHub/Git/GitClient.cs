@@ -13,30 +13,39 @@ namespace PrTooling.GitHub.Git;
 /// </summary>
 public sealed partial class GitClient
 {
+    /// <summary>The oldest git whose lazy-fetch guard (<c>GIT_NO_LAZY_FETCH</c>) prtool relies on.</summary>
+    public static Version MinimumVersion { get; } = new(2, 44);
+
     /// <summary>
-    /// Environment changes. No prompt, https only, no tracing (trace output can carry request headers),
-    /// and no variable that could add configuration, an external diff or another repository.
+    /// The only variables the git child inherits from prtool's environment (an allowlist: every other
+    /// inherited variable is dropped, including every <c>GIT_*</c> variable not listed here). They
+    /// are what a normal credential setup and network need: <c>PATH</c>, the home and temp
+    /// directories, <c>GIT_CONFIG_GLOBAL</c>/<c>GIT_CONFIG_SYSTEM</c>/<c>GIT_CONFIG_NOSYSTEM</c>
+    /// (the user's own git configuration and so their credential helper), the credential
+    /// variables of gh and of Git Credential Manager (<c>GCM_*</c>) and <c>GIT_ASKPASS</c>, proxy and
+    /// CA-bundle variables. prtool reads none of them and logs none of their values. The user's
+    /// global and system git configuration is trusted as the user's own; it is not sanitised here.
+    /// </summary>
+    public static IReadOnlyCollection<string> InheritedEnvironment { get; } =
+    [
+        "PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TMP", "TEMP",
+        "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR",
+        "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SystemRoot", "ProgramData", "HOMEDRIVE", "HOMEPATH",
+        "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM", "GIT_ASKPASS",
+        "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR", "GCM_*",
+        "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE",
+    ];
+
+    /// <summary>
+    /// Variables prtool sets on the git child: no prompt, https only, a fixed locale. Tracing and
+    /// repository, config and diff overrides are absent because they are not on
+    /// <see cref="InheritedEnvironment"/>.
     /// </summary>
     public static IReadOnlyDictionary<string, string?> ChildEnvironment { get; } = new Dictionary<string, string?>(StringComparer.Ordinal)
     {
         ["GIT_TERMINAL_PROMPT"] = "0",
         ["GIT_ALLOW_PROTOCOL"] = "https",
         ["LC_ALL"] = "C",
-        ["GIT_DIR"] = null,
-        ["GIT_WORK_TREE"] = null,
-        ["GIT_INDEX_FILE"] = null,
-        ["GIT_OBJECT_DIRECTORY"] = null,
-        ["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = null,
-        ["GIT_CONFIG_PARAMETERS"] = null,
-        ["GIT_CONFIG_COUNT"] = null,
-        ["GIT_EXTERNAL_DIFF"] = null,
-        ["GIT_DIFF_OPTS"] = null,
-        ["GIT_TRACE"] = null,
-        ["GIT_TRACE2"] = null,
-        ["GIT_TRACE_PACKET"] = null,
-        ["GIT_TRACE_CURL"] = null,
-        ["GIT_TRACE_CURL_NO_DATA"] = null,
-        ["GIT_CURL_VERBOSE"] = null,
     };
 
     private readonly IProcessRunner _runner;
@@ -53,12 +62,28 @@ public sealed partial class GitClient
         _redactor = redactor;
     }
 
-    /// <summary>The numeric part of <c>git --version</c>, for example <c>2.47.1</c>.</summary>
+    /// <summary>
+    /// The numeric part of <c>git --version</c>, for example <c>2.47.1</c>. Fails closed when git is
+    /// older than <see cref="MinimumVersion"/> (the lazy-fetch guard needs 2.44).
+    /// </summary>
     public async Task<string> VersionAsync(CancellationToken cancellationToken)
     {
         string text = (await RunAsync(GitArgumentPolicy.VersionArguments, null, noLazyFetch: true, cancellationToken).ConfigureAwait(false)).Trim();
         Match match = VersionPattern().Match(text);
-        return match.Success ? match.Groups["v"].Value : throw new GitException(GitFailureKind.InvalidOutput, "git --version returned output prtool cannot read.");
+        if (!match.Success)
+        {
+            throw new GitException(GitFailureKind.InvalidOutput, "git --version returned output prtool cannot read.");
+        }
+
+        string version = match.Groups["v"].Value;
+        if (!Version.TryParse(version, out Version? parsed) || parsed < MinimumVersion)
+        {
+            throw new GitException(
+                GitFailureKind.UnsupportedVersion,
+                $"git {version} is older than the minimum prtool supports ({MinimumVersion}); upgrade git to use the truncated-diff fallback. Nothing was fetched.");
+        }
+
+        return version;
     }
 
     public Task InitBareAsync(GitSession session, CancellationToken cancellationToken) =>
@@ -130,7 +155,7 @@ public sealed partial class GitClient
             environment["GIT_NO_LAZY_FETCH"] = "1";
         }
 
-        var request = new ProcessRequest(_options.ExecutablePath, [.. arguments], environment, _options.Timeout, _options.MaxOutputBytes);
+        var request = new ProcessRequest(_options.ExecutablePath, [.. arguments], environment, _options.Timeout, _options.MaxOutputBytes, InheritedEnvironment);
         ProcessResult result = await _runner.RunAsync(request, cancellationToken).ConfigureAwait(false);
         switch (result.Outcome)
         {
@@ -159,7 +184,7 @@ public sealed partial class GitClient
 
         foreach (string a in arguments)
         {
-            if (a is "init" or "fetch" or "diff" or "cat-file" or "show" or "rev-parse")
+            if (a is "init" or "fetch" or "diff" or "cat-file")
             {
                 return a;
             }
@@ -194,6 +219,7 @@ public enum GitFailureKind
     OutputTooLarge,
     Failed,
     InvalidOutput,
+    UnsupportedVersion,
 }
 
 /// <summary>A git call failed. The message is one line; any stderr in it went through the stderr redactor.</summary>

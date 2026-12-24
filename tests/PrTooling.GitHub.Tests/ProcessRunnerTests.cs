@@ -42,6 +42,34 @@ public sealed class ProcessRunnerTests
     }
 
     [Fact]
+    public async Task An_inherited_allowlist_drops_every_other_inherited_variable_and_keeps_exact_and_prefix_matches()
+    {
+        string env = Tool("env");
+        const string Prefixed = "GCM_PRTOOL_TEST_KEPT";
+        const string Dropped = "PRTOOL_TEST_DROPPED";
+        Environment.SetEnvironmentVariable(Prefixed, "kept");
+        Environment.SetEnvironmentVariable(Dropped, "dropped");
+        try
+        {
+            var request = new ProcessRequest(env, [], new Dictionary<string, string?> { ["PRTOOL_TEST_SET"] = "1" }, TimeSpan.FromSeconds(30), 1024 * 1024, ["PATH", "GCM_*"]);
+            ProcessResult result = await new ProcessRunner().RunAsync(request, Ct);
+
+            string[] names = [.. result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l[..l.IndexOf('=', StringComparison.Ordinal)])];
+            Assert.Contains("PATH", names);
+            Assert.Contains(Prefixed, names);
+            Assert.Contains("PRTOOL_TEST_SET", names);
+            Assert.DoesNotContain(Dropped, names);
+            Assert.DoesNotContain("HOME", names);
+            Assert.All(names, n => Assert.True(n is "PATH" or "PRTOOL_TEST_SET" || n.StartsWith("GCM_", StringComparison.Ordinal) || n is "PWD" or "_" or "SHLVL" or "OLDPWD", n));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(Prefixed, null);
+            Environment.SetEnvironmentVariable(Dropped, null);
+        }
+    }
+
+    [Fact]
     public async Task A_process_past_its_timeout_is_killed()
     {
         string sleep = Tool("sleep");

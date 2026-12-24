@@ -65,10 +65,9 @@ internal sealed partial class FieldProjection
     public static FieldProjection ArrayOfObjects(IReadOnlyList<string> paths) => new(rootIsArray: true, paths);
 
     /// <summary>
-    /// Writes the projection of <paramref name="source"/>. <paramref name="replaceLeaf"/> may replace
-    /// the string value at a top-level leaf path (used for the Bugbot-stripped <c>body</c> of pr.json).
+    /// Writes the projection of <paramref name="source"/>.
     /// </summary>
-    public void Write(Utf8JsonWriter writer, JsonElement source, string file, IReadOnlyDictionary<string, string?>? replaceLeaf = null)
+    public void Write(Utf8JsonWriter writer, JsonElement source, string file)
     {
         if (RootIsArray)
         {
@@ -86,7 +85,7 @@ internal sealed partial class FieldProjection
                     throw Refused(file, $"$[{index}]", "an element is not an object");
                 }
 
-                WriteObject(writer, element, _root, file, $"$[{index}]", replaceLeaf: null);
+                WriteObject(writer, element, _root, file, $"$[{index}]");
                 index++;
             }
 
@@ -99,7 +98,7 @@ internal sealed partial class FieldProjection
             throw Refused(file, "$", "the root is not an object");
         }
 
-        WriteObject(writer, source, _root, file, "$", replaceLeaf);
+        WriteObject(writer, source, _root, file, "$");
     }
 
     /// <summary>Projects one root array element (for files whose rows are chosen by the caller, such as commits).</summary>
@@ -119,7 +118,7 @@ internal sealed partial class FieldProjection
                 throw Refused(file, $"$[{index}]", "an element is not an object");
             }
 
-            WriteObject(writer, element, _root, file, $"$[{index}]", replaceLeaf: null);
+            WriteObject(writer, element, _root, file, $"$[{index}]");
             index++;
         }
 
@@ -131,28 +130,13 @@ internal sealed partial class FieldProjection
         JsonElement source,
         Node node,
         string file,
-        string at,
-        IReadOnlyDictionary<string, string?>? replaceLeaf)
+        string at)
     {
         writer.WriteStartObject();
         foreach (Node child in node.Children)
         {
             string childAt = at + "." + child.Name;
             writer.WritePropertyName(child.Name);
-            if (replaceLeaf is not null && child.Children.Count == 0 && !child.IsArray && replaceLeaf.TryGetValue(child.Name, out string? replacement))
-            {
-                if (replacement is null)
-                {
-                    writer.WriteNullValue();
-                }
-                else
-                {
-                    writer.WriteStringValue(replacement);
-                }
-
-                continue;
-            }
-
             if (!source.TryGetProperty(child.Name, out JsonElement value) || value.ValueKind == JsonValueKind.Null)
             {
                 writer.WriteNullValue();
@@ -185,7 +169,7 @@ internal sealed partial class FieldProjection
                 }
                 else if (element.ValueKind == JsonValueKind.Object)
                 {
-                    WriteObject(writer, element, node, file, elementAt, replaceLeaf: null);
+                    WriteObject(writer, element, node, file, elementAt);
                 }
                 else
                 {
@@ -210,7 +194,7 @@ internal sealed partial class FieldProjection
             throw Refused(file, at, "expected an object");
         }
 
-        WriteObject(writer, value, node, file, at, replaceLeaf: null);
+        WriteObject(writer, value, node, file, at);
     }
 
     private static void WriteScalar(Utf8JsonWriter writer, JsonElement value, string file, string at)

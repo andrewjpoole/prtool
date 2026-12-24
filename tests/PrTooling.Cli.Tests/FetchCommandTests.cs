@@ -15,6 +15,7 @@ namespace PrTooling.Cli.Tests;
 /// touches the network.
 /// </summary>
 [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+[Collection(Configuration.ProcessCurrentDirectoryGroup.Name)]
 public sealed class FetchCommandTests : IDisposable
 {
     private const string Repo = "example-org/example-repo";
@@ -93,16 +94,24 @@ public sealed class FetchCommandTests : IDisposable
         public string GitDiff { get; init; } = TwoFileDiff;
 
         public bool Authenticated { get; init; } = true;
+
+        /// <summary>Return the commits as two pages written back to back (<c>][</c>), as gh --paginate does.</summary>
+        public bool PagedCommits { get; init; }
+
+        /// <summary>The head SHA the second read of pulls/{n} reports (null: unchanged).</summary>
+        public string? HeadAtEnd { get; init; }
     }
+
+    private int _pullReads;
 
     private static ProcessResult Ok(string stdout) => new(ProcessOutcome.Exited, 0, stdout, string.Empty);
 
     private static ProcessResult Fail(int code, string stderr = "boom") => new(ProcessOutcome.Exited, code, string.Empty, stderr);
 
-    private static string Commits(int count)
+    private static string Commits(int count, int start = 0)
     {
         var array = new JsonArray();
-        for (int i = 0; i < count; i++)
+        for (int i = start; i < start + count; i++)
         {
             array.Add(new JsonObject
             {
@@ -119,7 +128,7 @@ public sealed class FetchCommandTests : IDisposable
         return array.ToJsonString();
     }
 
-    private static ProcessResult Handle(Scenario s, ProcessRequest r)
+    private ProcessResult Handle(Scenario s, ProcessRequest r)
     {
         string args = string.Join(' ', r.Arguments);
         if (r.FileName.EndsWith("/git", StringComparison.Ordinal))
@@ -168,7 +177,7 @@ public sealed class FetchCommandTests : IDisposable
                 ["body"] = "An example.",
                 ["commits"] = s.CommitsReported,
                 ["changed_files"] = s.ChangedFiles,
-                ["head"] = new JsonObject { ["sha"] = HeadSha },
+                ["head"] = new JsonObject { ["sha"] = ++_pullReads > 1 && s.HeadAtEnd is not null ? s.HeadAtEnd : HeadSha },
                 ["base"] = new JsonObject { ["sha"] = BaseTip },
             }.ToJsonString());
         }
@@ -180,7 +189,7 @@ public sealed class FetchCommandTests : IDisposable
 
         if (tail.StartsWith("/pulls/7/commits", StringComparison.Ordinal))
         {
-            return Ok(Commits(s.CommitsReturned));
+            return Ok(s.PagedCommits ? Commits(1) + Commits(1, start: 1) : Commits(s.CommitsReturned));
         }
 
         if (tail.StartsWith("/pulls/7/reviews", StringComparison.Ordinal) || tail.StartsWith("/pulls/7/comments", StringComparison.Ordinal) || tail.StartsWith("/issues/7/comments", StringComparison.Ordinal))
@@ -207,14 +216,10 @@ public sealed class FetchCommandTests : IDisposable
         return Fail(1, "unexpected endpoint");
     }
 
-    private async Task<(int ExitCode, string Output, string Error, FakeProcessRunner Runner)> RunAsync(Scenario scenario, string reference = "example-org/example-repo#7", bool force = false, CliHost? hostOverride = null)
+    private async Task<(int ExitCode, string Output, string Error, FakeProcessRunner Runner)> RunAsync(Scenario scenario, string reference = "example-org/example-repo#7", bool force = false, string? currentDirectory = null)
     {
         var runner = new FakeProcessRunner(r => Handle(scenario, r));
-        CliHost host = (hostOverride ?? _tree.Host(runner, _tree.Root)) with { Clock = new Clock(() => _now) };
-        if (hostOverride is not null)
-        {
-            host = host with { ProcessRunner = runner };
-        }
+        CliHost host = _tree.Host(runner, currentDirectory ?? _tree.Root) with { Clock = new Clock(() => _now) };
 
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -422,5 +427,64 @@ public sealed class FetchCommandTests : IDisposable
         Assert.True(File.Exists(Path.Combine(SnapshotDirectory, "eval-only", "reviews.json")));
         Assert.True(File.Exists(Path.Combine(SnapshotDirectory, "eval-only", "post-review-commits.json")));
         Assert.Equal(JsonValueKind.Null, Manifest().GetProperty("firstReviewAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task Paginated_lists_are_read_with_paginate_never_slurp_and_back_to_back_pages_are_joined()
+    {
+        (int exit, _, _, FakeProcessRunner runner) = await RunAsync(new Scenario { PagedCommits = true });
+
+        Assert.Equal(0, exit);
+        ProcessRequest[] commitReads = [.. runner.Requests.Where(r => r.Arguments.Count > 1 && r.Arguments[0] == "api" && r.Arguments[1].Contains("/pulls/7/commits", StringComparison.Ordinal))];
+        ProcessRequest read = Assert.Single(commitReads);
+        Assert.Contains("--paginate", read.Arguments);
+        Assert.DoesNotContain(runner.Requests.SelectMany(r => r.Arguments), a => a.Contains("--slurp", StringComparison.Ordinal));
+
+        // Both pages reached the snapshot: the first page's commit and the second page's.
+        string commits = File.ReadAllText(Path.Combine(SnapshotDirectory, "author-visible", "commits.json"));
+        Assert.Contains(0.ToString("x40", System.Globalization.CultureInfo.InvariantCulture), commits, StringComparison.Ordinal);
+        Assert.Contains(1.ToString("x40", System.Globalization.CultureInfo.InvariantCulture), commits, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_snapshot_root_is_the_canonical_solution_root_whatever_the_current_directory_is()
+    {
+        string elsewhere = ConfigTestTree.CreatePrivateDirectory(Path.Combine(_tree.Root, "elsewhere"));
+        string decoyRaw = ConfigTestTree.CreatePrivateDirectory(Path.Combine(elsewhere, "fixtures", "raw"));
+        string original = Directory.GetCurrentDirectory();
+        Directory.SetCurrentDirectory(elsewhere);
+        try
+        {
+            Assert.Equal("elsewhere", Path.GetFileName(Directory.GetCurrentDirectory()));
+
+            (int exit, _, _, _) = await RunAsync(new Scenario(), currentDirectory: Directory.GetCurrentDirectory());
+
+            Assert.Equal(0, exit);
+            Assert.True(File.Exists(Path.Combine(SnapshotDirectory, "manifest.json")));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(decoyRaw));
+            Assert.False(Directory.Exists(Path.Combine(elsewhere, ".prtool")));
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(original);
+        }
+    }
+
+    [Fact]
+    public async Task A_head_that_moves_during_the_fetch_fails_closed_and_writes_nothing()
+    {
+        (int exit, _, string error, _) = await RunAsync(new Scenario { HeadAtEnd = "5555555555555555555555555555555555555555" });
+
+        Assert.Equal(FetchFailExit, exit);
+        Assert.Contains("moved", error, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Raw));
+    }
+
+    [Fact]
+    public async Task The_PR_body_is_stored_as_fetched_with_no_block_removed()
+    {
+        Assert.Equal(0, (await RunAsync(new Scenario())).ExitCode);
+        using JsonDocument pr = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(SnapshotDirectory, "author-visible", "pr.json")));
+        Assert.Equal("An example.", pr.RootElement.GetProperty("body").GetString());
     }
 }
