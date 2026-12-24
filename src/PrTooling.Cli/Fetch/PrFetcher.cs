@@ -26,6 +26,7 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         SnapshotRoots roots = SnapshotRoots.Resolve(host);
 
         // 1. The pull request: head, base, counts.
+        Progress($"fetching {reference} (pull request details)");
         string prText = await gh.ApiGetAsync(repository, "/pulls/" + n, cancellationToken).ConfigureAwait(false);
         (string headSha, string baseTip, int commitCount, int changedFiles) = ReadPull(prText);
 
@@ -53,10 +54,12 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         }
 
         // 3. Merge base.
+        Progress("finding the merge base");
         string compareText = await gh.ApiGetAsync(repository, $"/compare/{baseTip}...{headSha}?per_page=1", cancellationToken).ConfigureAwait(false);
         string mergeBase = ReadMergeBase(compareText);
 
         // 4. Lists. The commits count is checked here (F-2) and again by the writer.
+        Progress("reading commits, reviews and comments");
         (byte[] commits, int fetchedCommits) = await ListAsync(repository, $"/pulls/{n}/commits?per_page={PerPage}", cancellationToken).ConfigureAwait(false);
         if (commitCount > fetchedCommits)
         {
@@ -68,6 +71,7 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         byte[] issueComments = (await ListAsync(repository, $"/issues/{n}/comments?per_page={PerPage}", cancellationToken).ConfigureAwait(false)).Bytes;
 
         // 5. The diff: gh first; the git fallback when it is refused, truncated or does not parse.
+        Progress($"reading the diff ({changedFiles} files expected)");
         (string diffText, DiffSource source, ITouchedFileSource files) = await GetDiffAsync(roots, reference, mergeBase, headSha, changedFiles, cancellationToken).ConfigureAwait(false);
 
         // 6. File exclusions: key material, .pem/.crt and binary files keep their diff shape but not their content.
@@ -83,8 +87,17 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         // 7. Touched files at base and head, excluded files omitted.
         var touched = new List<TouchedFile>();
         int notStored = 0;
+        int done = 0;
+        int total = parsed.Diff!.Files.Count;
+        Progress($"reading touched files at base and head ({total} files in the diff)");
         foreach (DiffFileEntry entry in parsed.Diff!.Files)
         {
+            done++;
+            if (done % 25 == 0)
+            {
+                Progress($"  touched files: {done}/{total}");
+            }
+
             if (entry.Status == DiffFileStatus.Binary)
             {
                 continue;
@@ -113,6 +126,8 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
             error.WriteLine($"note: {notStored} touched path(s) were not stored (submodule, not a blob, or binary content).");
         }
 
+        Progress("checking the head did not move, then writing the snapshot");
+
         // 8. The head must not have moved while the fetch ran; otherwise the lists, diff and files may mix two heads.
         string recheckText = await gh.ApiGetAsync(repository, "/pulls/" + n, cancellationToken).ConfigureAwait(false);
         string headAtEnd = ReadPull(recheckText).Head;
@@ -140,6 +155,9 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         string method = source.Method == DiffMethod.Git ? "git" : "gh";
         return new FetchOutcome(false, $"ok: wrote {written.SnapshotDirectory} (diff via {method}, {parsed.Diff.Files.Count} files, {excludedDiff.ExcludedFiles.Count} excluded entries, {touched.Count} touched files stored).");
     }
+
+    /// <summary>One content-free status line on stderr (counts and step names only), so a long fetch is visibly alive.</summary>
+    private void Progress(string message) => error.WriteLine("prtool: " + message);
 
     private async Task<(string Diff, DiffSource Source, ITouchedFileSource Files)> GetDiffAsync(
         SnapshotRoots roots, PullRequestRef reference, string mergeBase, string headSha, int changedFiles, CancellationToken cancellationToken)
@@ -185,7 +203,9 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         var git = new GitClient(host.ProcessRunner, new GitOptions(gitPath, allowed), new InterimStderrRedactor());
         string version = await git.VersionAsync(cancellationToken).ConfigureAwait(false);
         await git.InitBareAsync(session, cancellationToken).ConfigureAwait(false);
+        Progress("git fallback: fetching the merge base and head commits (can take minutes on a large repository)");
         await git.FetchAsync(session, cancellationToken).ConfigureAwait(false);
+        Progress("git fallback: computing the diff locally");
         string gitDiff = await git.DiffAsync(session, cancellationToken).ConfigureAwait(false);
 
         DiffParseResult parsed = DiffParser.Parse(Encoding.UTF8.GetBytes(gitDiff));
