@@ -61,34 +61,25 @@ internal static class StoryRenderCommand
         try
         {
             string storyPath = Absolute(host, storyArgument);
-            FileInfo storyInfo = new(storyPath);
-            if (!storyInfo.Exists || storyInfo.Length > ValidateCommand.MaxDocumentBytes)
+            Outcome outcome = Build(host, storyPath, Absolute(host, snapshotArgument), snapshotArgument);
+            if (outcome.Error is not null)
             {
-                error.WriteLine($"error: the story is not a readable file within the size cap: {storyArgument}");
+                error.WriteLine(outcome.Error);
                 return UsageExitCode;
             }
 
-            byte[] document = File.ReadAllBytes(storyPath);
-            AuthoringInput input = AuthoringInput.Open(host, snapshotArgument);
-
-            ValidationResult result = StoryValidator.Instance.Validate(document, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));
-            if (!result.IsValid)
+            if (outcome.Html is null)
             {
-                foreach (Violation violation in result.Violations)
+                foreach (string violation in outcome.Violations)
                 {
-                    output.WriteLine(violation.ToString());
+                    output.WriteLine(violation);
                 }
 
-                error.WriteLine($"{result.Violations.Count} violation(s): the story is not valid, so it was not rendered. Run prtool validate and prtool coverage.");
+                error.WriteLine($"{outcome.Violations.Count} violation(s): the story is not valid, so it was not rendered. Run prtool validate and prtool coverage.");
                 return InvalidExitCode;
             }
 
-            string[] lines = input.DiffLines();
-            IReadOnlyList<HunkInfo> units = HunkCatalog.Build(input.Diff, lines);
-            (string title, string? body, List<ShowCommand.CommitView> commits) = ShowCommand.Read(input.Reader);
-            JsonNode story = JsonNode.Parse(document)!;
-
-            string html = StoryHtml.Build(story, units, lines, title, body, commits);
+            string html = outcome.Html;
 
             string target = outArgument is null ? Path.ChangeExtension(storyPath, ".html") : Absolute(host, outArgument);
             if (string.Equals(target, storyPath, StringComparison.Ordinal))
@@ -108,15 +99,56 @@ internal static class StoryRenderCommand
             error.WriteLine("note: the page contains source code from the snapshot; keep it local.");
             return 0;
         }
-        catch (AuthoringInputException ex)
-        {
-            error.WriteLine(ex.Message);
-            return UsageExitCode;
-        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or SnapshotException)
         {
             error.WriteLine($"error: {ex.GetType().Name} rendering the story.");
             return UsageExitCode;
+        }
+    }
+
+    /// <summary>
+    /// The result of building one page. <see cref="Html"/> is set when the story is valid; otherwise
+    /// <see cref="Violations"/> lists the validator's lines (positions and codes, no content), or
+    /// <see cref="Error"/> is a one-line refusal that names the error class and the path only.
+    /// </summary>
+    internal sealed record Outcome(string? Html, IReadOnlyList<string> Violations, string? Error);
+
+    /// <summary>
+    /// Validates the story against the snapshot and builds the page. Shared by <c>story render</c> and
+    /// <c>serve</c>. Paths are absolute. Reads the author-visible partition only.
+    /// </summary>
+    internal static Outcome Build(CliHost host, string storyPath, string snapshotPath, string snapshotLabel)
+    {
+        try
+        {
+            FileInfo storyInfo = new(storyPath);
+            if (!storyInfo.Exists || storyInfo.Length > ValidateCommand.MaxDocumentBytes)
+            {
+                return new Outcome(null, [], "error: the story is not a readable file within the size cap.");
+            }
+
+            byte[] document = File.ReadAllBytes(storyPath);
+            AuthoringInput input = AuthoringInput.Open(host, snapshotPath);
+
+            ValidationResult result = StoryValidator.Instance.Validate(document, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));
+            if (!result.IsValid)
+            {
+                return new Outcome(null, [.. result.Violations.Select(v => v.ToString())], null);
+            }
+
+            string[] lines = input.DiffLines();
+            IReadOnlyList<HunkInfo> units = HunkCatalog.Build(input.Diff, lines);
+            (string title, string? body, List<ShowCommand.CommitView> commits) = ShowCommand.Read(input.Reader);
+            JsonNode story = JsonNode.Parse(document)!;
+            return new Outcome(StoryHtml.Build(story, units, lines, title, body, commits), [], null);
+        }
+        catch (AuthoringInputException ex)
+        {
+            return new Outcome(null, [], ex.Message.Replace(snapshotPath, snapshotLabel, StringComparison.Ordinal));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or SnapshotException)
+        {
+            return new Outcome(null, [], $"error: {ex.GetType().Name} rendering the story.");
         }
     }
 

@@ -1,12 +1,12 @@
 ---
 name: retro-author
 description: Group the hunks of one merged pull request into an ordered, hierarchical story (PrStory) without reading review comments.
-version: 0.4.0
+version: 0.4.1
 ---
 
 # Retro-author: group one PR into a story
 
-Version `retro-author/0.4.0`. Command shapes below may change; run `prtool --help` if a flag is rejected.
+Version `retro-author/0.4.1`. Command shapes below may change; run `prtool --help` if a flag is rejected.
 
 ## Role and rules
 
@@ -34,7 +34,7 @@ You write a `PrStory` (JSON, schema v1, see `docs/schema/README.md`; set `schema
 4. Order groups as a narrative a reviewer can follow: contract before use, cause before effect, tests after what they prove, churn last. For a large PR use two levels: themes (top-level groups), then chapters (children via `parentId`). Keep small PRs flat.
 5. Give every group a `title` and a one-line `rationale` (why these belong together). Siblings need unique `order` values.
 6. Every hunk goes in exactly one group. Make one `change` per hunk id (copy ids from `prtool hunks`, never compute them), put its id in one group's `changeIds`, and leave `ungroupedChangeIds` empty. Use a `selection` to split a hunk only if it truly holds two intents.
-7. Give each change a `kind`, a `class` (step 8), a short `reason` for non-obvious ones, `tags` (may be empty) and an `anchor` on the head side (base side for deletes) matching the hunk's path and range: `startLine` is the range `start` and `endLine` is `start + count - 1`, taken from the `newRange` (head) or, for a delete, the `oldRange` (base) in `prtool hunks --json`. `tags` are free text; use a few short, consistent words. Copy `prRef` and `diffFingerprint` from the top level of `prtool hunks --snapshot <dir> --json`. Leave `comments` and `tours` empty.
+7. Give each change a `kind`, a `class` (step 8), a short `reason` for non-obvious ones, `tags` (may be empty) and an `anchor` on the head side (base side for deletes) matching the hunk's path and range: `startLine` is the range `start` and `endLine` is `start + count - 1`, taken from the `newRange` (head) or, for a delete, the `oldRange` (base) in `prtool hunks --json`. `tags` are not free text: each is one of `rename`, `move`, `format`, `generated`, `lockfile`, `test-only`, `config`, `infra`, `docs`, `mechanical-refactor`, `imports-only`, `whitespace-only`, or an experimental tag `x-` plus lowercase words joined by hyphens (for example `x-wiring`). Use `[]` when none fits. Copy `prRef` and `diffFingerprint` from the top level of `prtool hunks --snapshot <dir> --json`. Leave `comments` and `tours` empty.
 
    Required fields only, plus the ones named here. On a change: `id`, `hunkRef`, `kind`, `class`, `anchor`, `tags` are required; add `reason` when asked above; `class` is required (see below); omit `selection` (unless splitting a hunk) and `moveCounterpartId`. On a group: `id`, `title`, `order` and `changeIds` are required; add `rationale`; omit `summary`. A parent group (one with children) may have an empty `changeIds`; that is valid. `docs/schema/examples/prstory.example.json` shows every shape.
 
@@ -53,7 +53,7 @@ You write a `PrStory` (JSON, schema v1, see `docs/schema/README.md`; set `schema
 
 ## Producer fields
 
-Set `producer.kind` to `retroAuthor`, `producer.model` to your model ID (for example `claude-sonnet-5-5`), and `producer.promptVersion` to `retro-author/0.4.0` (this file's version; the schema requires `<name>/<semver>`). Set `generatedAt` to the current UTC time from the system clock (`date -u +%Y-%m-%dT%H:%M:%SZ`). Do not set `redactionPolicyVersion`.
+Set `producer.kind` to `retroAuthor`, `producer.model` to your model ID (for example `claude-sonnet-5-5`), and `producer.promptVersion` to `retro-author/0.4.1` (this file's version; the schema requires `<name>/<semver>`). Set `generatedAt` to the current UTC time from the system clock (`date -u +%Y-%m-%dT%H:%M:%SZ`). Do not set `redactionPolicyVersion`.
 
 ## Output
 

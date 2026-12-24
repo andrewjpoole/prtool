@@ -1,0 +1,73 @@
+using System.CommandLine;
+using PrTooling.Cli.Configuration;
+
+namespace PrTooling.Cli.Stories;
+
+/// <summary>
+/// <c>prtool serve [--port &lt;n&gt;]</c>: serves the story pages from <c>stories/</c> and <c>fixtures/raw/</c> in
+/// the solution root on <c>127.0.0.1</c> only, read-only (see <see cref="StoryServer"/>). Prints one login URL
+/// that carries a per-run token; stops on Ctrl+C. Exit codes: 0 stopped, 2 usage or refusal.
+/// </summary>
+internal static class ServeCommand
+{
+    public const string Name = "serve";
+    public const int UsageExitCode = 2;
+
+    public static Command Create(CliHost host)
+    {
+        var port = new Option<int>("--port") { Description = "Loopback port. Default: a free one." };
+        var command = new Command(Name, "Serve the story pages read-only on 127.0.0.1, for a local browser. Ctrl+C stops it. Exit 0 stopped, 2 usage or refusal.");
+        command.Options.Add(port);
+        command.SetAction(async (parseResult, cancellation) => await RunAsync(
+            host,
+            parseResult.GetValue(port),
+            parseResult.InvocationConfiguration.Output,
+            parseResult.InvocationConfiguration.Error,
+            cancellation));
+        return command;
+    }
+
+    internal static async Task<int> RunAsync(CliHost host, int port, TextWriter output, TextWriter error, CancellationToken cancellation)
+    {
+        if (port is < 0 or > 65535 || (port is > 0 and < 1024))
+        {
+            error.WriteLine("error: --port must be 0 (a free port) or 1024 to 65535.");
+            return UsageExitCode;
+        }
+
+        string? root = LocalConfigLoader.SolutionRoot(host.StartDirectory);
+        string? canonicalRoot = root is null ? null : PurgeCommand.RealPath(root);
+        if (canonicalRoot is null)
+        {
+            error.WriteLine($"error: no {LocalConfigLoader.SolutionFileName} at or above the prtool binary, so the stories root cannot be found.");
+            return UsageExitCode;
+        }
+
+        string stories = canonicalRoot + "/stories";
+        string raw = canonicalRoot + "/fixtures/raw";
+        if (!Directory.Exists(stories) || !Directory.Exists(raw)
+            || !string.Equals(PurgeCommand.RealPath(stories), stories, StringComparison.Ordinal)
+            || !string.Equals(PurgeCommand.RealPath(raw), raw, StringComparison.Ordinal))
+        {
+            error.WriteLine("error: stories/ and fixtures/raw/ must both exist under the solution root and not be links. Run prtool story path <owner/repo#n> and prtool fetch first.");
+            return UsageExitCode;
+        }
+
+        try
+        {
+            using var server = new StoryServer(host, stories, raw, port);
+            server.Start();
+            output.WriteLine("Serving stories on http://127.0.0.1:" + server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/ (this machine only, read-only).");
+            output.WriteLine("Open this URL once; it holds this run's login token. Do not share it:");
+            output.WriteLine(server.LoginUri.ToString());
+            output.WriteLine("Ctrl+C to stop.");
+            await StoryServer.WaitAsync(cancellation).ConfigureAwait(false);
+            return 0;
+        }
+        catch (Exception ex) when (ex is System.Net.HttpListenerException or InvalidOperationException)
+        {
+            error.WriteLine($"error: could not listen on 127.0.0.1:{port} ({ex.GetType().Name}); try another --port.");
+            return UsageExitCode;
+        }
+    }
+}

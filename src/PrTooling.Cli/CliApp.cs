@@ -40,6 +40,7 @@ internal static class CliApp
         root.Subcommands.Add(Authoring.ShowCommand.Create(host));
         root.Subcommands.Add(Authoring.CoverageCommand.Create(host));
         root.Subcommands.Add(Stories.StoryCommand.Create(host));
+        root.Subcommands.Add(Stories.ServeCommand.Create(host));
         ParseResult parseResult = root.Parse(args);
 
         // On a parse error, invocation prints the error and usage; never read an invalid value (it throws).

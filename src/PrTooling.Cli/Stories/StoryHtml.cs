@@ -304,7 +304,7 @@ internal static class StoryHtml
 
     private static string Text(JsonNode? node) => node?.ToString() ?? string.Empty;
 
-    private static string Esc(string text) => WebUtility.HtmlEncode(ShowCommand.Clean(text));
+    internal static string Esc(string text) => WebUtility.HtmlEncode(ShowCommand.Clean(text));
 
     private const string Css = """
 :root{color-scheme:light dark;--bg:#fff;--fg:#1f2328;--mut:#656d76;--line:#d0d7de;--rail:#f6f8fa;--add:#e6ffec;--del:#ffebe9;--hunk:#ddf4ff;--acc:#0969da}

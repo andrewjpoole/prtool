@@ -57,6 +57,7 @@ Each gets a line in `docs/experiments/README.md`. Time-box each. Record failures
 - `prtool show --snapshot <dir> [--json]`: the PR title, body and pre-review commits, from the author-visible partition only.
 - `prtool hunks --snapshot <dir> [--json] [--hunk <id>]`: the diff as units with stable ids, the agent's input.
 - `prtool coverage --story <file> --snapshot <dir> [--json]`: uncovered and double-covered hunks, from the validator.
+- `prtool serve [--port n]`: the same pages over HTTP on 127.0.0.1 only, read-only, with a per-run login token (cookie), a Host/Origin check and a CSP. No hosting needed; nothing leaves the machine.
 - `prtool story render --story <file> --snapshot <dir>`: one self-contained HTML page of a valid story over the diff, with a story view and a files view. No script; local file only.
 - `prtool story path <owner/repo#n>`: creates and prints the owner-only `stories/` folder for the agent's `PrStory`.
 - Schema 1.1: `producer.redactionPolicyVersion` is optional for `retroAuthor`.
