@@ -1,0 +1,4 @@
+{
+  "title": "Harden widget creation (synthetic)",
+  "body": "A **synthetic** PR for the viewer tests.\n\n- reject blank names\n- add options"
+}

@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using PrTooling.Cli.Stories;
 using PrTooling.Cli.Tests.Configuration;
 using PrTooling.Core.Model;
@@ -10,12 +9,15 @@ using PrTooling.Store;
 namespace PrTooling.Cli.Tests;
 
 /// <summary>
-/// <c>prtool serve</c>: the loopback, read-only story server, driven over real HTTP on a free port. Synthetic
-/// snapshots from the real snapshot writer, stories from the schema example.
+/// <c>prtool serve</c>: the loopback JSON API and static file server, driven over real HTTP on a free port.
+/// Synthetic snapshots from the real snapshot writer, stories from the schema example (4 units: one
+/// significant hunk, two supporting hunks, one trivial whole-file unit).
 /// </summary>
 public sealed class StoryServerTests : IDisposable
 {
     private const string EvalCanary = "CANARY-EVAL-ONLY-TEXT";
+    private const string StoryApiUrl = "/api/story/example-org/example-repo/42/story.json";
+    private const string ReviewApiUrl = "/api/review/example-org/example-repo/42/story.json";
 
     private static readonly PrRef ExamplePrRef = new()
     {
@@ -30,6 +32,7 @@ public sealed class StoryServerTests : IDisposable
     private readonly string _stories;
     private readonly string _raw;
     private readonly string _reviews;
+    private readonly string _web;
     private readonly StoryServer _server;
     private readonly HttpClient _client = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 
@@ -40,10 +43,15 @@ public sealed class StoryServerTests : IDisposable
         _stories = Path.Combine(root, "stories");
         _raw = Path.Combine(root, "fixtures", "raw");
         _reviews = Path.Combine(root, "reviews");
+        _web = Path.Combine(root, "web", "dist");
         ConfigTestTree.CreatePrivateDirectory(Path.Combine(root, "fixtures"));
         WriteSnapshot();
         WriteStory("story.json", ExampleStory());
-        _server = new StoryServer(_tree.Host(new FakeProcessRunner()), _stories, _raw, _reviews, 0);
+        _tree.WriteFile(Path.Combine(_web, "index.html"), "<!doctype html><title>app</title><script type=\"module\" src=\"/assets/app.js\"></script>");
+        _tree.WriteFile(Path.Combine(_web, "assets", "app.js"), "console.log('app');");
+        _tree.WriteFile(Path.Combine(_web, "assets", "app.css"), "body{}");
+        _tree.WriteFile(Path.Combine(_web, "assets", "evil.exe"), "MZ");
+        _server = new StoryServer(_tree.Host(new FakeProcessRunner()), _stories, _raw, _reviews, _web, 0);
         _server.Start();
     }
 
@@ -55,6 +63,8 @@ public sealed class StoryServerTests : IDisposable
     }
 
     private string Base => $"http://127.0.0.1:{_server.Port}";
+
+    private string ProgressFile => Path.Combine(_reviews, "example-org", "example-repo", "42", "progress.json");
 
     private static string SchemaFile(string relative)
     {
@@ -118,158 +128,17 @@ public sealed class StoryServerTests : IDisposable
         return await _client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
-    [Fact]
-    public async Task Every_request_needs_the_cookie_from_the_login_url_and_a_wrong_token_is_refused()
-    {
-        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/", cookie: null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/?t=wrong", cookie: null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/", "prtool=wrong")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/s/example-org/example-repo/42/story.json", cookie: null)).StatusCode);
+    private static async Task<JsonNode> JsonAsync(HttpResponseMessage response) =>
+        JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!;
 
-        string cookie = await LoginAsync();
-        Assert.Equal(HttpStatusCode.OK, (await GetAsync("/", cookie)).StatusCode);
+    private async Task<JsonNode> StoryAsync(string cookie)
+    {
+        HttpResponseMessage response = await GetAsync(StoryApiUrl, cookie);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await JsonAsync(response);
     }
 
-    [Fact]
-    public async Task The_index_lists_the_story_and_the_story_page_is_served_with_locked_down_headers()
-    {
-        string cookie = await LoginAsync();
-
-        string index = await (await GetAsync("/", cookie)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("href=\"/s/example-org/example-repo/42/story.json\"", index, StringComparison.Ordinal);
-
-        HttpResponseMessage page = await GetAsync("/s/example-org/example-repo/42/story.json", cookie);
-        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-        string html = await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("Harden widget creation", html, StringComparison.Ordinal);
-        Assert.DoesNotContain(EvalCanary, html, StringComparison.Ordinal);
-        Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("default-src 'none'", Assert.Single(page.Headers.GetValues("Content-Security-Policy")), StringComparison.Ordinal);
-        Assert.Equal("no-store", Assert.Single(page.Headers.GetValues("Cache-Control")));
-        Assert.Equal("nosniff", Assert.Single(page.Headers.GetValues("X-Content-Type-Options")));
-        // Not no-referrer: browsers then send "Origin: null" on form posts and every mark would be refused.
-        Assert.Equal("same-origin", Assert.Single(page.Headers.GetValues("Referrer-Policy")));
-        Assert.Contains("<meta name=\"referrer\" content=\"same-origin\">", html, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, "scope=all&key=all&to=1&view=story&hide=0&at=", origin: "null")).StatusCode);
-    }
-
-    [Fact]
-    public async Task A_foreign_host_a_cross_site_fetch_or_a_foreign_origin_is_refused()
-    {
-        string cookie = await LoginAsync();
-
-        HttpResponseMessage rebinding = await GetAsync("/", cookie, r => r.Headers.Host = "evil.example");
-        // Refused either by the listener (no prefix matches the Host) or by our own exact-Host check.
-        Assert.True(rebinding.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound, rebinding.StatusCode.ToString());
-        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/", cookie, r => r.Headers.Add("Sec-Fetch-Site", "cross-site"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/", cookie, r => r.Headers.Add("Origin", "https://evil.example"))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await GetAsync("/", cookie, r => r.Headers.Add("Sec-Fetch-Site", "same-origin"))).StatusCode);
-    }
-
-    [Fact]
-    public async Task Only_get_and_head_are_allowed()
-    {
-        string cookie = await LoginAsync();
-
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await GetAsync("/", cookie, method: HttpMethod.Post)).StatusCode);
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await GetAsync("/s/example-org/example-repo/42/story.json", cookie, method: HttpMethod.Delete)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await GetAsync("/", cookie, method: HttpMethod.Head)).StatusCode);
-    }
-
-    [Theory]
-    [InlineData("/s/example-org/example-repo/42/..%2F..%2Fsecret.json")]
-    [InlineData("/s/example-org/example-repo/42/%2e%2e/story.json")]
-    [InlineData("/s/..%2Fexample-org/example-repo/42/story.json")]
-    [InlineData("/s/example-org/example-repo/42/story.txt")]
-    [InlineData("/s/example-org/example-repo/abc/story.json")]
-    [InlineData("/s/example-org/example-repo/42/.hidden.json")]
-    [InlineData("/s/example-org/example-repo/42/story.json/extra")]
-    [InlineData("/s/example-org/example-repo/43/story.json")]
-    [InlineData("/etc/passwd")]
-    public async Task Paths_outside_the_fixed_grammar_or_without_a_story_are_not_found(string path)
-    {
-        string cookie = await LoginAsync();
-
-        HttpResponseMessage response = await GetAsync(path, cookie);
-
-        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
-        Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest, response.StatusCode.ToString());
-    }
-
-    [Fact]
-    public async Task A_story_that_is_a_symbolic_link_is_not_served()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        string outside = _tree.WriteFile(Path.Combine(_tree.Root, "outside.json"), ExampleStory().ToJsonString());
-        File.CreateSymbolicLink(Path.Combine(_stories, "example-org", "example-repo", "42", "linked.json"), outside);
-        string cookie = await LoginAsync();
-
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/s/example-org/example-repo/42/linked.json", cookie)).StatusCode);
-        string index = await (await GetAsync("/", cookie)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.DoesNotContain("linked.json", index, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_story_that_does_not_validate_gets_the_violations_and_no_page()
-    {
-        JsonObject bad = ExampleStory();
-        bad["diffFingerprint"] = "dfp1-" + new string('0', 64);
-        WriteStory("bad.json", bad);
-        string cookie = await LoginAsync();
-
-        HttpResponseMessage response = await GetAsync("/s/example-org/example-repo/42/bad.json", cookie);
-
-        Assert.Equal((HttpStatusCode)422, response.StatusCode);
-        string body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("INV-DIFF-1", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("Harden widget creation", body, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_story_without_a_fetched_snapshot_is_not_found()
-    {
-        _tree.WriteFile(Path.Combine(_stories, "example-org", "example-repo", "7", "story.json"), ExampleStory().ToJsonString());
-        string cookie = await LoginAsync();
-
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/s/example-org/example-repo/7/story.json", cookie)).StatusCode);
-        string index = await (await GetAsync("/", cookie)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.DoesNotContain("#7", index, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task The_server_listens_on_loopback_only_and_the_command_refuses_a_bad_port_or_missing_roots()
-    {
-        Assert.Equal(IPAddress.Loopback, IPAddress.Parse("127.0.0.1"));
-
-        using var stdout = new StringWriter();
-        using var stderr = new StringWriter();
-        CliHost host = _tree.Host(new FakeProcessRunner());
-        Assert.Equal(2, await ServeCommand.RunAsync(host, 80, stdout, stderr, TestContext.Current.CancellationToken));
-        Assert.Contains("--port", stderr.ToString(), StringComparison.Ordinal);
-
-        using var empty = new ConfigTestTree();
-        Assert.Equal(2, await ServeCommand.RunAsync(empty.Host(new FakeProcessRunner()), 0, stdout, stderr, TestContext.Current.CancellationToken));
-        Assert.Contains("stories/ and fixtures/raw/", stderr.ToString(), StringComparison.Ordinal);
-
-        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-        using var running = new StringWriter();
-        Assert.Equal(0, await ServeCommand.RunAsync(host, 0, running, stderr, cancel.Token));
-        Assert.Contains("http://127.0.0.1:", running.ToString(), StringComparison.Ordinal);
-        Assert.Contains("saved locally", running.ToString(), StringComparison.Ordinal);
-    }
-
-    // ---- review marking ----
-
-    private const string StoryUrl = "/s/example-org/example-repo/42/story.json";
-    private const string ReviewUrl = "/review/example-org/example-repo/42/story.json";
-
-    private string ProgressFile => Path.Combine(_reviews, "example-org", "example-repo", "42", "progress.json");
-
-    private async Task<HttpResponseMessage> PostAsync(string cookie, string body, string path = ReviewUrl, string? origin = "same", string? site = "same-origin", string contentType = "application/x-www-form-urlencoded")
+    private async Task<HttpResponseMessage> PostAsync(string cookie, string body, string path = ReviewApiUrl, string? origin = "same", string? site = "same-origin", string contentType = "application/json")
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, Base + path) { Content = new StringContent(body, Encoding.UTF8, contentType) };
         request.Headers.Add("Cookie", cookie);
@@ -286,56 +155,251 @@ public sealed class StoryServerTests : IDisposable
         return await _client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
-    private async Task<string> PageAsync(string cookie, string query = "")
-    {
-        HttpResponseMessage response = await GetAsync(StoryUrl + query, cookie);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-    }
+    private static string Mark(string scope, string key, bool to = true) =>
+        new JsonObject { ["scope"] = scope, ["key"] = key, ["to"] = to }.ToJsonString();
 
-    private static (int Done, int Total) Progress(string html)
-    {
-        Match m = Regex.Match(html, @"Reviewed (\d+) of (\d+)");
-        Assert.True(m.Success);
-        return (int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));
-    }
+    private static int Reviewed(JsonNode node) => node["reviewed"]!.AsArray().Count;
 
-    private static string Form(string scope, string key, string to = "1", string view = "story", string hide = "0", string at = "") =>
-        $"scope={scope}&key={key}&to={to}&view={view}&hide={hide}&at={at}";
+    // ---- login, headers, request screening ----
 
     [Fact]
-    public async Task The_served_page_has_marking_forms_and_a_page_policy_that_allows_only_posts_to_itself()
+    public async Task Every_request_needs_the_cookie_from_the_login_url_and_a_wrong_token_is_refused()
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/", cookie: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/?t=wrong", cookie: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/", "prtool=wrong")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(StoryApiUrl, cookie: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/api/stories", cookie: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/assets/app.js", cookie: null)).StatusCode);
+
+        string cookie = await LoginAsync();
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync("/", cookie)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_foreign_host_a_cross_site_fetch_or_a_foreign_origin_is_refused()
     {
         string cookie = await LoginAsync();
 
-        HttpResponseMessage response = await GetAsync(StoryUrl, cookie);
-        string html = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-
-        Assert.Equal((0, 4), Progress(html));
-        Assert.Contains("form-action 'self'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")), StringComparison.Ordinal);
-        Assert.Contains("form-action 'self'", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains($"action=\"{ReviewUrl}\"", html, StringComparison.Ordinal);
-        foreach (string scope in new[] { "hunk", "file", "group", "class", "all" })
-        {
-            Assert.Contains($"name=\"scope\" value=\"{scope}\"", html, StringComparison.Ordinal);
-        }
+        HttpResponseMessage rebinding = await GetAsync("/api/stories", cookie, r => r.Headers.Host = "evil.example");
+        // Refused either by the listener (no prefix matches the Host) or by our own exact-Host check.
+        Assert.True(rebinding.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound, rebinding.StatusCode.ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/api/stories", cookie, r => r.Headers.Add("Sec-Fetch-Site", "cross-site"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/api/stories", cookie, r => r.Headers.Add("Origin", "https://evil.example"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync("/api/stories", cookie, r => r.Headers.Add("Sec-Fetch-Site", "same-origin"))).StatusCode);
     }
 
     [Fact]
-    public async Task Marking_a_hunk_is_saved_locally_collapses_it_and_unmarking_restores_it()
+    public async Task Only_get_and_head_are_allowed_except_the_one_review_post()
+    {
+        string cookie = await LoginAsync();
+
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await GetAsync("/", cookie, method: HttpMethod.Post)).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await GetAsync(StoryApiUrl, cookie, method: HttpMethod.Delete)).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await GetAsync(StoryApiUrl, cookie, method: HttpMethod.Put)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync("/api/stories", cookie, method: HttpMethod.Head)).StatusCode);
+    }
+
+    // ---- the API ----
+
+    [Fact]
+    public async Task The_story_list_names_each_story_that_has_a_snapshot()
+    {
+        string cookie = await LoginAsync();
+        _tree.WriteFile(Path.Combine(_stories, "example-org", "example-repo", "7", "nosnapshot.json"), ExampleStory().ToJsonString());
+
+        JsonNode list = await JsonAsync(await GetAsync("/api/stories", cookie));
+
+        JsonNode only = Assert.Single(list["stories"]!.AsArray())!;
+        Assert.Equal("example-org", only["owner"]!.GetValue<string>());
+        Assert.Equal(42, only["number"]!.GetValue<int>());
+        Assert.Equal("story.json", only["file"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task The_story_endpoint_returns_units_groups_changes_and_progress_with_locked_down_headers()
+    {
+        string cookie = await LoginAsync();
+
+        HttpResponseMessage response = await GetAsync(StoryApiUrl, cookie);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.StartsWith("application/json", response.Content.Headers.ContentType!.ToString(), StringComparison.Ordinal);
+        Assert.Contains("default-src 'none'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")), StringComparison.Ordinal);
+        Assert.Equal("no-store", Assert.Single(response.Headers.GetValues("Cache-Control")));
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        // Not no-referrer: browsers then send "Origin: null" on posts and every mark would be refused.
+        Assert.Equal("same-origin", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+
+        string raw = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(EvalCanary, raw, StringComparison.Ordinal);
+        JsonNode story = JsonNode.Parse(raw)!;
+        Assert.Equal("Example", story["pr"]!["title"]!.GetValue<string>());
+        Assert.Equal(4, story["units"]!.AsArray().Count);
+        Assert.Equal(3, story["groups"]!.AsArray().Count);
+        Assert.Equal(6, story["changes"]!.AsArray().Count);
+        Assert.Empty(story["reviewed"]!.AsArray());
+        Assert.False(story["stale"]!.GetValue<bool>());
+        Assert.StartsWith("dfp1-", story["fingerprint"]!.GetValue<string>(), StringComparison.Ordinal);
+        JsonNode hunk = story["units"]!.AsArray().First(u => u!["unit"]!.GetValue<string>() == "hunk")!;
+        Assert.Contains("@@", hunk["text"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Control_and_bidirectional_override_characters_in_the_story_are_replaced_before_they_leave_the_server()
+    {
+        JsonObject story = ExampleStory();
+        story["groups"]![0]!["title"] = "Harden \u202Egnirts\u202C widget \u001B[31mred";
+        WriteStory("story.json", story);
+        string cookie = await LoginAsync();
+
+        JsonNode served = await StoryAsync(cookie);
+
+        string title = served["groups"]![0]!["title"]!.GetValue<string>();
+        Assert.DoesNotContain('\u202E', title);
+        Assert.DoesNotContain('\u001B', title);
+        Assert.Contains('\uFFFD', title);
+    }
+
+    [Theory]
+    [InlineData("/api/story/example-org/example-repo/42/..%2F..%2Fsecret.json")]
+    [InlineData("/api/story/example-org/example-repo/42/%2e%2e/story.json")]
+    [InlineData("/api/story/..%2Fexample-org/example-repo/42/story.json")]
+    [InlineData("/api/story/example-org/example-repo/42/story.txt")]
+    [InlineData("/api/story/example-org/example-repo/abc/story.json")]
+    [InlineData("/api/story/example-org/example-repo/42/.hidden.json")]
+    [InlineData("/api/story/example-org/example-repo/42/story.json/extra")]
+    [InlineData("/api/story/example-org/example-repo/43/story.json")]
+    [InlineData("/api/nothing")]
+    [InlineData("/etc/passwd")]
+    public async Task Paths_outside_the_fixed_grammar_or_without_a_story_are_not_found(string path)
+    {
+        string cookie = await LoginAsync();
+
+        HttpResponseMessage response = await GetAsync(path, cookie);
+
+        Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest, response.StatusCode.ToString());
+    }
+
+    [Fact]
+    public async Task A_story_that_is_a_symbolic_link_is_not_served_or_listed()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string outside = _tree.WriteFile(Path.Combine(_tree.Root, "outside.json"), ExampleStory().ToJsonString());
+        File.CreateSymbolicLink(Path.Combine(_stories, "example-org", "example-repo", "42", "linked.json"), outside);
+        string cookie = await LoginAsync();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/api/story/example-org/example-repo/42/linked.json", cookie)).StatusCode);
+        string list = await (await GetAsync("/api/stories", cookie)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.DoesNotContain("linked.json", list, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_story_that_does_not_validate_gets_the_violations_and_no_story()
+    {
+        JsonObject bad = ExampleStory();
+        bad["diffFingerprint"] = "dfp1-" + new string('0', 64);
+        WriteStory("bad.json", bad);
+        string cookie = await LoginAsync();
+
+        HttpResponseMessage response = await GetAsync("/api/story/example-org/example-repo/42/bad.json", cookie);
+
+        Assert.Equal((HttpStatusCode)422, response.StatusCode);
+        string body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("INV-DIFF-1", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("units", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_story_without_a_fetched_snapshot_is_not_found()
+    {
+        _tree.WriteFile(Path.Combine(_stories, "example-org", "example-repo", "7", "story.json"), ExampleStory().ToJsonString());
+        string cookie = await LoginAsync();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/api/story/example-org/example-repo/7/story.json", cookie)).StatusCode);
+    }
+
+    // ---- the app's static files ----
+
+    [Fact]
+    public async Task The_app_is_served_at_the_root_and_at_story_routes_with_a_script_src_self_policy()
+    {
+        string cookie = await LoginAsync();
+
+        foreach (string path in new[] { "/", "/s/example-org/example-repo/42/story.json" })
+        {
+            HttpResponseMessage response = await GetAsync(path, cookie);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            string policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+            Assert.Contains("script-src 'self'", policy, StringComparison.Ordinal);
+            Assert.DoesNotContain("unsafe-inline", policy, StringComparison.Ordinal);
+            Assert.DoesNotContain("unsafe-eval", policy, StringComparison.Ordinal);
+            Assert.Contains("connect-src 'self'", policy, StringComparison.Ordinal);
+            Assert.Contains("frame-ancestors 'none'", policy, StringComparison.Ordinal);
+            Assert.Contains("/assets/app.js", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/s/..%2Fx/y/1/z.json", cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/s/example-org/example-repo/42/story.txt", cookie)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Assets_are_served_with_their_type_and_only_from_the_assets_folder_by_a_known_extension()
+    {
+        string cookie = await LoginAsync();
+
+        HttpResponseMessage js = await GetAsync("/assets/app.js", cookie);
+        Assert.Equal(HttpStatusCode.OK, js.StatusCode);
+        Assert.StartsWith("text/javascript", js.Content.Headers.ContentType!.ToString(), StringComparison.Ordinal);
+        Assert.Equal("nosniff", Assert.Single(js.Headers.GetValues("X-Content-Type-Options")));
+        Assert.StartsWith("text/css", (await GetAsync("/assets/app.css", cookie)).Content.Headers.ContentType!.ToString(), StringComparison.Ordinal);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/assets/evil.exe", cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/assets/missing.js", cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/assets/..%2Findex.html", cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/assets/%2e%2e/index.html", cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/assets/sub/app.js", cookie)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_linked_asset_is_not_served_and_a_missing_build_says_how_to_build_it()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string cookie = await LoginAsync();
+        string secret = _tree.WriteFile(Path.Combine(_tree.Root, "secret.js"), "secret");
+        File.CreateSymbolicLink(Path.Combine(_web, "assets", "linked.js"), secret);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/assets/linked.js", cookie)).StatusCode);
+
+        File.Delete(Path.Combine(_web, "index.html"));
+        HttpResponseMessage missing = await GetAsync("/", cookie);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, missing.StatusCode);
+        Assert.Contains("npm ci", await missing.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
+    // ---- review marking ----
+
+    [Fact]
+    public async Task Marking_a_hunk_is_saved_locally_and_unmarking_restores_it()
     {
         string cookie = await LoginAsync();
         const string Hunk = "h1-4f018df856fca1c3";
 
-        HttpResponseMessage marked = await PostAsync(cookie, Form("hunk", Hunk, view: "files", hide: "1", at: "u1"));
+        HttpResponseMessage marked = await PostAsync(cookie, Mark("hunk", Hunk));
 
-        Assert.Equal(HttpStatusCode.SeeOther, marked.StatusCode);
-        Assert.Equal(StoryUrl + "?view=files&hide=1#u1", marked.Headers.Location!.OriginalString);
-        string html = await PageAsync(cookie);
-        Assert.Equal((1, 4), Progress(html));
-        Assert.Contains("rv-done", html, StringComparison.Ordinal);
-        Assert.Contains("Unmark", html, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        JsonNode result = await JsonAsync(marked);
+        Assert.Equal(Hunk, Assert.Single(result["reviewed"]!.AsArray())!.GetValue<string>());
+        Assert.Equal(4, result["total"]!.GetValue<int>());
+        Assert.Equal(1, Reviewed(await StoryAsync(cookie)));
 
         string saved = File.ReadAllText(ProgressFile);
         Assert.Contains(Hunk, saved, StringComparison.Ordinal);
@@ -347,8 +411,8 @@ public sealed class StoryServerTests : IDisposable
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(Path.GetDirectoryName(ProgressFile)!));
         }
 
-        Assert.Equal(HttpStatusCode.SeeOther, (await PostAsync(cookie, Form("hunk", Hunk, to: "0"))).StatusCode);
-        Assert.Equal((0, 4), Progress(await PageAsync(cookie)));
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(cookie, Mark("hunk", Hunk, to: false))).StatusCode);
+        Assert.Equal(0, Reviewed(await StoryAsync(cookie)));
     }
 
     [Fact]
@@ -357,75 +421,60 @@ public sealed class StoryServerTests : IDisposable
         string cookie = await LoginAsync();
 
         // Trivial: the one whole-file unit. Supporting: two hunks. Significant: the hunk that also has a supporting change.
-        await PostAsync(cookie, Form("class", "trivial"));
-        Assert.Equal((1, 4), Progress(await PageAsync(cookie)));
-        await PostAsync(cookie, Form("class", "supporting"));
-        Assert.Equal((3, 4), Progress(await PageAsync(cookie)));
-        await PostAsync(cookie, Form("class", "supporting", to: "0"));
-        Assert.Equal((1, 4), Progress(await PageAsync(cookie)));
+        Assert.Equal(1, Reviewed(await JsonAsync(await PostAsync(cookie, Mark("class", "trivial")))));
+        Assert.Equal(3, Reviewed(await JsonAsync(await PostAsync(cookie, Mark("class", "supporting")))));
+        Assert.Equal(1, Reviewed(await JsonAsync(await PostAsync(cookie, Mark("class", "supporting", to: false)))));
 
         // Group g1 holds c1, c3 and c5: two units. The parent g0 holds three (a unit shared by two children counts once).
-        await PostAsync(cookie, Form("group", "g1"));
-        Assert.Equal((3, 4), Progress(await PageAsync(cookie)));
-        await PostAsync(cookie, Form("all", "all", to: "0"));
-        Assert.Equal((0, 4), Progress(await PageAsync(cookie)));
-        await PostAsync(cookie, Form("group", "g0"));
-        Assert.Equal((3, 4), Progress(await PageAsync(cookie)));
+        Assert.Equal(3, Reviewed(await JsonAsync(await PostAsync(cookie, Mark("group", "g1")))));
+        Assert.Equal(0, Reviewed(await JsonAsync(await PostAsync(cookie, Mark("all", "all", to: false)))));
+        Assert.Equal(3, Reviewed(await JsonAsync(await PostAsync(cookie, Mark("group", "g0")))));
 
-        // A file key comes from the page's own form.
-        string html = await PageAsync(cookie);
-        Match file = Regex.Match(html, "name=\"scope\" value=\"file\"><input type=\"hidden\" name=\"key\" value=\"([^\"]+)\"");
-        Assert.True(file.Success);
-        await PostAsync(cookie, Form("file", file.Groups[1].Value));
-        Assert.True(Progress(await PageAsync(cookie)).Done >= 3);
+        // A file key comes from the story's own units.
+        JsonNode story = await StoryAsync(cookie);
+        string fileId = story["units"]!.AsArray().First(u => u!["unit"]!.GetValue<string>() == "hunk")!["fileId"]!.GetValue<string>();
+        await PostAsync(cookie, Mark("all", "all", to: false));
+        Assert.True(Reviewed(await JsonAsync(await PostAsync(cookie, Mark("file", fileId)))) >= 1);
 
-        await PostAsync(cookie, Form("all", "all"));
-        Assert.Equal((4, 4), Progress(await PageAsync(cookie)));
+        Assert.Equal(4, Reviewed(await JsonAsync(await PostAsync(cookie, Mark("all", "all")))));
     }
 
     [Fact]
-    public async Task Hide_reviewed_adds_the_hide_class_and_the_view_is_kept()
+    public async Task A_post_needs_the_cookie_our_origin_a_same_origin_fetch_json_and_a_small_body()
     {
         string cookie = await LoginAsync();
-        await PostAsync(cookie, Form("all", "all"));
-
-        string html = await PageAsync(cookie, "?view=cat&hide=1");
-
-        Assert.Contains("<main class=\"hide\">", html, StringComparison.Ordinal);
-        Assert.Contains("id=\"v-cat\" class=\"sr\" checked", html, StringComparison.Ordinal);
-        Assert.Contains("Show reviewed", html, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_post_needs_the_cookie_our_origin_a_same_origin_fetch_and_a_small_form()
-    {
-        string cookie = await LoginAsync();
-        string good = Form("all", "all");
+        string good = Mark("all", "all");
 
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync("prtool=wrong", good)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, good, origin: null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, good, origin: "https://evil.example")).StatusCode);
+        // What a browser sends from a page with Referrer-Policy: no-referrer. It must stay refused.
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, good, origin: "null")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, good, site: "cross-site")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, good, site: "none")).StatusCode);
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await PostAsync(cookie, "{\"scope\":\"all\"}", contentType: "application/json")).StatusCode);
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await PostAsync(cookie, good + "&pad=" + new string('x', 9000))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await PostAsync(cookie, "scope=all&key=all&to=true", contentType: "application/x-www-form-urlencoded")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await PostAsync(cookie, good, contentType: "text/plain")).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await PostAsync(cookie, good + new string(' ', 9000))).StatusCode);
         Assert.False(File.Exists(ProgressFile));
 
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await PostAsync(cookie, good, path: "/")).StatusCode);
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await PostAsync(cookie, good, path: StoryUrl)).StatusCode);
-        Assert.Equal(HttpStatusCode.SeeOther, (await PostAsync(cookie, good)).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await PostAsync(cookie, good, path: "/api/stories")).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await PostAsync(cookie, good, path: StoryApiUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(cookie, good)).StatusCode);
     }
 
     [Theory]
-    [InlineData("scope=bogus&key=all&to=1&view=story&hide=0&at=")]
-    [InlineData("scope=hunk&key=h1-doesnotexist&to=1&view=story&hide=0&at=")]
-    [InlineData("scope=group&key=g99&to=1&view=story&hide=0&at=")]
-    [InlineData("scope=hunk&key=..%2F..%2Fx&to=1&view=story&hide=0&at=")]
-    [InlineData("scope=all&key=all&to=2&view=story&hide=0&at=")]
-    [InlineData("scope=all&key=all&to=1&view=evil&hide=0&at=")]
-    [InlineData("scope=all&key=all&to=1&view=story&hide=0&at=%22%3E%3Cscript%3E")]
-    [InlineData("scope=all")]
-    public async Task A_post_with_an_unknown_scope_key_or_field_value_is_refused_and_saves_nothing(string body)
+    [InlineData("""{"scope":"bogus","key":"all","to":true}""")]
+    [InlineData("""{"scope":"hunk","key":"h1-doesnotexist","to":true}""")]
+    [InlineData("""{"scope":"group","key":"g99","to":true}""")]
+    [InlineData("""{"scope":"hunk","key":"../../x","to":true}""")]
+    [InlineData("""{"scope":"all","key":"all","to":"yes"}""")]
+    [InlineData("""{"scope":"all","key":"all"}""")]
+    [InlineData("""{"scope":["all"],"key":"all","to":true}""")]
+    [InlineData("""{"scope":"all","key":7,"to":true}""")]
+    [InlineData("""["all"]""")]
+    [InlineData("not json")]
+    [InlineData("")]
+    public async Task A_post_with_an_unknown_scope_key_or_malformed_body_is_refused_and_saves_nothing(string body)
     {
         string cookie = await LoginAsync();
 
@@ -443,15 +492,16 @@ public sealed class StoryServerTests : IDisposable
         ConfigTestTree.CreatePrivateDirectory(directory);
         File.WriteAllText(ProgressFile, """{"schemaVersion":"1.0","kind":"prtool-review-progress","diffFingerprint":"dfp1-other","reviewedUnits":["h1-4f018df856fca1c3","h1-a703b888bf673f14"]}""");
 
-        string html = await PageAsync(cookie);
-        Assert.Equal((0, 4), Progress(html));
-        Assert.Contains("not applied", html, StringComparison.Ordinal);
+        JsonNode before = await StoryAsync(cookie);
+        Assert.Equal(0, Reviewed(before));
+        Assert.True(before["stale"]!.GetValue<bool>());
 
-        await PostAsync(cookie, Form("hunk", "h1-4f018df856fca1c3"));
+        await PostAsync(cookie, Mark("hunk", "h1-4f018df856fca1c3"));
 
         Assert.Single(Directory.GetFiles(directory, "progress.stale-*.json"));
-        Assert.Equal((1, 4), Progress(await PageAsync(cookie)));
-        Assert.DoesNotContain("not applied", await PageAsync(cookie), StringComparison.Ordinal);
+        JsonNode after = await StoryAsync(cookie);
+        Assert.Equal(1, Reviewed(after));
+        Assert.False(after["stale"]!.GetValue<bool>());
     }
 
     [Fact]
@@ -461,10 +511,10 @@ public sealed class StoryServerTests : IDisposable
         ConfigTestTree.CreatePrivateDirectory(Path.GetDirectoryName(ProgressFile)!);
         File.WriteAllText(ProgressFile, "{ not json");
 
-        string html = await PageAsync(cookie);
+        JsonNode story = await StoryAsync(cookie);
 
-        Assert.Equal((0, 4), Progress(html));
-        Assert.Contains("not applied", html, StringComparison.Ordinal);
+        Assert.Equal(0, Reviewed(story));
+        Assert.True(story["stale"]!.GetValue<bool>());
     }
 
     [Fact]
@@ -481,10 +531,9 @@ public sealed class StoryServerTests : IDisposable
         ConfigTestTree.CreatePrivateDirectory(Path.Combine(outside, "example-org"));
         Directory.CreateSymbolicLink(_reviews, outside);
 
-        HttpResponseMessage response = await PostAsync(cookie, Form("all", "all"));
+        HttpResponseMessage response = await PostAsync(cookie, Mark("all", "all"));
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(outside, "example-org")));
         Assert.Empty(Directory.GetFiles(outside, "*", SearchOption.AllDirectories));
     }
 
@@ -496,9 +545,35 @@ public sealed class StoryServerTests : IDisposable
         WriteStory("bad.json", bad);
         string cookie = await LoginAsync();
 
-        HttpResponseMessage response = await PostAsync(cookie, Form("all", "all"), path: "/review/example-org/example-repo/42/bad.json");
+        HttpResponseMessage response = await PostAsync(cookie, Mark("all", "all"), path: "/api/review/example-org/example-repo/42/bad.json");
 
         Assert.Equal((HttpStatusCode)422, response.StatusCode);
         Assert.False(File.Exists(ProgressFile));
+    }
+
+    // ---- the command ----
+
+    [Fact]
+    public async Task The_command_refuses_a_bad_port_or_root_and_serves_from_a_root_override()
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        CliHost host = _tree.Host(new FakeProcessRunner());
+        Assert.Equal(2, await ServeCommand.RunAsync(host, 80, null, stdout, stderr, TestContext.Current.CancellationToken));
+        Assert.Contains("--port", stderr.ToString(), StringComparison.Ordinal);
+
+        using var empty = new ConfigTestTree();
+        Assert.Equal(2, await ServeCommand.RunAsync(empty.Host(new FakeProcessRunner()), 0, null, stdout, stderr, TestContext.Current.CancellationToken));
+        Assert.Contains("stories/ and fixtures/raw/", stderr.ToString(), StringComparison.Ordinal);
+
+        Assert.Equal(2, await ServeCommand.RunAsync(host, 0, Path.Combine(_tree.Root, "no-such-dir"), stdout, stderr, TestContext.Current.CancellationToken));
+        Assert.Contains("--root", stderr.ToString(), StringComparison.Ordinal);
+
+        // The empty tree has a solution root but no data; a root override pointing at the populated tree serves it.
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        using var running = new StringWriter();
+        Assert.Equal(0, await ServeCommand.RunAsync(empty.Host(new FakeProcessRunner()), 0, _tree.SolutionRoot, running, stderr, cancel.Token));
+        Assert.Contains("http://127.0.0.1:", running.ToString(), StringComparison.Ordinal);
+        Assert.Contains("saved locally", running.ToString(), StringComparison.Ordinal);
     }
 }

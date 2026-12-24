@@ -1,0 +1,21 @@
+{
+  "number": 42,
+  "title": "Harden widget creation (synthetic)",
+  "body": "A **synthetic** PR for the viewer tests.\n\n- reject blank names\n- add options",
+  "state": null,
+  "draft": null,
+  "merged": null,
+  "merged_at": null,
+  "created_at": null,
+  "updated_at": null,
+  "closed_at": null,
+  "user": null,
+  "base": null,
+  "head": null,
+  "merge_commit_sha": null,
+  "changed_files": null,
+  "additions": null,
+  "deletions": null,
+  "commits": 1,
+  "labels": null
+}

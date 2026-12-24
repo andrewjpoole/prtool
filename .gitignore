@@ -117,3 +117,9 @@ prtool.local.json
 # Retro-author output (PrStory files written per PR by the host agent). Local only.
 /stories/
 /reviews/
+
+# Viewer app (web/): build output and test artefacts; review progress written by the browser tests
+/web/dist/
+/web/test-results/
+/web/playwright-report/
+/fixtures/synthetic/viewer/reviews/

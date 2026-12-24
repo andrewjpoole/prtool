@@ -1,0 +1,612 @@
+{
+  "$schema": "../prstory.v1.schema.json",
+  "schemaVersion": "1.1",
+  "prRef": {
+    "owner": "example-org",
+    "repo": "example-repo",
+    "number": 42,
+    "baseSha": "1111111111111111111111111111111111111111",
+    "headSha": "2222222222222222222222222222222222222222"
+  },
+  "diffFingerprint": "dfp1-e70dc238ddad6f28166ec79b34b896949abc433bf1d556664ad4b19f93401565",
+  "producer": {
+    "kind": "retroAuthor",
+    "model": "example-model",
+    "promptVersion": "retro-author/0.1.0"
+  },
+  "generatedAt": "2026-12-09T12:00:00Z",
+  "changes": [
+    {
+      "id": "c1",
+      "hunkRef": "h1-16dadbb3bc3d5a6e",
+      "selection": [
+        {
+          "side": "head",
+          "startLine": 12,
+          "endLine": 12
+        }
+      ],
+      "kind": "add",
+      "class": "significant",
+      "tags": [],
+      "reason": "New guard: blank names are now rejected.",
+      "anchor": {
+        "path": "src/Widgets/WidgetService.cs",
+        "side": "head",
+        "startLine": 12,
+        "endLine": 12,
+        "symbol": "Example.Widgets.WidgetService.Create(string)"
+      }
+    },
+    {
+      "id": "c2",
+      "hunkRef": "h1-16dadbb3bc3d5a6e",
+      "selection": [
+        {
+          "side": "base",
+          "startLine": 12,
+          "endLine": 12
+        },
+        {
+          "side": "head",
+          "startLine": 13,
+          "endLine": 13
+        }
+      ],
+      "kind": "modify",
+      "class": "significant",
+      "tags": [],
+      "reason": "Widget now takes its colour from options.",
+      "anchor": {
+        "path": "src/Widgets/WidgetService.cs",
+        "side": "head",
+        "startLine": 13,
+        "endLine": 13
+      }
+    },
+    {
+      "id": "c3",
+      "hunkRef": "h1-16dadbb3bc3d5a6e",
+      "selection": [
+        {
+          "side": "head",
+          "startLine": 14,
+          "endLine": 14
+        }
+      ],
+      "kind": "add",
+      "class": "supporting",
+      "tags": [],
+      "reason": "Logging only.",
+      "anchor": {
+        "path": "src/Widgets/WidgetService.cs",
+        "side": "head",
+        "startLine": 14,
+        "endLine": 14
+      }
+    },
+    {
+      "id": "c4",
+      "hunkRef": "h1-4f018df856fca1c3",
+      "kind": "add",
+      "class": "supporting",
+      "tags": [
+        "config"
+      ],
+      "reason": "Options type that carries the default colour.",
+      "anchor": {
+        "path": "src/Widgets/WidgetOptions.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 6
+      }
+    },
+    {
+      "id": "c5",
+      "hunkRef": "h1-a703b888bf673f14",
+      "kind": "add",
+      "class": "supporting",
+      "tags": [
+        "test-only"
+      ],
+      "reason": "Proves the blank-name guard.",
+      "anchor": {
+        "path": "tests/Widgets.Tests/WidgetServiceTests.cs",
+        "side": "head",
+        "startLine": 22,
+        "endLine": 28
+      }
+    },
+    {
+      "id": "c6",
+      "hunkRef": "f1-d0914e4f56b28a49",
+      "kind": "rename",
+      "class": "trivial",
+      "tags": [
+        "rename",
+        "docs"
+      ],
+      "anchor": {
+        "path": "docs/new-name.md",
+        "side": "head"
+      }
+    },
+    {
+      "id": "c100",
+      "hunkRef": "h1-7e3f637bc827a31e",
+      "kind": "add",
+      "class": "significant",
+      "tags": [
+        "imports-only"
+      ],
+      "anchor": {
+        "path": "src/Feature01/Handler01.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 21
+      },
+      "reason": "New handler \u0060Handler01\u0060: **validates** its input first.\n\n- guard clause\n- default options"
+    },
+    {
+      "id": "c101",
+      "hunkRef": "h1-3165da4e912b7ef4",
+      "kind": "add",
+      "class": "significant",
+      "tags": [
+        "imports-only"
+      ],
+      "anchor": {
+        "path": "src/Feature02/Handler02.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 24
+      },
+      "reason": "New handler \u0060Handler02\u0060: **validates** its input first.\n\n- guard clause\n- default options"
+    },
+    {
+      "id": "c102",
+      "hunkRef": "h1-82e74b2212c0d1a1",
+      "kind": "add",
+      "class": "supporting",
+      "tags": [
+        "test-only"
+      ],
+      "anchor": {
+        "path": "tests/Feature03/Feature03Tests.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 27
+      }
+    },
+    {
+      "id": "c103",
+      "hunkRef": "h1-6bc68add800a2204",
+      "kind": "add",
+      "class": "significant",
+      "tags": [
+        "imports-only"
+      ],
+      "anchor": {
+        "path": "src/Feature04/Handler04.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 30
+      },
+      "reason": "New handler \u0060Handler04\u0060: **validates** its input first.\n\n- guard clause\n- default options"
+    },
+    {
+      "id": "c104",
+      "hunkRef": "h1-29f0c02449e15085",
+      "kind": "add",
+      "class": "trivial",
+      "tags": [
+        "docs"
+      ],
+      "anchor": {
+        "path": "docs/guide05.md",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 33
+      }
+    },
+    {
+      "id": "c105",
+      "hunkRef": "h1-1a8cdf87f24c92a0",
+      "kind": "add",
+      "class": "supporting",
+      "tags": [
+        "test-only"
+      ],
+      "anchor": {
+        "path": "tests/Feature06/Feature06Tests.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 19
+      }
+    },
+    {
+      "id": "c106",
+      "hunkRef": "h1-ef6068ed69b82b8f",
+      "kind": "add",
+      "class": "significant",
+      "tags": [
+        "imports-only"
+      ],
+      "anchor": {
+        "path": "src/Feature07/Handler07.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 22
+      },
+      "reason": "New handler \u0060Handler07\u0060: **validates** its input first.\n\n- guard clause\n- default options"
+    },
+    {
+      "id": "c107",
+      "hunkRef": "h1-077cdd91358e745d",
+      "kind": "add",
+      "class": "significant",
+      "tags": [
+        "imports-only"
+      ],
+      "anchor": {
+        "path": "src/Feature08/Handler08.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 25
+      },
+      "reason": "New handler \u0060Handler08\u0060: **validates** its input first.\n\n- guard clause\n- default options"
+    },
+    {
+      "id": "c108",
+      "hunkRef": "h1-1e9707dd50a65d8b",
+      "kind": "add",
+      "class": "supporting",
+      "tags": [
+        "test-only"
+      ],
+      "anchor": {
+        "path": "tests/Feature09/Feature09Tests.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 28
+      }
+    },
+    {
+      "id": "c109",
+      "hunkRef": "h1-625666ec3ded313c",
+      "kind": "add",
+      "class": "trivial",
+      "tags": [
+        "docs"
+      ],
+      "anchor": {
+        "path": "docs/guide10.md",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 31
+      }
+    },
+    {
+      "id": "c110",
+      "hunkRef": "h1-78328830b4e20b6b",
+      "kind": "add",
+      "class": "significant",
+      "tags": [
+        "imports-only"
+      ],
+      "anchor": {
+        "path": "src/Feature11/Handler11.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 34
+      },
+      "reason": "New handler \u0060Handler11\u0060: **validates** its input first.\n\n- guard clause\n- default options"
+    },
+    {
+      "id": "c111",
+      "hunkRef": "h1-d39e3d31ebbd6866",
+      "kind": "add",
+      "class": "supporting",
+      "tags": [
+        "test-only"
+      ],
+      "anchor": {
+        "path": "tests/Feature12/Feature12Tests.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 20
+      }
+    },
+    {
+      "id": "c112",
+      "hunkRef": "h1-8e74241f1a26f97d",
+      "kind": "add",
+      "class": "significant",
+      "tags": [
+        "imports-only"
+      ],
+      "anchor": {
+        "path": "src/Feature13/Handler13.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 23
+      },
+      "reason": "New handler \u0060Handler13\u0060: **validates** its input first.\n\n- guard clause\n- default options"
+    },
+    {
+      "id": "c113",
+      "hunkRef": "h1-ae52d5fef2e25f65",
+      "kind": "add",
+      "class": "significant",
+      "tags": [
+        "imports-only"
+      ],
+      "anchor": {
+        "path": "src/Feature14/Handler14.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 26
+      },
+      "reason": "New handler \u0060Handler14\u0060: **validates** its input first.\n\n- guard clause\n- default options"
+    },
+    {
+      "id": "c114",
+      "hunkRef": "h1-5b35490a46c1dcce",
+      "kind": "add",
+      "class": "trivial",
+      "tags": [
+        "docs"
+      ],
+      "anchor": {
+        "path": "docs/guide15.md",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 29
+      }
+    },
+    {
+      "id": "c115",
+      "hunkRef": "h1-346299731d43369d",
+      "kind": "add",
+      "class": "significant",
+      "tags": [
+        "imports-only"
+      ],
+      "anchor": {
+        "path": "src/Feature16/Handler16.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 32
+      },
+      "reason": "New handler \u0060Handler16\u0060: **validates** its input first.\n\n- guard clause\n- default options"
+    },
+    {
+      "id": "c116",
+      "hunkRef": "h1-8603f4e9eae51a5c",
+      "kind": "add",
+      "class": "significant",
+      "tags": [
+        "imports-only"
+      ],
+      "anchor": {
+        "path": "src/Feature17/Handler17.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 18
+      },
+      "reason": "New handler \u0060Handler17\u0060: **validates** its input first.\n\n- guard clause\n- default options"
+    },
+    {
+      "id": "c117",
+      "hunkRef": "h1-e5c99ec1910306f3",
+      "kind": "add",
+      "class": "supporting",
+      "tags": [
+        "test-only"
+      ],
+      "anchor": {
+        "path": "tests/Feature18/Feature18Tests.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 21
+      }
+    },
+    {
+      "id": "c118",
+      "hunkRef": "h1-447b32f1a620cbbd",
+      "kind": "add",
+      "class": "significant",
+      "tags": [
+        "imports-only"
+      ],
+      "anchor": {
+        "path": "src/Feature19/Handler19.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 24
+      },
+      "reason": "New handler \u0060Handler19\u0060: **validates** its input first.\n\n- guard clause\n- default options"
+    },
+    {
+      "id": "c119",
+      "hunkRef": "h1-54e671b5204de6b7",
+      "kind": "add",
+      "class": "trivial",
+      "tags": [
+        "docs"
+      ],
+      "anchor": {
+        "path": "docs/guide20.md",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 27
+      }
+    },
+    {
+      "id": "c120",
+      "hunkRef": "h1-cea75cfa7fadc1e1",
+      "kind": "add",
+      "class": "supporting",
+      "tags": [
+        "test-only"
+      ],
+      "anchor": {
+        "path": "tests/Feature21/Feature21Tests.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 30
+      }
+    },
+    {
+      "id": "c121",
+      "hunkRef": "h1-4d405b1c7dfaceee",
+      "kind": "add",
+      "class": "significant",
+      "tags": [
+        "imports-only"
+      ],
+      "anchor": {
+        "path": "src/Feature22/Handler22.cs",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 33
+      },
+      "reason": "New handler \u0060Handler22\u0060: **validates** its input first.\n\n- guard clause\n- default options"
+    }
+  ],
+  "groups": [
+    {
+      "id": "g0",
+      "title": "Harden widget creation",
+      "summary": "Creation validates its input and uses configured defaults.",
+      "order": 0,
+      "changeIds": []
+    },
+    {
+      "id": "g1",
+      "title": "Reject blank widget names",
+      "rationale": "Blank names caused downstream lookup failures.",
+      "order": 0,
+      "parentId": "g0",
+      "changeIds": [
+        "c1",
+        "c3",
+        "c5"
+      ]
+    },
+    {
+      "id": "g2",
+      "title": "Configurable default colour",
+      "order": 1,
+      "parentId": "g0",
+      "changeIds": [
+        "c2",
+        "c4"
+      ]
+    },
+    {
+      "id": "g-src",
+      "title": "Handlers",
+      "rationale": "The generated src files, kept together so a reviewer can take them in one go.",
+      "order": 1,
+      "changeIds": [
+        "c100",
+        "c101",
+        "c103",
+        "c106",
+        "c107",
+        "c110",
+        "c112",
+        "c113",
+        "c115",
+        "c116",
+        "c118",
+        "c121"
+      ]
+    },
+    {
+      "id": "g-tests",
+      "title": "Tests for the handlers",
+      "rationale": "The generated tests files, kept together so a reviewer can take them in one go.",
+      "order": 2,
+      "changeIds": [
+        "c102",
+        "c105",
+        "c108",
+        "c111",
+        "c117",
+        "c120"
+      ]
+    },
+    {
+      "id": "g-docs",
+      "title": "Guides",
+      "rationale": "The generated docs files, kept together so a reviewer can take them in one go.",
+      "order": 3,
+      "changeIds": [
+        "c104",
+        "c109",
+        "c114",
+        "c119"
+      ]
+    }
+  ],
+  "ungroupedChangeIds": [
+    "c6"
+  ],
+  "comments": [
+    {
+      "id": "cm1",
+      "author": {
+        "kind": "agent",
+        "name": "retro-author"
+      },
+      "bodyMarkdown": "The core change is this guard. The [new test](pr://example-org/example-repo/42@2222222222222222222222222222222222222222/tests/Widgets.Tests/WidgetServiceTests.cs#L22-L28) proves it; see also [the chapter](group://g1).",
+      "anchor": {
+        "path": "src/Widgets/WidgetService.cs",
+        "side": "head",
+        "startLine": 12,
+        "endLine": 12
+      },
+      "links": [
+        "pr://example-org/example-repo/42@2222222222222222222222222222222222222222/tests/Widgets.Tests/WidgetServiceTests.cs#L22-L28",
+        "group://g1"
+      ]
+    },
+    {
+      "id": "cm2",
+      "author": {
+        "kind": "human",
+        "name": "example-reviewer"
+      },
+      "bodyMarkdown": "Agreed with [the agent\u0027s note](comment://cm1). The removed constructor call was [here](pr://example-org/example-repo/42@2222222222222222222222222222222222222222/src/Widgets/WidgetService.cs?side=base#L12).",
+      "inReplyToId": "cm1",
+      "links": [
+        "comment://cm1",
+        "pr://example-org/example-repo/42@2222222222222222222222222222222222222222/src/Widgets/WidgetService.cs?side=base#L12"
+      ]
+    }
+  ],
+  "tours": [
+    {
+      "id": "t1",
+      "title": "Why widget creation changed",
+      "steps": [
+        {
+          "groupId": "g0"
+        },
+        {
+          "commentId": "cm1"
+        },
+        {
+          "anchor": {
+            "path": "tests/Widgets.Tests/WidgetServiceTests.cs",
+            "side": "head",
+            "startLine": 22,
+            "endLine": 28
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -16,18 +16,21 @@ internal static class ServeCommand
     public static Command Create(CliHost host)
     {
         var port = new Option<int>("--port") { Description = "Loopback port. Default: a free one." };
+        var root = new Option<string?>("--root") { Description = "Serve the stories, snapshots and review progress from this directory instead of the solution root (it must hold stories/ and fixtures/raw/). For tests and demos." };
         var command = new Command(Name, "Serve the story pages on 127.0.0.1 for a local browser, with local review marking. Ctrl+C stops it. Exit 0 stopped, 2 usage or refusal.");
         command.Options.Add(port);
+        command.Options.Add(root);
         command.SetAction(async (parseResult, cancellation) => await RunAsync(
             host,
             parseResult.GetValue(port),
+            parseResult.GetValue(root),
             parseResult.InvocationConfiguration.Output,
             parseResult.InvocationConfiguration.Error,
             cancellation));
         return command;
     }
 
-    internal static async Task<int> RunAsync(CliHost host, int port, TextWriter output, TextWriter error, CancellationToken cancellation)
+    internal static async Task<int> RunAsync(CliHost host, int port, string? rootOverride, TextWriter output, TextWriter error, CancellationToken cancellation)
     {
         if (port is < 0 or > 65535 || (port is > 0 and < 1024))
         {
@@ -43,9 +46,24 @@ internal static class ServeCommand
             return UsageExitCode;
         }
 
-        string stories = canonicalRoot + "/stories";
-        string raw = canonicalRoot + "/fixtures/raw";
-        string reviews = canonicalRoot + "/reviews";
+        string web = canonicalRoot + "/web/dist";
+        string dataRoot = canonicalRoot;
+        if (rootOverride is not null)
+        {
+            string fullOverride = Path.IsPathFullyQualified(rootOverride) ? rootOverride : Path.GetFullPath(rootOverride, host.CurrentDirectory());
+            string? realOverride = Directory.Exists(fullOverride) ? PurgeCommand.RealPath(fullOverride) : null;
+            if (realOverride is null)
+            {
+                error.WriteLine("error: --root is not an existing directory.");
+                return UsageExitCode;
+            }
+
+            dataRoot = realOverride;
+        }
+
+        string stories = dataRoot + "/stories";
+        string raw = dataRoot + "/fixtures/raw";
+        string reviews = dataRoot + "/reviews";
         if (!Directory.Exists(stories) || !Directory.Exists(raw)
             || !string.Equals(PurgeCommand.RealPath(stories), stories, StringComparison.Ordinal)
             || !string.Equals(PurgeCommand.RealPath(raw), raw, StringComparison.Ordinal))
@@ -56,7 +74,7 @@ internal static class ServeCommand
 
         try
         {
-            using var server = new StoryServer(host, stories, raw, reviews, port);
+            using var server = new StoryServer(host, stories, raw, reviews, web, port);
             server.Start();
             output.WriteLine("Serving stories on http://127.0.0.1:" + server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/ (this machine only, your review progress is saved locally under reviews/).");
             output.WriteLine("Open this URL once; it holds this run's login token. Do not share it:");

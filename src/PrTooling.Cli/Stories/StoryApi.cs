@@ -1,0 +1,100 @@
+using System.Text.Json.Nodes;
+using PrTooling.Cli.Authoring;
+
+namespace PrTooling.Cli.Stories;
+
+/// <summary>
+/// The JSON the viewer app reads: one story over its snapshot's author-visible diff, plus the reviewer's
+/// local progress. Every string that came from the PR, the diff or the story passes through
+/// <see cref="ShowCommand.Clean"/> (control and bidirectional-override characters replaced), so the app
+/// never receives text that could reorder what a reviewer sees. Only the author-visible partition is used.
+/// Pure: it reads nothing and writes nothing.
+/// </summary>
+internal static class StoryApi
+{
+    public static string StoryJson(StoryRenderCommand.Prepared p, IEnumerable<string> reviewed, bool stale)
+    {
+        JsonNode prRef = p.Story["prRef"]!;
+        var units = new JsonArray();
+        foreach (HunkInfo u in p.Units)
+        {
+            units.Add(new JsonObject
+            {
+                ["id"] = u.Id,
+                ["unit"] = u.Unit,
+                ["fileId"] = u.FileId,
+                ["path"] = ShowCommand.Clean(u.Path),
+                ["oldPath"] = u.OldPath is null ? null : ShowCommand.Clean(u.OldPath),
+                ["newPath"] = u.NewPath is null ? null : ShowCommand.Clean(u.NewPath),
+                ["kind"] = u.Kind,
+                ["old"] = Range(u.Old),
+                ["new"] = Range(u.New),
+                ["added"] = u.Added,
+                ["removed"] = u.Removed,
+                ["text"] = ShowCommand.Clean(HunkCatalog.Text(u, p.Lines)),
+            });
+        }
+
+        var commits = new JsonArray();
+        foreach (ShowCommand.CommitView c in p.Commits)
+        {
+            commits.Add(new JsonObject { ["sha"] = ShowCommand.Clean(c.Sha), ["message"] = ShowCommand.Clean(c.Message), ["date"] = ShowCommand.Clean(c.AuthorDate) });
+        }
+
+        var root = new JsonObject
+        {
+            ["pr"] = new JsonObject
+            {
+                ["owner"] = prRef["owner"]!.GetValue<string>(),
+                ["repo"] = prRef["repo"]!.GetValue<string>(),
+                ["number"] = prRef["number"]!.GetValue<int>(),
+                ["title"] = ShowCommand.Clean(p.Title),
+                ["body"] = p.Body is null ? null : ShowCommand.Clean(p.Body),
+                ["commits"] = commits,
+            },
+            ["producer"] = Cleaned(p.Story["producer"]),
+            ["fingerprint"] = p.Fingerprint,
+            ["units"] = units,
+            ["groups"] = Cleaned(p.Story["groups"]),
+            ["changes"] = Cleaned(p.Story["changes"]),
+            ["reviewed"] = new JsonArray([.. reviewed.Order(StringComparer.Ordinal).Select(id => (JsonNode)JsonValue.Create(id)!)]),
+            ["stale"] = stale,
+        };
+        return root.ToJsonString();
+    }
+
+    public static string ReviewedJson(IEnumerable<string> reviewed, int total) =>
+        new JsonObject
+        {
+            ["reviewed"] = new JsonArray([.. reviewed.Order(StringComparer.Ordinal).Select(id => (JsonNode)JsonValue.Create(id)!)]),
+            ["total"] = total,
+        }.ToJsonString();
+
+    public static string ErrorJson(string error, IEnumerable<string>? violations = null, string? message = null)
+    {
+        var o = new JsonObject { ["error"] = error };
+        if (message is not null)
+        {
+            o["message"] = ShowCommand.Clean(message);
+        }
+
+        if (violations is not null)
+        {
+            o["violations"] = new JsonArray([.. violations.Take(200).Select(v => (JsonNode)JsonValue.Create(ShowCommand.Clean(v))!)]);
+        }
+
+        return o.ToJsonString();
+    }
+
+    private static JsonObject? Range(HunkRange? r) => r is null ? null : new JsonObject { ["start"] = r.Start, ["count"] = r.Count };
+
+    /// <summary>A deep copy with every string value cleaned. Property names are schema-defined and kept.</summary>
+    private static JsonNode? Cleaned(JsonNode? node) => node switch
+    {
+        null => null,
+        JsonObject o => new JsonObject(o.Select(kv => KeyValuePair.Create(kv.Key, Cleaned(kv.Value)))),
+        JsonArray a => new JsonArray([.. a.Select(Cleaned)]),
+        JsonValue v when v.TryGetValue(out string? s) => JsonValue.Create(ShowCommand.Clean(s)),
+        _ => node.DeepClone(),
+    };
+}

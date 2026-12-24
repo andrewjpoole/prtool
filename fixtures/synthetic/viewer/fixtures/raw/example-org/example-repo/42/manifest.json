@@ -1,0 +1,178 @@
+{
+  "snapshotFormatVersion": "1",
+  "prRef": {
+    "owner": "example-org",
+    "repo": "example-repo",
+    "number": 42,
+    "baseSha": "1111111111111111111111111111111111111111",
+    "headSha": "2222222222222222222222222222222222222222"
+  },
+  "diffSha256": "5ccacc4e95c9df4b8b5d779e303fefd06a9e4b0ddad199101a0a068fa24352a8",
+  "fetchedAt": "2026-12-09T12:00:00Z",
+  "toolVersion": "0.1.0",
+  "diffSource": {
+    "method": "gh-pr-diff"
+  },
+  "emailsDropped": true,
+  "firstReviewAt": "2026-12-02T13:00:00Z",
+  "bodyEditedAfterReview": null,
+  "issueCommentTimeline": [],
+  "files": [
+    {
+      "path": "author-visible/commits.json",
+      "partition": "author-visible",
+      "sha256": "4aea98ccd995e179fb2072303bd5eb9bb219c18ef005f5cce1528dc5857a701f"
+    },
+    {
+      "path": "author-visible/diff.patch",
+      "partition": "author-visible",
+      "sha256": "5ccacc4e95c9df4b8b5d779e303fefd06a9e4b0ddad199101a0a068fa24352a8"
+    },
+    {
+      "path": "author-visible/files/head/docs/guide05.md",
+      "partition": "author-visible",
+      "sha256": "5f0ba514f30656db7a30d7f087fd1811bb258ab721cc3781ae5b901080374872"
+    },
+    {
+      "path": "author-visible/files/head/docs/guide10.md",
+      "partition": "author-visible",
+      "sha256": "ce2aee93d3c33a7e2fbd2807d3cb6abe9a87f95c56732f6b6c7577bb9fa823dd"
+    },
+    {
+      "path": "author-visible/files/head/docs/guide15.md",
+      "partition": "author-visible",
+      "sha256": "65ca4a1981e0bb2d8846cd12da5bf2af19bdd0bb72634f317f65a003b33f5e2e"
+    },
+    {
+      "path": "author-visible/files/head/docs/guide20.md",
+      "partition": "author-visible",
+      "sha256": "f5970dfc108bde07f478a9b209aa1578b980a2bdd51dfe8e28a5ce19694b31b5"
+    },
+    {
+      "path": "author-visible/files/head/src/Feature01/Handler01.cs",
+      "partition": "author-visible",
+      "sha256": "33d1465b2ce3e1b545ca65619e6991ccd1d754c4616afa2df730f39a42418e59"
+    },
+    {
+      "path": "author-visible/files/head/src/Feature02/Handler02.cs",
+      "partition": "author-visible",
+      "sha256": "f2c6f85c0f9e5df54d9cb580d1b2ac1675bee7fe6d1b0f8c844c91323b41f2b9"
+    },
+    {
+      "path": "author-visible/files/head/src/Feature04/Handler04.cs",
+      "partition": "author-visible",
+      "sha256": "628e13b623b3e4f1592a3e72c076ff9ddabd30f17d930aca2586900b25b28155"
+    },
+    {
+      "path": "author-visible/files/head/src/Feature07/Handler07.cs",
+      "partition": "author-visible",
+      "sha256": "b0fe655d885221a2d50898c088bce6e37955e36752f7f242e767d178e94e8111"
+    },
+    {
+      "path": "author-visible/files/head/src/Feature08/Handler08.cs",
+      "partition": "author-visible",
+      "sha256": "b966c56bc33348b32f07cb4395f55b0913576e902a15b9a2d57a4ffaf7802c5b"
+    },
+    {
+      "path": "author-visible/files/head/src/Feature11/Handler11.cs",
+      "partition": "author-visible",
+      "sha256": "0697542cfae39d02a742475d3cb68c0f915192c4d42635415b7731648d9b725d"
+    },
+    {
+      "path": "author-visible/files/head/src/Feature13/Handler13.cs",
+      "partition": "author-visible",
+      "sha256": "3b468b07722e38840f45238819f95d4c88a78a3c1d37349a93faa01b57424fca"
+    },
+    {
+      "path": "author-visible/files/head/src/Feature14/Handler14.cs",
+      "partition": "author-visible",
+      "sha256": "2fcb8e286c1956ebaeee923eb926a8e00851518337a5901c482e8d0ff1aaa4b0"
+    },
+    {
+      "path": "author-visible/files/head/src/Feature16/Handler16.cs",
+      "partition": "author-visible",
+      "sha256": "690ec3d6175859e0a8b42ebd5ead4a4ae38935a4d88c778aab8b8c62ba14e10e"
+    },
+    {
+      "path": "author-visible/files/head/src/Feature17/Handler17.cs",
+      "partition": "author-visible",
+      "sha256": "94381c3e826c581ec0cf8f3a6ee267e87e4e0049900e1a49b75219886deb504a"
+    },
+    {
+      "path": "author-visible/files/head/src/Feature19/Handler19.cs",
+      "partition": "author-visible",
+      "sha256": "13d97b56f0bcd8336c9940cd3a892162fd64c5b977076c07447c434e8d53f716"
+    },
+    {
+      "path": "author-visible/files/head/src/Feature22/Handler22.cs",
+      "partition": "author-visible",
+      "sha256": "c04dbcbd41ea037690b211d42a1e6075437753d014c36a2a5a70f2fd9805fbcb"
+    },
+    {
+      "path": "author-visible/files/head/src/Widgets/WidgetOptions.cs",
+      "partition": "author-visible",
+      "sha256": "c5d161527c5f9d09a2ed9cd76c4063481472f14da4dda40d19468bbfab4421a7"
+    },
+    {
+      "path": "author-visible/files/head/tests/Feature03/Feature03Tests.cs",
+      "partition": "author-visible",
+      "sha256": "820c24da347a00feff27b13e5eabe0787161b0cf88eb19e4e9e5d8ad4f3e1460"
+    },
+    {
+      "path": "author-visible/files/head/tests/Feature06/Feature06Tests.cs",
+      "partition": "author-visible",
+      "sha256": "53831d033166da7e33fa98d1d83c3da8965362faa130a4059d9c2dc0749d0199"
+    },
+    {
+      "path": "author-visible/files/head/tests/Feature09/Feature09Tests.cs",
+      "partition": "author-visible",
+      "sha256": "e5657e066dbf8c74393357fea5545682e2f8d547ec5724117efd14191a28115b"
+    },
+    {
+      "path": "author-visible/files/head/tests/Feature12/Feature12Tests.cs",
+      "partition": "author-visible",
+      "sha256": "9d1da8229fcd071c68d1828c4ef27f33ce580894481567a1acc5fe83f5ea4861"
+    },
+    {
+      "path": "author-visible/files/head/tests/Feature18/Feature18Tests.cs",
+      "partition": "author-visible",
+      "sha256": "4b62672ca8091cdc4539ad446d804b61c16f8b489245b9fbc71a35a1823d1b96"
+    },
+    {
+      "path": "author-visible/files/head/tests/Feature21/Feature21Tests.cs",
+      "partition": "author-visible",
+      "sha256": "389c9d1a417018185a3b9b583cd55cde9ac6e6a64b4d245125fac87e5b34485e"
+    },
+    {
+      "path": "author-visible/pr.json",
+      "partition": "author-visible",
+      "sha256": "2395338fda199ab47758dfdbf0b9f8e66d629710b0abb673ba751cdfdc984497"
+    },
+    {
+      "path": "eval-only/issue-comments.json",
+      "partition": "eval-only",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "path": "eval-only/post-review-commits.json",
+      "partition": "eval-only",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "path": "eval-only/pr-raw.json",
+      "partition": "eval-only",
+      "sha256": "7d30690bf55a6c14141fde736a3019c0dc090809c4ddedf1b475cde096249912"
+    },
+    {
+      "path": "eval-only/review-comments.json",
+      "partition": "eval-only",
+      "sha256": "f2becfdd37b11b87f81692f26e20fea2363cfbabf0b95722862027b732def7cb"
+    },
+    {
+      "path": "eval-only/reviews.json",
+      "partition": "eval-only",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    }
+  ],
+  "excludedFiles": []
+}

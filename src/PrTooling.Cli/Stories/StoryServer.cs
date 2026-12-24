@@ -2,49 +2,70 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using System.Web;
 
 namespace PrTooling.Cli.Stories;
 
 /// <summary>
-/// A read-only, loopback-only HTTP server for the story pages (<c>prtool serve</c>). It exists so a reviewer
-/// can open a story in a browser without a hosted site: the page is rendered on each request from the local
-/// stories and the local author-visible snapshot, and nothing leaves the machine.
+/// The loopback HTTP server behind <c>prtool serve</c>: a small JSON API over the local stories and
+/// snapshots, plus the built viewer app as static files. Nothing leaves the machine.
 /// <list type="bullet">
 /// <item>Binds <c>127.0.0.1</c> only. The Host header must be exactly <c>127.0.0.1:&lt;port&gt;</c> (a DNS-rebinding
 /// page can send any other); a cross-site <c>Sec-Fetch-Site</c> or a foreign <c>Origin</c> is refused.</item>
 /// <item>A per-run random token. Visiting <c>/?t=&lt;token&gt;</c> sets an HttpOnly, SameSite=Strict cookie and
 /// redirects; every other request needs that cookie (constant-time compare).</item>
-/// <item>GET and HEAD only. Paths are a fixed grammar: <c>/</c> and <c>/s/&lt;owner&gt;/&lt;repo&gt;/&lt;n&gt;/&lt;file&gt;.json</c>,
-/// every segment matched against a strict pattern, so there is no traversal. Directories and files that are
-/// symbolic links are refused.</item>
-/// <item>Only the author-visible partition is read, through <see cref="StoryRenderCommand.Build"/>, and only a
-/// story that validates is shown. Responses carry a Content-Security-Policy that forbids script and every
-/// network load, no-store caching, a same-origin referrer policy (no referrer reaches other sites), nosniff and no framing.</item>
+/// <item>Routes are a fixed grammar, every segment matched against a strict pattern, so there is no traversal:
+/// <c>GET /api/stories</c>, <c>GET /api/story/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;/&lt;file&gt;.json</c>,
+/// <c>POST /api/review/...</c> (the one write: local review progress), <c>GET /assets/&lt;file&gt;</c>, and the app's
+/// <c>index.html</c> for <c>/</c> and <c>/s/...</c>. Directories and files that are links are refused.</item>
+/// <item>A POST needs the cookie, an <c>Origin</c> that is ours, a same-origin fetch, a JSON content type and a
+/// small body; every field is matched against a fixed set or pattern. The scope is resolved on the server from
+/// the validated story, never from ids the client sends.</item>
+/// <item>Only the author-visible partition is read, through <see cref="StoryRenderCommand.Load"/>, and only a story
+/// that validates is served. Responses carry a Content-Security-Policy (the app: <c>script-src 'self'</c>, no
+/// inline script, no network but this origin), no-store caching, a same-origin referrer policy, nosniff and no
+/// framing.</item>
 /// </list>
-/// Requests are handled one at a time. Pure local state: no writes at all in this version.
+/// Requests are handled one at a time.
 /// </summary>
 internal sealed partial class StoryServer : IDisposable
 {
+    internal const string AppPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'";
+    private const string LockedPolicy = "default-src 'none'; base-uri 'none'; form-action 'none'";
     private const string FramePolicy = "; frame-ancestors 'none'";
-    private const int MaxFormBytes = 8192;
     private const string CookieName = "prtool";
+    private const int MaxBodyBytes = 8192;
+    private const long MaxAssetBytes = 16L * 1024 * 1024;
+    private const string Json = "application/json; charset=utf-8";
+    private const string Text = "text/plain; charset=utf-8";
+
+    private static readonly Dictionary<string, string> AssetTypes = new(StringComparer.Ordinal)
+    {
+        [".js"] = "text/javascript; charset=utf-8",
+        [".css"] = "text/css; charset=utf-8",
+        [".svg"] = "image/svg+xml",
+        [".woff2"] = "font/woff2",
+        [".png"] = "image/png",
+        [".ico"] = "image/x-icon",
+    };
 
     private readonly CliHost _host;
     private readonly string _storiesRoot;
     private readonly string _rawRoot;
+    private readonly string _webRoot;
     private readonly ReviewProgressStore _progress;
     private readonly byte[] _token;
     private readonly HttpListener _listener = new();
     private CancellationTokenSource? _stop;
     private Task? _loop;
 
-    public StoryServer(CliHost host, string storiesRoot, string rawRoot, string reviewsRoot, int port)
+    public StoryServer(CliHost host, string storiesRoot, string rawRoot, string reviewsRoot, string webRoot, int port)
     {
         _host = host;
         _storiesRoot = storiesRoot;
         _rawRoot = rawRoot;
+        _webRoot = webRoot;
         _progress = new ReviewProgressStore(reviewsRoot);
         Port = port == 0 ? FreePort() : port;
         _token = RandomNumberGenerator.GetBytes(32);
@@ -110,7 +131,7 @@ internal sealed partial class StoryServer : IDisposable
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 // The class only; never a message or a path.
-                TryRespond(context, 500, "text/plain; charset=utf-8", "internal error: " + ex.GetType().Name);
+                Respond(context, 500, Json, StoryApi.ErrorJson("internal", message: ex.GetType().Name));
             }
         }
     }
@@ -121,7 +142,7 @@ internal sealed partial class StoryServer : IDisposable
 
         if (!string.Equals(request.Headers["Host"], $"127.0.0.1:{Port}", StringComparison.Ordinal))
         {
-            TryRespond(context, 400, "text/plain; charset=utf-8", "bad host");
+            Respond(context, 400, Text, "bad host");
             return;
         }
 
@@ -130,17 +151,17 @@ internal sealed partial class StoryServer : IDisposable
         if ((site is not null && site is not ("none" or "same-origin"))
             || (origin is not null && !string.Equals(origin, $"http://127.0.0.1:{Port}", StringComparison.Ordinal)))
         {
-            TryRespond(context, 403, "text/plain; charset=utf-8", "forbidden");
+            Respond(context, 403, Text, "forbidden");
             return;
         }
 
         string path = request.Url?.AbsolutePath ?? "/";
-        Match review = ReviewPath().Match(path);
+        Match reviewRoute = ApiReviewPath().Match(path);
         bool isPost = request.HttpMethod == "POST";
-        if (!(request.HttpMethod is "GET" or "HEAD") && !(isPost && review.Success))
+        if (!(request.HttpMethod is "GET" or "HEAD") && !(isPost && reviewRoute.Success))
         {
             context.Response.AddHeader("Allow", "GET, HEAD");
-            TryRespond(context, 405, "text/plain; charset=utf-8", "method not allowed");
+            Respond(context, 405, Text, "method not allowed");
             return;
         }
 
@@ -149,14 +170,14 @@ internal sealed partial class StoryServer : IDisposable
         {
             if (!TokenMatches(offered))
             {
-                TryRespond(context, 403, "text/plain; charset=utf-8", "forbidden");
+                Respond(context, 403, Text, "forbidden");
                 return;
             }
 
             context.Response.AppendHeader("Set-Cookie", $"{CookieName}={Base64Url(_token)}; Path=/; HttpOnly; SameSite=Strict");
             context.Response.Redirect("/");
             context.Response.StatusCode = 302;
-            Seal(context.Response);
+            Seal(context.Response, LockedPolicy);
             context.Response.Close();
             return;
         }
@@ -164,64 +185,99 @@ internal sealed partial class StoryServer : IDisposable
         Cookie? cookie = request.Cookies[CookieName];
         if (cookie is null || !TokenMatches(cookie.Value))
         {
-            TryRespond(context, 403, "text/plain; charset=utf-8", "forbidden: open the URL that prtool serve printed");
+            Respond(context, 403, Text, "forbidden: open the URL that prtool serve printed");
             return;
         }
 
+        bool head = request.HttpMethod == "HEAD";
         if (isPost)
         {
-            HandleReview(context, review);
+            HandleReview(context, reviewRoute);
             return;
         }
 
-        if (path == "/")
+        if (path == "/api/stories")
         {
-            TryRespond(context, 200, "text/html; charset=utf-8", IndexPage(), head: request.HttpMethod == "HEAD");
+            Respond(context, 200, Json, StoriesJson(), head);
             return;
         }
 
-        Match story = StoryPath().Match(path);
-        if (!story.Success)
+        Match apiStory = ApiStoryPath().Match(path);
+        if (apiStory.Success)
         {
-            TryRespond(context, 404, "text/plain; charset=utf-8", "not found");
+            HandleStory(context, apiStory, head);
             return;
         }
 
-        string owner = story.Groups["o"].Value;
-        string repo = story.Groups["r"].Value;
-        string number = story.Groups["n"].Value;
-        string file = story.Groups["f"].Value;
-        string storyFile = Path.Combine(_storiesRoot, owner, repo, number, file);
-        string snapshot = Path.Combine(_rawRoot, owner, repo, number);
-        if (!IsRealFile(storyFile, _storiesRoot) || !IsRealDirectory(snapshot, _rawRoot))
+        Match asset = AssetPath().Match(path);
+        if (asset.Success)
         {
-            TryRespond(context, 404, "text/plain; charset=utf-8", "not found");
+            HandleAsset(context, asset.Groups["f"].Value, head);
+            return;
+        }
+
+        if (path == "/" || StoryPagePath().IsMatch(path))
+        {
+            HandleApp(context, head);
+            return;
+        }
+
+        Respond(context, 404, Text, "not found");
+    }
+
+    private void HandleApp(HttpListenerContext context, bool head)
+    {
+        string index = Path.Combine(_webRoot, "index.html");
+        if (!IsRealFile(index, _webRoot))
+        {
+            Respond(context, 503, Text, "the viewer app is not built: run `npm ci && npm run build` in web/ and restart prtool serve.");
+            return;
+        }
+
+        Respond(context, 200, "text/html; charset=utf-8", File.ReadAllText(index), head, AppPolicy);
+    }
+
+    private void HandleAsset(HttpListenerContext context, string file, bool head)
+    {
+        string path = Path.Combine(_webRoot, "assets", file);
+        string extension = Path.GetExtension(file);
+        if (!AssetTypes.TryGetValue(extension, out string? type) || !IsRealFile(path, _webRoot) || new FileInfo(path).Length > MaxAssetBytes)
+        {
+            Respond(context, 404, Text, "not found");
+            return;
+        }
+
+        byte[] bytes = File.ReadAllBytes(path);
+        RespondBytes(context, 200, type, bytes, head, AppPolicy);
+    }
+
+    private void HandleStory(HttpListenerContext context, Match match, bool head)
+    {
+        string owner = match.Groups["o"].Value;
+        string repo = match.Groups["r"].Value;
+        string number = match.Groups["n"].Value;
+        string file = match.Groups["f"].Value;
+        if (!TryPaths(owner, repo, number, file, out string storyFile, out string snapshot))
+        {
+            Respond(context, 404, Json, StoryApi.ErrorJson("not-found"), head);
             return;
         }
 
         StoryRenderCommand.Loaded loaded = StoryRenderCommand.Load(_host, storyFile, snapshot, $"fixtures/raw/{owner}/{repo}/{number}");
-        bool head = request.HttpMethod == "HEAD";
-        if (loaded.Value is { } prepared)
+        if (loaded.Value is not { } prepared)
         {
-            string view = request.QueryString["view"] is "files" or "cat" ? request.QueryString["view"]! : "story";
-            bool hide = request.QueryString["hide"] == "1";
-            var scopes = new ReviewScopes(prepared.Story, prepared.Units);
-            ReviewProgressStore.State state = _progress.Load(owner, repo, number, prepared.Fingerprint, scopes.Contains);
-            var page = new StoryHtml.ReviewPage(owner, repo, number, file, state.Reviewed, view, hide, state.Stale);
-            string html = StoryHtml.Build(prepared.Story, prepared.Units, prepared.Lines, prepared.Title, prepared.Body, prepared.Commits, page);
-            TryRespond(context, 200, "text/html; charset=utf-8", html, head, StoryHtml.Policy(interactive: true));
+            Respond(context, loaded.Error is null ? 422 : 500, Json, loaded.Error is null ? StoryApi.ErrorJson("invalid", loaded.Violations) : StoryApi.ErrorJson("load", message: loaded.Error), head);
             return;
         }
 
-        var outcome = new StoryRenderCommand.Outcome(null, loaded.Violations, loaded.Error);
-        TryRespond(context, loaded.Error is null ? 422 : 500, "text/html; charset=utf-8", ProblemPage(owner, repo, number, file, outcome), head);
+        var scopes = new ReviewScopes(prepared.Story, prepared.Units);
+        ReviewProgressStore.State state = _progress.Load(owner, repo, number, prepared.Fingerprint, scopes.Contains);
+        Respond(context, 200, Json, StoryApi.StoryJson(prepared, state.Reviewed, state.Stale), head);
     }
 
     /// <summary>
-    /// POST /review/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;/&lt;file&gt;: marks or unmarks units as reviewed. Same-origin form posts only: the cookie
-    /// is SameSite=Strict, the Origin header must be present and ours, the body is a small urlencoded form, and
-    /// every field is matched against a fixed set or pattern. The scope is resolved here from the validated
-    /// story, never from ids the client sends. Answers 303 back to the page.
+    /// POST /api/review/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;/&lt;file&gt;, body <c>{"scope":..,"key":..,"to":true|false}</c>: marks or unmarks units as
+    /// reviewed and answers the full reviewed set.
     /// </summary>
     private void HandleReview(HttpListenerContext context, Match match)
     {
@@ -229,19 +285,19 @@ internal sealed partial class StoryServer : IDisposable
         string? site = request.Headers["Sec-Fetch-Site"];
         if (request.Headers["Origin"] is null || (site is not null && site != "same-origin"))
         {
-            TryRespond(context, 403, "text/plain; charset=utf-8", "forbidden");
+            Respond(context, 403, Text, "forbidden");
             return;
         }
 
-        if (!(request.ContentType ?? string.Empty).StartsWith("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
+        if (!(request.ContentType ?? string.Empty).StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            TryRespond(context, 415, "text/plain; charset=utf-8", "unsupported media type");
+            Respond(context, 415, Text, "unsupported media type");
             return;
         }
 
-        if (request.ContentLength64 is < 0 or > MaxFormBytes)
+        if (request.ContentLength64 is < 0 or > MaxBodyBytes)
         {
-            TryRespond(context, 413, "text/plain; charset=utf-8", "bad request size");
+            Respond(context, 413, Text, "bad request size");
             return;
         }
 
@@ -251,17 +307,28 @@ internal sealed partial class StoryServer : IDisposable
             body = reader.ReadToEnd();
         }
 
-        System.Collections.Specialized.NameValueCollection form = HttpUtility.ParseQueryString(body);
-        string scope = form["scope"] ?? string.Empty;
-        string key = form["key"] ?? string.Empty;
-        string to = form["to"] ?? string.Empty;
-        string view = form["view"] ?? "story";
-        string hide = form["hide"] ?? "0";
-        string at = form["at"] ?? string.Empty;
-        if (scope is not ("hunk" or "file" or "group" or "class" or "all") || !KeyPattern().IsMatch(key)
-            || to is not ("0" or "1") || view is not ("story" or "files" or "cat") || hide is not ("0" or "1") || !AnchorPattern().IsMatch(at))
+        string scope = string.Empty;
+        string key = string.Empty;
+        bool to = false;
+        bool toGiven = false;
+        try
         {
-            TryRespond(context, 400, "text/plain; charset=utf-8", "bad request");
+            if (JsonNode.Parse(body) is JsonObject fields)
+            {
+                scope = fields["scope"] is JsonValue s && s.TryGetValue(out string? sv) ? sv : string.Empty;
+                key = fields["key"] is JsonValue k && k.TryGetValue(out string? kv) ? kv : string.Empty;
+                toGiven = fields["to"] is JsonValue t && t.TryGetValue(out to);
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            Respond(context, 400, Json, StoryApi.ErrorJson("bad-request"));
+            return;
+        }
+
+        if (scope is not ("hunk" or "file" or "group" or "class" or "all") || !KeyPattern().IsMatch(key) || !toGiven)
+        {
+            Respond(context, 400, Json, StoryApi.ErrorJson("bad-request"));
             return;
         }
 
@@ -269,18 +336,16 @@ internal sealed partial class StoryServer : IDisposable
         string repo = match.Groups["r"].Value;
         string number = match.Groups["n"].Value;
         string file = match.Groups["f"].Value;
-        string storyFile = Path.Combine(_storiesRoot, owner, repo, number, file);
-        string snapshot = Path.Combine(_rawRoot, owner, repo, number);
-        if (!IsRealFile(storyFile, _storiesRoot) || !IsRealDirectory(snapshot, _rawRoot))
+        if (!TryPaths(owner, repo, number, file, out string storyFile, out string snapshot))
         {
-            TryRespond(context, 404, "text/plain; charset=utf-8", "not found");
+            Respond(context, 404, Json, StoryApi.ErrorJson("not-found"));
             return;
         }
 
         StoryRenderCommand.Loaded loaded = StoryRenderCommand.Load(_host, storyFile, snapshot, $"fixtures/raw/{owner}/{repo}/{number}");
         if (loaded.Value is not { } prepared)
         {
-            TryRespond(context, 422, "text/plain; charset=utf-8", "the story does not validate; nothing was saved");
+            Respond(context, 422, Json, StoryApi.ErrorJson("invalid", message: "the story does not validate; nothing was saved"));
             return;
         }
 
@@ -288,13 +353,13 @@ internal sealed partial class StoryServer : IDisposable
         IReadOnlyList<string>? ids = scopes.Resolve(scope, key);
         if (ids is null)
         {
-            TryRespond(context, 400, "text/plain; charset=utf-8", "unknown scope");
+            Respond(context, 400, Json, StoryApi.ErrorJson("unknown-scope"));
             return;
         }
 
         ReviewProgressStore.State state = _progress.Load(owner, repo, number, prepared.Fingerprint, scopes.Contains);
         HashSet<string> reviewed = state.Reviewed;
-        if (to == "1")
+        if (to)
         {
             reviewed.UnionWith(ids);
         }
@@ -304,24 +369,24 @@ internal sealed partial class StoryServer : IDisposable
         }
 
         _progress.Save(owner, repo, number, prepared.Story["prRef"]!, prepared.Fingerprint, reviewed, _host.Clock.GetUtcNow());
-
-        string location = $"/s/{owner}/{repo}/{number}/{file}?view={view}&hide={hide}" + (at.Length > 0 ? "#" + at : string.Empty);
-        context.Response.StatusCode = 303;
-        context.Response.Headers["Location"] = location;
-        Seal(context.Response, StoryHtml.Policy(interactive: false));
-        context.Response.ContentLength64 = 0;
-        context.Response.Close();
+        Respond(context, 200, Json, StoryApi.ReviewedJson(reviewed, scopes.All.Count));
     }
 
-    private string IndexPage()
+    private bool TryPaths(string owner, string repo, string number, string file, out string storyFile, out string snapshot)
     {
-        var items = new StringBuilder();
-        int count = 0;
-        foreach (string ownerDir in Safe(Directory.EnumerateDirectories(_storiesRoot)))
+        storyFile = Path.Combine(_storiesRoot, owner, repo, number, file);
+        snapshot = Path.Combine(_rawRoot, owner, repo, number);
+        return IsRealFile(storyFile, _storiesRoot) && IsRealDirectory(snapshot, _rawRoot);
+    }
+
+    private string StoriesJson()
+    {
+        var items = new JsonArray();
+        foreach (string ownerDir in Safe(Directory.EnumerateDirectories(_storiesRoot)).Order(StringComparer.Ordinal))
         {
-            foreach (string repoDir in Safe(Directory.EnumerateDirectories(ownerDir)))
+            foreach (string repoDir in Safe(Directory.EnumerateDirectories(ownerDir)).Order(StringComparer.Ordinal))
             {
-                foreach (string numberDir in Safe(Directory.EnumerateDirectories(repoDir)))
+                foreach (string numberDir in Safe(Directory.EnumerateDirectories(repoDir)).Order(StringComparer.Ordinal))
                 {
                     string owner = Path.GetFileName(ownerDir);
                     string repo = Path.GetFileName(repoDir);
@@ -335,58 +400,26 @@ internal sealed partial class StoryServer : IDisposable
                             continue;
                         }
 
-                        count++;
-                        items.Append("<li><a href=\"/s/").Append(StoryHtml.Esc(owner)).Append('/').Append(StoryHtml.Esc(repo)).Append('/').Append(StoryHtml.Esc(number)).Append('/').Append(StoryHtml.Esc(name)).Append("\">")
-                            .Append(StoryHtml.Esc($"{owner}/{repo}#{number}")).Append("</a> <span class=\"f\">").Append(StoryHtml.Esc(name)).Append("</span></li>");
+                        items.Add(new JsonObject { ["owner"] = owner, ["repo"] = repo, ["number"] = int.Parse(number, System.Globalization.CultureInfo.InvariantCulture), ["file"] = name });
                     }
                 }
             }
         }
 
-        string body = count == 0
-            ? "<p>No stories yet. Write one with the retro-author, then reload. Stories live in <code>stories/&lt;owner&gt;/&lt;repo&gt;/&lt;n&gt;/</code>, and each needs its fetched snapshot.</p>"
-            : "<ul>" + items + "</ul>";
-        return Shell("prtool stories", "<h1>Stories</h1>" + body + "<p class=\"f\">Local only. Pages hold source code from the snapshots.</p>");
+        return new JsonObject { ["stories"] = items }.ToJsonString();
     }
 
-    private static string ProblemPage(string owner, string repo, string number, string file, StoryRenderCommand.Outcome outcome)
-    {
-        var sb = new StringBuilder();
-        sb.Append("<h1>").Append(StoryHtml.Esc($"{owner}/{repo}#{number}")).Append("</h1><p><code>").Append(StoryHtml.Esc(file)).Append("</code> was not rendered.</p>");
-        if (outcome.Error is not null)
-        {
-            sb.Append("<p>").Append(StoryHtml.Esc(outcome.Error)).Append("</p>");
-        }
-        else
-        {
-            sb.Append("<p>The story does not validate against the snapshot:</p><pre>");
-            foreach (string violation in outcome.Violations.Take(200))
-            {
-                sb.Append(StoryHtml.Esc(violation)).Append('\n');
-            }
+    private static void Respond(HttpListenerContext context, int status, string contentType, string body, bool head = false, string? policy = null) =>
+        RespondBytes(context, status, contentType, Encoding.UTF8.GetBytes(body), head, policy);
 
-            sb.Append("</pre>");
-        }
-
-        sb.Append("<p><a href=\"/\">All stories</a></p>");
-        return Shell("not rendered", sb.ToString());
-    }
-
-    private static string Shell(string title, string body) =>
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        + $"<meta http-equiv=\"Content-Security-Policy\" content=\"{StoryHtml.Policy(interactive: false)}\"><title>{StoryHtml.Esc(title)}</title>"
-        + "<style>:root{color-scheme:light dark}body{font:14px/1.5 system-ui,sans-serif;max-width:760px;margin:32px auto;padding:0 16px}li{margin:6px 0}.f{color:#656d76;font-size:12px}pre{overflow:auto}a{color:#0969da}</style></head><body>"
-        + body + "</body></html>\n";
-
-    private static void TryRespond(HttpListenerContext context, int status, string contentType, string body, bool head = false, string? policy = null)
+    private static void RespondBytes(HttpListenerContext context, int status, string contentType, byte[] bytes, bool head, string? policy)
     {
         try
         {
             HttpListenerResponse response = context.Response;
-            byte[] bytes = Encoding.UTF8.GetBytes(body);
             response.StatusCode = status;
             response.ContentType = contentType;
-            Seal(response, policy ?? StoryHtml.Policy(interactive: false));
+            Seal(response, policy ?? LockedPolicy);
             response.ContentLength64 = bytes.Length;
             if (!head)
             {
@@ -401,11 +434,11 @@ internal sealed partial class StoryServer : IDisposable
         }
     }
 
-    private static void Seal(HttpListenerResponse response, string? policy = null)
+    private static void Seal(HttpListenerResponse response, string policy)
     {
-        response.Headers["Content-Security-Policy"] = (policy ?? StoryHtml.Policy(interactive: false)) + FramePolicy;
+        response.Headers["Content-Security-Policy"] = policy + FramePolicy;
         response.Headers["X-Content-Type-Options"] = "nosniff";
-        // same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on form posts, which the review POST (rightly) refuses.
+        // same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on same-origin posts, which the review POST refuses.
         response.Headers["Referrer-Policy"] = "same-origin";
         response.Headers["Cache-Control"] = "no-store";
         response.Headers["X-Frame-Options"] = "DENY";
@@ -479,17 +512,21 @@ internal sealed partial class StoryServer : IDisposable
         return true;
     }
 
-    [GeneratedRegex(@"^/s/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
-    private static partial Regex StoryPath();
+    [GeneratedRegex(@"^/api/story/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
+    private static partial Regex ApiStoryPath();
 
-    [GeneratedRegex(@"^/review/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
-    private static partial Regex ReviewPath();
+    [GeneratedRegex(@"^/api/review/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
+    private static partial Regex ApiReviewPath();
+
+    /// <summary>The app's own route; the app reads the same path to know which story to ask the API for.</summary>
+    [GeneratedRegex(@"^/s/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[0-9]{1,9}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json$")]
+    private static partial Regex StoryPagePath();
+
+    [GeneratedRegex(@"^/assets/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,120})$")]
+    private static partial Regex AssetPath();
 
     [GeneratedRegex(@"^[A-Za-z0-9_-]{1,80}$")]
     private static partial Regex KeyPattern();
-
-    [GeneratedRegex(@"^[A-Za-z0-9_-]{0,40}$")]
-    private static partial Regex AnchorPattern();
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")]
     private static partial Regex SegmentPattern();

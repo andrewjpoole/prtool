@@ -1,0 +1,754 @@
+diff --git a/src/Widgets/WidgetService.cs b/src/Widgets/WidgetService.cs
+index 1111111..2222222 100644
+--- a/src/Widgets/WidgetService.cs
++++ b/src/Widgets/WidgetService.cs
+@@ -10,6 +10,8 @@ public sealed class WidgetService
+     public Widget Create(string name)
+     {
+-        var widget = new Widget(name);
++        ArgumentException.ThrowIfNullOrWhiteSpace(name);
++        var widget = new Widget(name, _options.DefaultColour);
++        _logger.LogInformation("Created widget");
+         return widget;
+     }
+ 
+diff --git a/src/Widgets/WidgetOptions.cs b/src/Widgets/WidgetOptions.cs
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/src/Widgets/WidgetOptions.cs
+@@ -0,0 +1,6 @@
++namespace Example.Widgets;
++
++public sealed class WidgetOptions
++{
++    public string DefaultColour { get; init; } = "blue";
++}
+diff --git a/tests/Widgets.Tests/WidgetServiceTests.cs b/tests/Widgets.Tests/WidgetServiceTests.cs
+index 4444444..5555555 100644
+--- a/tests/Widgets.Tests/WidgetServiceTests.cs
++++ b/tests/Widgets.Tests/WidgetServiceTests.cs
+@@ -20,3 +20,10 @@ public sealed class WidgetServiceTests
+         Assert.Equal("a", widget.Name);
+     }
++
++    [Fact]
++    public void Create_rejects_blank_name()
++    {
++        var service = CreateService();
++        Assert.Throws<ArgumentException>(() => service.Create(" "));
++    }
+ }
+diff --git a/docs/old-name.md b/docs/new-name.md
+similarity index 100%
+rename from docs/old-name.md
+rename to docs/new-name.md
+diff --git a/src/Feature01/Handler01.cs b/src/Feature01/Handler01.cs
+new file mode 100644
+index 0000000..0000001
+--- /dev/null
++++ b/src/Feature01/Handler01.cs
+@@ -0,0 +1,21 @@
++    var value1 = Compute01(1); // step 1
++    var value2 = Compute01(2); // step 2
++    var value3 = Compute01(3); // step 3
++    var value4 = Compute01(4); // step 4
++    var value5 = Compute01(5); // step 5
++    var value6 = Compute01(6); // step 6
++    var value7 = Compute01(7); // step 7
++    var value8 = Compute01(8); // step 8
++    var value9 = Compute01(9); // step 9
++    var value10 = Compute01(10); // step 10
++    var value11 = Compute01(11); // step 11
++    var value12 = Compute01(12); // step 12
++    var value13 = Compute01(13); // step 13
++    var value14 = Compute01(14); // step 14
++    var value15 = Compute01(15); // step 15
++    var value16 = Compute01(16); // step 16
++    var value17 = Compute01(17); // step 17
++    var value18 = Compute01(18); // step 18
++    var value19 = Compute01(19); // step 19
++    var value20 = Compute01(20); // step 20
++    var value21 = Compute01(21); // step 21
+diff --git a/src/Feature02/Handler02.cs b/src/Feature02/Handler02.cs
+new file mode 100644
+index 0000000..0000002
+--- /dev/null
++++ b/src/Feature02/Handler02.cs
+@@ -0,0 +1,24 @@
++    var value1 = Compute02(1); // step 1
++    var value2 = Compute02(2); // step 2
++    var value3 = Compute02(3); // step 3
++    var value4 = Compute02(4); // step 4
++    var value5 = Compute02(5); // step 5
++    var value6 = Compute02(6); // step 6
++    var value7 = Compute02(7); // step 7
++    var value8 = Compute02(8); // step 8
++    var value9 = Compute02(9); // step 9
++    var value10 = Compute02(10); // step 10
++    var value11 = Compute02(11); // step 11
++    var value12 = Compute02(12); // step 12
++    var value13 = Compute02(13); // step 13
++    var value14 = Compute02(14); // step 14
++    var value15 = Compute02(15); // step 15
++    var value16 = Compute02(16); // step 16
++    var value17 = Compute02(17); // step 17
++    var value18 = Compute02(18); // step 18
++    var value19 = Compute02(19); // step 19
++    var value20 = Compute02(20); // step 20
++    var value21 = Compute02(21); // step 21
++    var value22 = Compute02(22); // step 22
++    var value23 = Compute02(23); // step 23
++    var value24 = Compute02(24); // step 24
+diff --git a/tests/Feature03/Feature03Tests.cs b/tests/Feature03/Feature03Tests.cs
+new file mode 100644
+index 0000000..0000003
+--- /dev/null
++++ b/tests/Feature03/Feature03Tests.cs
+@@ -0,0 +1,27 @@
++    var value1 = Compute03(1); // step 1
++    var value2 = Compute03(2); // step 2
++    var value3 = Compute03(3); // step 3
++    var value4 = Compute03(4); // step 4
++    var value5 = Compute03(5); // step 5
++    var value6 = Compute03(6); // step 6
++    var value7 = Compute03(7); // step 7
++    var value8 = Compute03(8); // step 8
++    var value9 = Compute03(9); // step 9
++    var value10 = Compute03(10); // step 10
++    var value11 = Compute03(11); // step 11
++    var value12 = Compute03(12); // step 12
++    var value13 = Compute03(13); // step 13
++    var value14 = Compute03(14); // step 14
++    var value15 = Compute03(15); // step 15
++    var value16 = Compute03(16); // step 16
++    var value17 = Compute03(17); // step 17
++    var value18 = Compute03(18); // step 18
++    var value19 = Compute03(19); // step 19
++    var value20 = Compute03(20); // step 20
++    var value21 = Compute03(21); // step 21
++    var value22 = Compute03(22); // step 22
++    var value23 = Compute03(23); // step 23
++    var value24 = Compute03(24); // step 24
++    var value25 = Compute03(25); // step 25
++    var value26 = Compute03(26); // step 26
++    var value27 = Compute03(27); // step 27
+diff --git a/src/Feature04/Handler04.cs b/src/Feature04/Handler04.cs
+new file mode 100644
+index 0000000..0000004
+--- /dev/null
++++ b/src/Feature04/Handler04.cs
+@@ -0,0 +1,30 @@
++    var value1 = Compute04(1); // step 1
++    var value2 = Compute04(2); // step 2
++    var value3 = Compute04(3); // step 3
++    var value4 = Compute04(4); // step 4
++    var value5 = Compute04(5); // step 5
++    var value6 = Compute04(6); // step 6
++    var value7 = Compute04(7); // step 7
++    var value8 = Compute04(8); // step 8
++    var value9 = Compute04(9); // step 9
++    var value10 = Compute04(10); // step 10
++    var value11 = Compute04(11); // step 11
++    var value12 = Compute04(12); // step 12
++    var value13 = Compute04(13); // step 13
++    var value14 = Compute04(14); // step 14
++    var value15 = Compute04(15); // step 15
++    var value16 = Compute04(16); // step 16
++    var value17 = Compute04(17); // step 17
++    var value18 = Compute04(18); // step 18
++    var value19 = Compute04(19); // step 19
++    var value20 = Compute04(20); // step 20
++    var value21 = Compute04(21); // step 21
++    var value22 = Compute04(22); // step 22
++    var value23 = Compute04(23); // step 23
++    var value24 = Compute04(24); // step 24
++    var value25 = Compute04(25); // step 25
++    var value26 = Compute04(26); // step 26
++    var value27 = Compute04(27); // step 27
++    var value28 = Compute04(28); // step 28
++    var value29 = Compute04(29); // step 29
++    var value30 = Compute04(30); // step 30
+diff --git a/docs/guide05.md b/docs/guide05.md
+new file mode 100644
+index 0000000..0000005
+--- /dev/null
++++ b/docs/guide05.md
+@@ -0,0 +1,33 @@
++Line 1 of guide 5.
++Line 2 of guide 5.
++Line 3 of guide 5.
++Line 4 of guide 5.
++Line 5 of guide 5.
++Line 6 of guide 5.
++Line 7 of guide 5.
++Line 8 of guide 5.
++Line 9 of guide 5.
++Line 10 of guide 5.
++Line 11 of guide 5.
++Line 12 of guide 5.
++Line 13 of guide 5.
++Line 14 of guide 5.
++Line 15 of guide 5.
++Line 16 of guide 5.
++Line 17 of guide 5.
++Line 18 of guide 5.
++Line 19 of guide 5.
++Line 20 of guide 5.
++Line 21 of guide 5.
++Line 22 of guide 5.
++Line 23 of guide 5.
++Line 24 of guide 5.
++Line 25 of guide 5.
++Line 26 of guide 5.
++Line 27 of guide 5.
++Line 28 of guide 5.
++Line 29 of guide 5.
++Line 30 of guide 5.
++Line 31 of guide 5.
++Line 32 of guide 5.
++Line 33 of guide 5.
+diff --git a/tests/Feature06/Feature06Tests.cs b/tests/Feature06/Feature06Tests.cs
+new file mode 100644
+index 0000000..0000006
+--- /dev/null
++++ b/tests/Feature06/Feature06Tests.cs
+@@ -0,0 +1,19 @@
++    var value1 = Compute06(1); // step 1
++    var value2 = Compute06(2); // step 2
++    var value3 = Compute06(3); // step 3
++    var value4 = Compute06(4); // step 4
++    var value5 = Compute06(5); // step 5
++    var value6 = Compute06(6); // step 6
++    var value7 = Compute06(7); // step 7
++    var value8 = Compute06(8); // step 8
++    var value9 = Compute06(9); // step 9
++    var value10 = Compute06(10); // step 10
++    var value11 = Compute06(11); // step 11
++    var value12 = Compute06(12); // step 12
++    var value13 = Compute06(13); // step 13
++    var value14 = Compute06(14); // step 14
++    var value15 = Compute06(15); // step 15
++    var value16 = Compute06(16); // step 16
++    var value17 = Compute06(17); // step 17
++    var value18 = Compute06(18); // step 18
++    var value19 = Compute06(19); // step 19
+diff --git a/src/Feature07/Handler07.cs b/src/Feature07/Handler07.cs
+new file mode 100644
+index 0000000..0000007
+--- /dev/null
++++ b/src/Feature07/Handler07.cs
+@@ -0,0 +1,22 @@
++    var value1 = Compute07(1); // step 1
++    var value2 = Compute07(2); // step 2
++    var value3 = Compute07(3); // step 3
++    var value4 = Compute07(4); // step 4
++    var value5 = Compute07(5); // step 5
++    var value6 = Compute07(6); // step 6
++    var value7 = Compute07(7); // step 7
++    var value8 = Compute07(8); // step 8
++    var value9 = Compute07(9); // step 9
++    var value10 = Compute07(10); // step 10
++    var value11 = Compute07(11); // step 11
++    var value12 = Compute07(12); // step 12
++    var value13 = Compute07(13); // step 13
++    var value14 = Compute07(14); // step 14
++    var value15 = Compute07(15); // step 15
++    var value16 = Compute07(16); // step 16
++    var value17 = Compute07(17); // step 17
++    var value18 = Compute07(18); // step 18
++    var value19 = Compute07(19); // step 19
++    var value20 = Compute07(20); // step 20
++    var value21 = Compute07(21); // step 21
++    var value22 = Compute07(22); // step 22
+diff --git a/src/Feature08/Handler08.cs b/src/Feature08/Handler08.cs
+new file mode 100644
+index 0000000..0000008
+--- /dev/null
++++ b/src/Feature08/Handler08.cs
+@@ -0,0 +1,25 @@
++    var value1 = Compute08(1); // step 1
++    var value2 = Compute08(2); // step 2
++    var value3 = Compute08(3); // step 3
++    var value4 = Compute08(4); // step 4
++    var value5 = Compute08(5); // step 5
++    var value6 = Compute08(6); // step 6
++    var value7 = Compute08(7); // step 7
++    var value8 = Compute08(8); // step 8
++    var value9 = Compute08(9); // step 9
++    var value10 = Compute08(10); // step 10
++    var value11 = Compute08(11); // step 11
++    var value12 = Compute08(12); // step 12
++    var value13 = Compute08(13); // step 13
++    var value14 = Compute08(14); // step 14
++    var value15 = Compute08(15); // step 15
++    var value16 = Compute08(16); // step 16
++    var value17 = Compute08(17); // step 17
++    var value18 = Compute08(18); // step 18
++    var value19 = Compute08(19); // step 19
++    var value20 = Compute08(20); // step 20
++    var value21 = Compute08(21); // step 21
++    var value22 = Compute08(22); // step 22
++    var value23 = Compute08(23); // step 23
++    var value24 = Compute08(24); // step 24
++    var value25 = Compute08(25); // step 25
+diff --git a/tests/Feature09/Feature09Tests.cs b/tests/Feature09/Feature09Tests.cs
+new file mode 100644
+index 0000000..0000009
+--- /dev/null
++++ b/tests/Feature09/Feature09Tests.cs
+@@ -0,0 +1,28 @@
++    var value1 = Compute09(1); // step 1
++    var value2 = Compute09(2); // step 2
++    var value3 = Compute09(3); // step 3
++    var value4 = Compute09(4); // step 4
++    var value5 = Compute09(5); // step 5
++    var value6 = Compute09(6); // step 6
++    var value7 = Compute09(7); // step 7
++    var value8 = Compute09(8); // step 8
++    var value9 = Compute09(9); // step 9
++    var value10 = Compute09(10); // step 10
++    var value11 = Compute09(11); // step 11
++    var value12 = Compute09(12); // step 12
++    var value13 = Compute09(13); // step 13
++    var value14 = Compute09(14); // step 14
++    var value15 = Compute09(15); // step 15
++    var value16 = Compute09(16); // step 16
++    var value17 = Compute09(17); // step 17
++    var value18 = Compute09(18); // step 18
++    var value19 = Compute09(19); // step 19
++    var value20 = Compute09(20); // step 20
++    var value21 = Compute09(21); // step 21
++    var value22 = Compute09(22); // step 22
++    var value23 = Compute09(23); // step 23
++    var value24 = Compute09(24); // step 24
++    var value25 = Compute09(25); // step 25
++    var value26 = Compute09(26); // step 26
++    var value27 = Compute09(27); // step 27
++    var value28 = Compute09(28); // step 28
+diff --git a/docs/guide10.md b/docs/guide10.md
+new file mode 100644
+index 0000000..0000010
+--- /dev/null
++++ b/docs/guide10.md
+@@ -0,0 +1,31 @@
++Line 1 of guide 10.
++Line 2 of guide 10.
++Line 3 of guide 10.
++Line 4 of guide 10.
++Line 5 of guide 10.
++Line 6 of guide 10.
++Line 7 of guide 10.
++Line 8 of guide 10.
++Line 9 of guide 10.
++Line 10 of guide 10.
++Line 11 of guide 10.
++Line 12 of guide 10.
++Line 13 of guide 10.
++Line 14 of guide 10.
++Line 15 of guide 10.
++Line 16 of guide 10.
++Line 17 of guide 10.
++Line 18 of guide 10.
++Line 19 of guide 10.
++Line 20 of guide 10.
++Line 21 of guide 10.
++Line 22 of guide 10.
++Line 23 of guide 10.
++Line 24 of guide 10.
++Line 25 of guide 10.
++Line 26 of guide 10.
++Line 27 of guide 10.
++Line 28 of guide 10.
++Line 29 of guide 10.
++Line 30 of guide 10.
++Line 31 of guide 10.
+diff --git a/src/Feature11/Handler11.cs b/src/Feature11/Handler11.cs
+new file mode 100644
+index 0000000..0000011
+--- /dev/null
++++ b/src/Feature11/Handler11.cs
+@@ -0,0 +1,34 @@
++    var value1 = Compute11(1); // step 1
++    var value2 = Compute11(2); // step 2
++    var value3 = Compute11(3); // step 3
++    var value4 = Compute11(4); // step 4
++    var value5 = Compute11(5); // step 5
++    var value6 = Compute11(6); // step 6
++    var value7 = Compute11(7); // step 7
++    var value8 = Compute11(8); // step 8
++    var value9 = Compute11(9); // step 9
++    var value10 = Compute11(10); // step 10
++    var value11 = Compute11(11); // step 11
++    var value12 = Compute11(12); // step 12
++    var value13 = Compute11(13); // step 13
++    var value14 = Compute11(14); // step 14
++    var value15 = Compute11(15); // step 15
++    var value16 = Compute11(16); // step 16
++    var value17 = Compute11(17); // step 17
++    var value18 = Compute11(18); // step 18
++    var value19 = Compute11(19); // step 19
++    var value20 = Compute11(20); // step 20
++    var value21 = Compute11(21); // step 21
++    var value22 = Compute11(22); // step 22
++    var value23 = Compute11(23); // step 23
++    var value24 = Compute11(24); // step 24
++    var value25 = Compute11(25); // step 25
++    var value26 = Compute11(26); // step 26
++    var value27 = Compute11(27); // step 27
++    var value28 = Compute11(28); // step 28
++    var value29 = Compute11(29); // step 29
++    var value30 = Compute11(30); // step 30
++    var value31 = Compute11(31); // step 31
++    var value32 = Compute11(32); // step 32
++    var value33 = Compute11(33); // step 33
++    var value34 = Compute11(34); // step 34
+diff --git a/tests/Feature12/Feature12Tests.cs b/tests/Feature12/Feature12Tests.cs
+new file mode 100644
+index 0000000..0000012
+--- /dev/null
++++ b/tests/Feature12/Feature12Tests.cs
+@@ -0,0 +1,20 @@
++    var value1 = Compute12(1); // step 1
++    var value2 = Compute12(2); // step 2
++    var value3 = Compute12(3); // step 3
++    var value4 = Compute12(4); // step 4
++    var value5 = Compute12(5); // step 5
++    var value6 = Compute12(6); // step 6
++    var value7 = Compute12(7); // step 7
++    var value8 = Compute12(8); // step 8
++    var value9 = Compute12(9); // step 9
++    var value10 = Compute12(10); // step 10
++    var value11 = Compute12(11); // step 11
++    var value12 = Compute12(12); // step 12
++    var value13 = Compute12(13); // step 13
++    var value14 = Compute12(14); // step 14
++    var value15 = Compute12(15); // step 15
++    var value16 = Compute12(16); // step 16
++    var value17 = Compute12(17); // step 17
++    var value18 = Compute12(18); // step 18
++    var value19 = Compute12(19); // step 19
++    var value20 = Compute12(20); // step 20
+diff --git a/src/Feature13/Handler13.cs b/src/Feature13/Handler13.cs
+new file mode 100644
+index 0000000..0000013
+--- /dev/null
++++ b/src/Feature13/Handler13.cs
+@@ -0,0 +1,23 @@
++    var value1 = Compute13(1); // step 1
++    var value2 = Compute13(2); // step 2
++    var value3 = Compute13(3); // step 3
++    var value4 = Compute13(4); // step 4
++    var value5 = Compute13(5); // step 5
++    var value6 = Compute13(6); // step 6
++    var value7 = Compute13(7); // step 7
++    var value8 = Compute13(8); // step 8
++    var value9 = Compute13(9); // step 9
++    var value10 = Compute13(10); // step 10
++    var value11 = Compute13(11); // step 11
++    var value12 = Compute13(12); // step 12
++    var value13 = Compute13(13); // step 13
++    var value14 = Compute13(14); // step 14
++    var value15 = Compute13(15); // step 15
++    var value16 = Compute13(16); // step 16
++    var value17 = Compute13(17); // step 17
++    var value18 = Compute13(18); // step 18
++    var value19 = Compute13(19); // step 19
++    var value20 = Compute13(20); // step 20
++    var value21 = Compute13(21); // step 21
++    var value22 = Compute13(22); // step 22
++    var value23 = Compute13(23); // step 23
+diff --git a/src/Feature14/Handler14.cs b/src/Feature14/Handler14.cs
+new file mode 100644
+index 0000000..0000014
+--- /dev/null
++++ b/src/Feature14/Handler14.cs
+@@ -0,0 +1,26 @@
++    var value1 = Compute14(1); // step 1
++    var value2 = Compute14(2); // step 2
++    var value3 = Compute14(3); // step 3
++    var value4 = Compute14(4); // step 4
++    var value5 = Compute14(5); // step 5
++    var value6 = Compute14(6); // step 6
++    var value7 = Compute14(7); // step 7
++    var value8 = Compute14(8); // step 8
++    var value9 = Compute14(9); // step 9
++    var value10 = Compute14(10); // step 10
++    var value11 = Compute14(11); // step 11
++    var value12 = Compute14(12); // step 12
++    var value13 = Compute14(13); // step 13
++    var value14 = Compute14(14); // step 14
++    var value15 = Compute14(15); // step 15
++    var value16 = Compute14(16); // step 16
++    var value17 = Compute14(17); // step 17
++    var value18 = Compute14(18); // step 18
++    var value19 = Compute14(19); // step 19
++    var value20 = Compute14(20); // step 20
++    var value21 = Compute14(21); // step 21
++    var value22 = Compute14(22); // step 22
++    var value23 = Compute14(23); // step 23
++    var value24 = Compute14(24); // step 24
++    var value25 = Compute14(25); // step 25
++    var value26 = Compute14(26); // step 26
+diff --git a/docs/guide15.md b/docs/guide15.md
+new file mode 100644
+index 0000000..0000015
+--- /dev/null
++++ b/docs/guide15.md
+@@ -0,0 +1,29 @@
++Line 1 of guide 15.
++Line 2 of guide 15.
++Line 3 of guide 15.
++Line 4 of guide 15.
++Line 5 of guide 15.
++Line 6 of guide 15.
++Line 7 of guide 15.
++Line 8 of guide 15.
++Line 9 of guide 15.
++Line 10 of guide 15.
++Line 11 of guide 15.
++Line 12 of guide 15.
++Line 13 of guide 15.
++Line 14 of guide 15.
++Line 15 of guide 15.
++Line 16 of guide 15.
++Line 17 of guide 15.
++Line 18 of guide 15.
++Line 19 of guide 15.
++Line 20 of guide 15.
++Line 21 of guide 15.
++Line 22 of guide 15.
++Line 23 of guide 15.
++Line 24 of guide 15.
++Line 25 of guide 15.
++Line 26 of guide 15.
++Line 27 of guide 15.
++Line 28 of guide 15.
++Line 29 of guide 15.
+diff --git a/src/Feature16/Handler16.cs b/src/Feature16/Handler16.cs
+new file mode 100644
+index 0000000..0000016
+--- /dev/null
++++ b/src/Feature16/Handler16.cs
+@@ -0,0 +1,32 @@
++    var value1 = Compute16(1); // step 1
++    var value2 = Compute16(2); // step 2
++    var value3 = Compute16(3); // step 3
++    var value4 = Compute16(4); // step 4
++    var value5 = Compute16(5); // step 5
++    var value6 = Compute16(6); // step 6
++    var value7 = Compute16(7); // step 7
++    var value8 = Compute16(8); // step 8
++    var value9 = Compute16(9); // step 9
++    var value10 = Compute16(10); // step 10
++    var value11 = Compute16(11); // step 11
++    var value12 = Compute16(12); // step 12
++    var value13 = Compute16(13); // step 13
++    var value14 = Compute16(14); // step 14
++    var value15 = Compute16(15); // step 15
++    var value16 = Compute16(16); // step 16
++    var value17 = Compute16(17); // step 17
++    var value18 = Compute16(18); // step 18
++    var value19 = Compute16(19); // step 19
++    var value20 = Compute16(20); // step 20
++    var value21 = Compute16(21); // step 21
++    var value22 = Compute16(22); // step 22
++    var value23 = Compute16(23); // step 23
++    var value24 = Compute16(24); // step 24
++    var value25 = Compute16(25); // step 25
++    var value26 = Compute16(26); // step 26
++    var value27 = Compute16(27); // step 27
++    var value28 = Compute16(28); // step 28
++    var value29 = Compute16(29); // step 29
++    var value30 = Compute16(30); // step 30
++    var value31 = Compute16(31); // step 31
++    var value32 = Compute16(32); // step 32
+diff --git a/src/Feature17/Handler17.cs b/src/Feature17/Handler17.cs
+new file mode 100644
+index 0000000..0000017
+--- /dev/null
++++ b/src/Feature17/Handler17.cs
+@@ -0,0 +1,18 @@
++    var value1 = Compute17(1); // step 1
++    var value2 = Compute17(2); // step 2
++    var value3 = Compute17(3); // step 3
++    var value4 = Compute17(4); // step 4
++    var value5 = Compute17(5); // step 5
++    var value6 = Compute17(6); // step 6
++    var value7 = Compute17(7); // step 7
++    var value8 = Compute17(8); // step 8
++    var value9 = Compute17(9); // step 9
++    var value10 = Compute17(10); // step 10
++    var value11 = Compute17(11); // step 11
++    var value12 = Compute17(12); // step 12
++    var value13 = Compute17(13); // step 13
++    var value14 = Compute17(14); // step 14
++    var value15 = Compute17(15); // step 15
++    var value16 = Compute17(16); // step 16
++    var value17 = Compute17(17); // step 17
++    var value18 = Compute17(18); // step 18
+diff --git a/tests/Feature18/Feature18Tests.cs b/tests/Feature18/Feature18Tests.cs
+new file mode 100644
+index 0000000..0000018
+--- /dev/null
++++ b/tests/Feature18/Feature18Tests.cs
+@@ -0,0 +1,21 @@
++    var value1 = Compute18(1); // step 1
++    var value2 = Compute18(2); // step 2
++    var value3 = Compute18(3); // step 3
++    var value4 = Compute18(4); // step 4
++    var value5 = Compute18(5); // step 5
++    var value6 = Compute18(6); // step 6
++    var value7 = Compute18(7); // step 7
++    var value8 = Compute18(8); // step 8
++    var value9 = Compute18(9); // step 9
++    var value10 = Compute18(10); // step 10
++    var value11 = Compute18(11); // step 11
++    var value12 = Compute18(12); // step 12
++    var value13 = Compute18(13); // step 13
++    var value14 = Compute18(14); // step 14
++    var value15 = Compute18(15); // step 15
++    var value16 = Compute18(16); // step 16
++    var value17 = Compute18(17); // step 17
++    var value18 = Compute18(18); // step 18
++    var value19 = Compute18(19); // step 19
++    var value20 = Compute18(20); // step 20
++    var value21 = Compute18(21); // step 21
+diff --git a/src/Feature19/Handler19.cs b/src/Feature19/Handler19.cs
+new file mode 100644
+index 0000000..0000019
+--- /dev/null
++++ b/src/Feature19/Handler19.cs
+@@ -0,0 +1,24 @@
++    var value1 = Compute19(1); // step 1
++    var value2 = Compute19(2); // step 2
++    var value3 = Compute19(3); // step 3
++    var value4 = Compute19(4); // step 4
++    var value5 = Compute19(5); // step 5
++    var value6 = Compute19(6); // step 6
++    var value7 = Compute19(7); // step 7
++    var value8 = Compute19(8); // step 8
++    var value9 = Compute19(9); // step 9
++    var value10 = Compute19(10); // step 10
++    var value11 = Compute19(11); // step 11
++    var value12 = Compute19(12); // step 12
++    var value13 = Compute19(13); // step 13
++    var value14 = Compute19(14); // step 14
++    var value15 = Compute19(15); // step 15
++    var value16 = Compute19(16); // step 16
++    var value17 = Compute19(17); // step 17
++    var value18 = Compute19(18); // step 18
++    var value19 = Compute19(19); // step 19
++    var value20 = Compute19(20); // step 20
++    var value21 = Compute19(21); // step 21
++    var value22 = Compute19(22); // step 22
++    var value23 = Compute19(23); // step 23
++    var value24 = Compute19(24); // step 24
+diff --git a/docs/guide20.md b/docs/guide20.md
+new file mode 100644
+index 0000000..0000020
+--- /dev/null
++++ b/docs/guide20.md
+@@ -0,0 +1,27 @@
++Line 1 of guide 20.
++Line 2 of guide 20.
++Line 3 of guide 20.
++Line 4 of guide 20.
++Line 5 of guide 20.
++Line 6 of guide 20.
++Line 7 of guide 20.
++Line 8 of guide 20.
++Line 9 of guide 20.
++Line 10 of guide 20.
++Line 11 of guide 20.
++Line 12 of guide 20.
++Line 13 of guide 20.
++Line 14 of guide 20.
++Line 15 of guide 20.
++Line 16 of guide 20.
++Line 17 of guide 20.
++Line 18 of guide 20.
++Line 19 of guide 20.
++Line 20 of guide 20.
++Line 21 of guide 20.
++Line 22 of guide 20.
++Line 23 of guide 20.
++Line 24 of guide 20.
++Line 25 of guide 20.
++Line 26 of guide 20.
++Line 27 of guide 20.
+diff --git a/tests/Feature21/Feature21Tests.cs b/tests/Feature21/Feature21Tests.cs
+new file mode 100644
+index 0000000..0000021
+--- /dev/null
++++ b/tests/Feature21/Feature21Tests.cs
+@@ -0,0 +1,30 @@
++    var value1 = Compute21(1); // step 1
++    var value2 = Compute21(2); // step 2
++    var value3 = Compute21(3); // step 3
++    var value4 = Compute21(4); // step 4
++    var value5 = Compute21(5); // step 5
++    var value6 = Compute21(6); // step 6
++    var value7 = Compute21(7); // step 7
++    var value8 = Compute21(8); // step 8
++    var value9 = Compute21(9); // step 9
++    var value10 = Compute21(10); // step 10
++    var value11 = Compute21(11); // step 11
++    var value12 = Compute21(12); // step 12
++    var value13 = Compute21(13); // step 13
++    var value14 = Compute21(14); // step 14
++    var value15 = Compute21(15); // step 15
++    var value16 = Compute21(16); // step 16
++    var value17 = Compute21(17); // step 17
++    var value18 = Compute21(18); // step 18
++    var value19 = Compute21(19); // step 19
++    var value20 = Compute21(20); // step 20
++    var value21 = Compute21(21); // step 21
++    var value22 = Compute21(22); // step 22
++    var value23 = Compute21(23); // step 23
++    var value24 = Compute21(24); // step 24
++    var value25 = Compute21(25); // step 25
++    var value26 = Compute21(26); // step 26
++    var value27 = Compute21(27); // step 27
++    var value28 = Compute21(28); // step 28
++    var value29 = Compute21(29); // step 29
++    var value30 = Compute21(30); // step 30
+diff --git a/src/Feature22/Handler22.cs b/src/Feature22/Handler22.cs
+new file mode 100644
+index 0000000..0000022
+--- /dev/null
++++ b/src/Feature22/Handler22.cs
+@@ -0,0 +1,33 @@
++    var value1 = Compute22(1); // step 1
++    var value2 = Compute22(2); // step 2
++    var value3 = Compute22(3); // step 3
++    var value4 = Compute22(4); // step 4
++    var value5 = Compute22(5); // step 5
++    var value6 = Compute22(6); // step 6
++    var value7 = Compute22(7); // step 7
++    var value8 = Compute22(8); // step 8
++    var value9 = Compute22(9); // step 9
++    var value10 = Compute22(10); // step 10
++    var value11 = Compute22(11); // step 11
++    var value12 = Compute22(12); // step 12
++    var value13 = Compute22(13); // step 13
++    var value14 = Compute22(14); // step 14
++    var value15 = Compute22(15); // step 15
++    var value16 = Compute22(16); // step 16
++    var value17 = Compute22(17); // step 17
++    var value18 = Compute22(18); // step 18
++    var value19 = Compute22(19); // step 19
++    var value20 = Compute22(20); // step 20
++    var value21 = Compute22(21); // step 21
++    var value22 = Compute22(22); // step 22
++    var value23 = Compute22(23); // step 23
++    var value24 = Compute22(24); // step 24
++    var value25 = Compute22(25); // step 25
++    var value26 = Compute22(26); // step 26
++    var value27 = Compute22(27); // step 27
++    var value28 = Compute22(28); // step 28
++    var value29 = Compute22(29); // step 29
++    var value30 = Compute22(30); // step 30
++    var value31 = Compute22(31); // step 31
++    var value32 = Compute22(32); // step 32
++    var value33 = Compute22(33); // step 33
