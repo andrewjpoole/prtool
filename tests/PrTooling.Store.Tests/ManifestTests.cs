@@ -36,12 +36,12 @@ public sealed class ManifestTests
     }
 
     [Fact]
-    public void Git_diff_source_is_written_with_reason_and_recipe()
+    public void Git_diff_source_is_written_with_the_recipe_and_no_reason()
     {
         using var temp = new TempDir();
-        JsonElement source = WriteManifest(Synthetic.Input(diffSource: DiffSource.Git("truncated", Recipe)), out _, temp).GetProperty("diffSource");
+        JsonElement source = WriteManifest(Synthetic.Input(diffSource: DiffSource.Git(Recipe)), out _, temp).GetProperty("diffSource");
         Assert.Equal("git", source.GetProperty("method").GetString());
-        Assert.Equal("truncated", source.GetProperty("reason").GetString());
+        Assert.False(source.TryGetProperty("reason", out _));
         Assert.Equal(["diff", "--no-ext-diff", "--no-textconv", "--no-color"], source.GetProperty("gitRecipe").GetProperty("arguments").EnumerateArray().Select(a => a.GetString()));
         Assert.Equal("2.47.1", source.GetProperty("gitRecipe").GetProperty("gitVersion").GetString());
     }
@@ -117,16 +117,13 @@ public sealed class ManifestTests
 
     public static TheoryData<DiffSource> InvalidDiffSources() =>
     [
-        new DiffSource(DiffMethod.GhPrDiff, Reason: "truncated"),
-        new DiffSource(DiffMethod.GhPrDiff, Recipe: Recipe),
-        new DiffSource(DiffMethod.Git, Recipe: Recipe),
-        new DiffSource(DiffMethod.Git, Reason: "truncated"),
-        DiffSource.Git("Truncated", Recipe),
-        DiffSource.Git("truncated", Recipe with { Arguments = [] }),
-        DiffSource.Git("truncated", Recipe with { Arguments = ["https://user:pw@github.com/o/r.git"] }),
-        DiffSource.Git("truncated", Recipe with { Arguments = ["--no-color\n"] }),
-        DiffSource.Git("truncated", Recipe with { Arguments = [new string('a', 201)] }),
-        DiffSource.Git("truncated", Recipe with { GitVersion = "git version 2.47.1" }),
+        new DiffSource(DiffMethod.GhPrDiff, Recipe),
+        new DiffSource(DiffMethod.Git),
+        DiffSource.Git(Recipe with { Arguments = [] }),
+        DiffSource.Git(Recipe with { Arguments = ["https://user:pw@github.com/o/r.git"] }),
+        DiffSource.Git(Recipe with { Arguments = ["--no-color\n"] }),
+        DiffSource.Git(Recipe with { Arguments = [new string('a', 201)] }),
+        DiffSource.Git(Recipe with { GitVersion = "git version 2.47.1" }),
         new DiffSource((DiffMethod)7),
     ];
 
@@ -145,7 +142,7 @@ public sealed class ManifestTests
         // maxLength counts code points (RA-4).
         string astral = string.Concat(Enumerable.Repeat("\U0001F600", 200));
         using var temp = new TempDir();
-        Assert.NotNull(SnapshotWriter.Write(temp.Raw, Synthetic.Input(diffSource: DiffSource.Git("truncated", Recipe with { Arguments = [astral] }))));
+        Assert.NotNull(SnapshotWriter.Write(temp.Raw, Synthetic.Input(diffSource: DiffSource.Git(Recipe with { Arguments = [astral] }))));
     }
 
     [Theory]
@@ -177,7 +174,7 @@ public sealed class ManifestTests
     {
         SnapshotInput input = vector switch
         {
-            "manifest-git.valid.json" => Synthetic.Input(diffSource: DiffSource.Git("truncated", Recipe)),
+            "manifest-git.valid.json" => Synthetic.Input(diffSource: DiffSource.Git(Recipe)),
             _ => Synthetic.Input(),
         };
         using var temp = new TempDir();

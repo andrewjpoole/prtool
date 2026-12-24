@@ -298,7 +298,7 @@ public sealed class FetchCommandTests : IDisposable
         Assert.Equal(0, exit);
         JsonElement source = Manifest().GetProperty("diffSource");
         Assert.Equal("git", source.GetProperty("method").GetString());
-        Assert.Equal("default", source.GetProperty("reason").GetString());
+        Assert.False(source.TryGetProperty("reason", out _));
         Assert.Equal("2.47.1", source.GetProperty("gitRecipe").GetProperty("gitVersion").GetString());
 
         // init --bare, then exactly one fetch, never clone; touched files come from git, not the gh blob API.

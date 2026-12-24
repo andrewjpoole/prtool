@@ -15,11 +15,11 @@ public sealed class GhTelemetryTests
         const string stderrContent = "warning: something about example-org";
         var runner = FakeProcessRunner.Returning(stdout: stdoutContent, exitCode: 0, stderr: stderrContent);
 
-        List<Activity> spans = await CaptureAsync(() => TestValues.Client(runner).PrDiffAsync(TestValues.Pr(), TestContext.Current.CancellationToken));
+        List<Activity> spans = await CaptureAsync(() => TestValues.Client(runner).PrViewJsonAsync(TestValues.Pr(), ["number"], TestContext.Current.CancellationToken));
 
         Activity span = Assert.Single(spans);
         Assert.Equal("gh.invoke", span.OperationName);
-        Assert.Equal("pr diff", span.GetTagItem(GitHubTelemetry.SubcommandTag));
+        Assert.Equal("pr view", span.GetTagItem(GitHubTelemetry.SubcommandTag));
         Assert.Equal(0, span.GetTagItem(GitHubTelemetry.ExitCodeTag));
         Assert.IsType<double>(span.GetTagItem(GitHubTelemetry.DurationTag));
         Assert.Equal("ok", span.GetTagItem(GitHubTelemetry.OutcomeTag));
@@ -32,7 +32,7 @@ public sealed class GhTelemetryTests
         var failing = FakeProcessRunner.Returning(exitCode: 2, stderr: "some stderr text");
         List<Activity> failed = await CaptureAsync(async () =>
         {
-            await Assert.ThrowsAsync<GhException>(() => TestValues.Client(failing).PrDiffAsync(TestValues.Pr(), TestContext.Current.CancellationToken));
+            await Assert.ThrowsAsync<GhException>(() => TestValues.Client(failing).PrViewJsonAsync(TestValues.Pr(), ["number"], TestContext.Current.CancellationToken));
         });
         List<Activity> refused = await CaptureAsync(async () =>
         {

@@ -12,7 +12,6 @@
   "toolVersion": "0.1.0",
   "diffSource": {
     "method": "git",
-    "reason": "truncated",
     "gitRecipe": {
       "arguments": [
         "diff",

@@ -52,7 +52,7 @@ Each gets a line in `docs/experiments/README.md`. Time-box each. Record failures
 - Diff parser and stable hunk references.
 - Validator with coverage and link rules, and `prtool validate`.
 - Snapshot store: author-visible and evaluation-only partitions on disk.
-- `gh` wrapper with fail-fast auth check.
+- `gh` wrapper with fail-fast auth check. Read-only: `auth status`, `pr view` and `api` GET only. No `pr diff`.
 - `prtool fetch`: merged. `gh` reads the PR metadata, commits, reviews and comments. The diff and the touched files come from a read-only git method (a bare repository holding only the merge base and head commits, depth 1), so there is one code path for every PR size. Checked on real PRs from 11 to 337 files: file counts match GitHub, re-runs are no-ops. On the 195-file PR the git diff and `gh pr diff` differ only in `index` lines and function-context text, which hunk refs and the fingerprint ignore, and git took 12 s against 117 s. Not yet run on real data: file exclusions.
 
 ## Next, in order

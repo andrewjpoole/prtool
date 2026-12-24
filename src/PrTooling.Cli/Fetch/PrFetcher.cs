@@ -195,7 +195,7 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         }
 
         var recipe = new GitRecipe(GitArgumentPolicy.DiffRecipe, version);
-        return (gitDiff, DiffSource.Git("default", recipe), new GitTouchedFileSource(git, session));
+        return (gitDiff, DiffSource.Git(recipe), new GitTouchedFileSource(git, session));
     }
 
     private async Task<(byte[] Bytes, int Count)> ListAsync(RepositoryName repository, string relativePath, CancellationToken cancellationToken)

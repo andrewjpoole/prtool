@@ -29,7 +29,6 @@ public sealed class GhClientTests
         var other = new PullRequestRef(TestValues.NotAllowed, 7);
 
         Assert.Equal(GhFailureKind.Refused, (await Assert.ThrowsAsync<GhException>(() => client.PrViewJsonAsync(other, ["number"], Ct))).Kind);
-        Assert.Equal(GhFailureKind.Refused, (await Assert.ThrowsAsync<GhException>(() => client.PrDiffAsync(other, Ct))).Kind);
         Assert.Equal(GhFailureKind.Refused, (await Assert.ThrowsAsync<GhException>(() => client.ApiGetAsync(TestValues.NotAllowed, "/pulls/7", Ct))).Kind);
         Assert.Equal(GhFailureKind.Refused, (await Assert.ThrowsAsync<GhException>(() => client.ApiGetAllPagesAsync(TestValues.NotAllowed, "/pulls/7/files", Ct))).Kind);
         Assert.Empty(runner.Requests);
@@ -42,14 +41,12 @@ public sealed class GhClientTests
         GhClient client = TestValues.Client(runner);
 
         await client.PrViewJsonAsync(TestValues.Pr(), ["number", "headRefOid"], Ct);
-        await client.PrDiffAsync(TestValues.Pr(), Ct);
         await client.ApiGetAsync(TestValues.Allowed, "/pulls/7", Ct);
         await client.ApiGetAllPagesAsync(TestValues.Allowed, "/pulls/7/files", Ct);
 
         Assert.Equal(
             [
                 ["pr", "view", "7", "--repo", "example-org/example-repo", "--json", "number,headRefOid"],
-                ["pr", "diff", "7", "--repo", "example-org/example-repo"],
                 ["api", "repos/example-org/example-repo/pulls/7", "--method", "GET"],
                 ["api", "repos/example-org/example-repo/pulls/7/files", "--method", "GET", "--paginate"],
             ],
@@ -61,7 +58,7 @@ public sealed class GhClientTests
     public async Task Child_environment_disables_prompts_colour_and_pager_and_does_not_touch_tokens()
     {
         var runner = FakeProcessRunner.Returning();
-        await TestValues.Client(runner).PrDiffAsync(TestValues.Pr(), Ct);
+        await TestValues.Client(runner).PrViewJsonAsync(TestValues.Pr(), ["number"], Ct);
 
         IReadOnlyDictionary<string, string?> env = Assert.Single(runner.Requests).Environment;
         Assert.Equal("1", env["GH_PROMPT_DISABLED"]);
@@ -134,7 +131,7 @@ public sealed class GhClientTests
         var runner = new FakeProcessRunner(_ => new ProcessResult(ProcessOutcome.TimedOut, -1, string.Empty, string.Empty));
         GhClient client = TestValues.Client(runner);
 
-        GhException ex = await Assert.ThrowsAsync<GhException>(() => client.PrDiffAsync(TestValues.Pr(), Ct));
+        GhException ex = await Assert.ThrowsAsync<GhException>(() => client.PrViewJsonAsync(TestValues.Pr(), ["number"], Ct));
         GhStartupResult startup = await GhStartupCheck.RunAsync(client, Ct);
 
         Assert.Equal(GhFailureKind.TimedOut, ex.Kind);
@@ -151,7 +148,7 @@ public sealed class GhClientTests
         var client = new GhClient(runner, options, new InterimStderrRedactor());
 
         await client.VersionAsync(Ct);
-        await client.PrDiffAsync(TestValues.Pr(), Ct);
+        await client.PrViewJsonAsync(TestValues.Pr(), ["number"], Ct);
 
         Assert.Equal([TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(42)], runner.Requests.Select(r => r.Timeout).ToArray());
     }
@@ -173,7 +170,7 @@ public sealed class GhClientTests
     {
         var runner = new FakeProcessRunner(_ => new ProcessResult(ProcessOutcome.OutputLimitExceeded, -1, string.Empty, string.Empty));
 
-        GhException ex = await Assert.ThrowsAsync<GhException>(() => TestValues.Client(runner).PrDiffAsync(TestValues.Pr(), Ct));
+        GhException ex = await Assert.ThrowsAsync<GhException>(() => TestValues.Client(runner).PrViewJsonAsync(TestValues.Pr(), ["number"], Ct));
 
         Assert.Equal(GhFailureKind.OutputTooLarge, ex.Kind);
     }
