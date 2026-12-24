@@ -34,4 +34,4 @@ All of these, no exceptions. The user's working assumption (if an engineer can s
 
 ## Redaction
 
-Deferred. The merged redaction library is unused. If needed it may return as a filter inside `prtool fetch`. The spec is `docs/security/redaction-spec.md` (kept for now because tests read it; the earlier threat model and ADRs are in git history before this commit, for example `git log --diff-filter=D -- docs/security/threat-model.md`).
+Dropped for the PoC, and the library is removed. If it is needed later it would be built again as a filter inside `prtool fetch`. The earlier threat model, ADRs and redaction spec are in git history, for example `git log --diff-filter=D -- docs/security/threat-model.md`.

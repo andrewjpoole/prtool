@@ -13,7 +13,7 @@ public static class GitHubTelemetry
 
     /// <summary>
     /// The <c>gh.invoke</c> span carries only these tags: no arguments, repository, output,
-    /// environment or content (M0-plan WI-05 (c); redaction-spec E5).
+    /// environment or content (M0-plan WI-05 (c)).
     /// </summary>
     public const string SubcommandTag = "gh.subcommand";
     public const string ExitCodeTag = "gh.exit_code";

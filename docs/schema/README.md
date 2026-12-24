@@ -28,7 +28,7 @@ The JSON Schema checks shape. This document defines the rules the schema cannot 
 - **Line numbers** are 1-based. A range `[startLine, endLine]` is **inclusive** at both ends. `startLine == endLine` is a single line.
 - **Line count of a file** = the number of LF characters, plus 1 if the file is non-empty and does not end with LF. An empty file has 0 lines. CR is ordinary content and does not count as a line break.
 - An anchor without `startLine`/`endLine` addresses the whole file.
-- **Anchors are line-based only.** v1 has no column anchors. Line numbers always refer to the **raw** file or diff text. Redaction (`docs/security/redaction-spec.md`) never adds or removes line breaks, so line N of the raw text is also line N of the redacted text an LLM sees. Any future column-based anchor must be defined against redacted text, or must say which text it refers to.
+- **Anchors are line-based only.** v1 has no column anchors. Line numbers always refer to the **raw** file or diff text. Any text transformation applied before model input must not add or remove line breaks, so line N of the raw text stays line N. Any future column-based anchor must say which text it refers to.
 
 ## 3. Diff model (input to the validator)
 
@@ -50,7 +50,7 @@ Definitions used below:
 
 ## 4. HunkRef and diff fingerprint (algorithm v1)
 
-**Design constraint (security).** Neither the HunkRef nor the diff fingerprint hashes line content. A diff can contain secrets or personal data. An unsalted hash of content that is otherwise known (the rest of a hunk is sent to the LLM in redacted form) would let someone brute-force a low-entropy secret. That is forbidden by `docs/security/redaction-spec.md` §1.4. Stories are derived artefacts that may be sent to an LLM (narration) or shared, so they carry no content hashes.
+**Design constraint (security).** Neither the HunkRef nor the diff fingerprint hashes line content. A diff can contain secrets or personal data. An unsalted hash of content that is otherwise known (the rest of a hunk may be sent to an LLM) would let someone brute-force a low-entropy secret, so it is not done. Stories are derived artefacts that may be sent to an LLM (narration) or shared, so they carry no content hashes.
 
 **Hunk ref (`h1-`).** Build the UTF-8 string
 
@@ -64,7 +64,7 @@ where `oS,oC,nS,nC` are the four numbers of the hunk header as decimals, with an
 
 **Diff fingerprint (`dfp1-`).** SHA-256, as lowercase hex prefixed with `dfp1-`, of the UTF-8 string built as follows. Start with `"prtool-diff-fingerprint-v1" LF`. Then, for each file entry in diff order, append `"F" TAB oldPath TAB newPath TAB status LF`. Then, for each hunk of that entry in order, append `"H" TAB oS "," oC "," nS "," nC LF`, followed by the **first character** of every hunk body line concatenated (`' '`, `'+'`, `'-'`, `'\'`), followed by `LF`. Only the shape is hashed: no line content and no function context. Paths cannot contain TAB or LF (schema `path` pattern), so the encoding is unambiguous.
 
-**Raw versus redacted text.** HunkRefs and the fingerprint are always computed by our code over the **raw** diff. Redaction preserves line structure and line prefixes, so computing them over the redacted diff gives the same values. Even so, LLM producers never compute refs. The prompt builder labels every hunk with its precomputed ref, and the model copies refs from the prompt.
+**Who computes refs.** HunkRefs and the fingerprint are always computed by our code over the stored diff. LLM producers never compute refs. The prompt builder labels every hunk with its precomputed ref, and the model copies refs from the prompt.
 
 **Stability (what is and is not guaranteed):**
 
@@ -255,4 +255,4 @@ One directory per case, `fixtures/synthetic/validator/<case-name>/`:
 
 ### 9.6 Profiles
 
-Retro-author protocol checks are a separate, opt-in profile (`--profile retro-author`, M1), NOT part of v1 validity: at least one tour, every change has `class`, producer kind `retroAuthor`, and `producer.redactionPolicyVersion` equal to the policy version currently in force.
+Retro-author protocol checks are a separate, opt-in profile (`--profile retro-author`, M1), NOT part of v1 validity: at least one tour, every change has `class`, producer kind `retroAuthor`, and `producer.redactionPolicyVersion` equal to the version currently in force.

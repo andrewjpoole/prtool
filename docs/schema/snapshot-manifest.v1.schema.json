@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:prtool:schema:snapshot-manifest:1",
   "title": "Snapshot manifest v1",
-  "description": "fixtures/raw/<owner>/<repo>/<n>/manifest.json (docs/M0-plan.md WI-06; redaction-spec §7). Local only, never committed. Line-level data only: no column or character offset appears anywhere in a snapshot artefact. Keywords are limited to the closed set the Core evaluator supports (design review c31282c6); patterns are ECMA-262 and ASCII-only except where noted.",
+  "description": "fixtures/raw/<owner>/<repo>/<n>/manifest.json (docs/M0-plan.md WI-06). Local only, never committed. Line-level data only: no column or character offset appears anywhere in a snapshot artefact. Keywords are limited to the closed set the Core evaluator supports (design review c31282c6); patterns are ECMA-262 and ASCII-only except where noted.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -41,7 +41,7 @@
     "excludedFiles": {
       "type": "array",
       "items": { "$ref": "#/$defs/excludedFile" },
-      "description": "Files never stored (redaction-spec §3.8)."
+      "description": "Files never stored: key material, .pem/.crt and binary files."
     }
   },
   "$defs": {

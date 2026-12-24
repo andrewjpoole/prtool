@@ -7,7 +7,7 @@ namespace PrTooling.Cli;
 /// <c>prtool purge</c>: deletes <c>fixtures/raw/</c> and <c>.prtool/</c> in the prtool solution root,
 /// after the user types the confirmation word (M0-plan WI-06 "Also"; threat model §1.1 item 7,
 /// T-PII-2, T-EG-5). That covers raw snapshots, the git-fallback repositories under
-/// <c>.prtool/git/</c> (which hold two commit objects with emails) and <c>.prtool/redaction.key</c>.
+/// <c>.prtool/git/</c> (which hold two commit objects with emails).
 /// <list type="bullet">
 /// <item>The root is the nearest directory above the prtool binary that holds PrTooling.slnx,
 /// never the current directory. Its real path (realpath(3)) is the canonical root.</item>
@@ -37,7 +37,7 @@ internal static class PurgeCommand
 
     public static Command Create(CliHost host)
     {
-        var command = new Command("purge", $"Delete fixtures/raw/ and .prtool/ (raw snapshots, git-fallback repositories, redaction key). Asks first: type exactly '{ConfirmationWord}' to confirm.");
+        var command = new Command("purge", $"Delete fixtures/raw/ and .prtool/ (raw snapshots, git-fallback repositories). Asks first: type exactly '{ConfirmationWord}' to confirm.");
         command.SetAction(parseResult => Run(host, parseResult.InvocationConfiguration.Output, parseResult.InvocationConfiguration.Error));
         return command;
     }

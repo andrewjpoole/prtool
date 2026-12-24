@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using PrTooling.Core.Model;
-using PrTooling.Redaction;
 
 namespace PrTooling.Store.Tests;
 
@@ -232,7 +231,7 @@ internal static class Synthetic
             ReviewsJson = Bytes(reviews ?? new JsonArray(Review("2026-12-01T12:00:00Z"))),
             ReviewCommentsJson = Bytes(reviewComments ?? new JsonArray(ReviewComment("2026-12-01T12:00:00Z"))),
             IssueCommentsJson = Bytes(issueComments ?? new JsonArray(IssueComment("2026-12-01T11:00:00Z"))),
-            Diff = new ExcludedDiff(DiffText, excluded ?? [new ExcludedFile("certs/client.pfx", DiffSide.Head, FileExclusion.KeyMaterialExtension)]),
+            Diff = new ExcludedDiff(DiffText, excluded ?? [new ExcludedFile("certs/client.pfx", Side.Head, "key-material-extension")]),
             Files = files ??
             [
                 new TouchedFile(Side.Base, "src/a.cs", Encoding.UTF8.GetBytes("line one\nline two\n")),

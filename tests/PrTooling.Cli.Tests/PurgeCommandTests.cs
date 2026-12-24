@@ -26,7 +26,7 @@ public sealed class PurgeCommandTests
         string prtool = Path.Combine(tree.SolutionRoot, ".prtool");
         tree.WriteFile(Path.Combine(raw, "example-org", "example-repo", "42", "manifest.json"), "{}");
         tree.WriteFile(Path.Combine(prtool, "git", "example-org", "example-repo", "HEAD"), "x");
-        tree.WriteFile(Path.Combine(prtool, "redaction.key"), "not a real key");
+        tree.WriteFile(Path.Combine(prtool, "sample.key"), "not a real key");
         return (raw, prtool);
     }
 
@@ -66,7 +66,7 @@ public sealed class PurgeCommandTests
 
         Assert.Equal(PurgeCommand.NotConfirmedExitCode, exitCode);
         Assert.True(Directory.Exists(raw));
-        Assert.True(File.Exists(Path.Combine(prtool, "redaction.key")));
+        Assert.True(File.Exists(Path.Combine(prtool, "sample.key")));
         Assert.Contains("Nothing was deleted", output, StringComparison.Ordinal);
     }
 
@@ -75,7 +75,7 @@ public sealed class PurgeCommandTests
     {
         using var tree = new ConfigTestTree();
         string prtool = Path.Combine(tree.SolutionRoot, ".prtool");
-        tree.WriteFile(Path.Combine(prtool, "redaction.key"), "x");
+        tree.WriteFile(Path.Combine(prtool, "sample.key"), "x");
 
         (int exitCode, string output, _) = await RunAsync(tree, "purge\n");
 
@@ -107,7 +107,7 @@ public sealed class PurgeCommandTests
         // purge must not delete elsewhere/raw, and prints where the spelled path really goes.
         using var tree = new ConfigTestTree();
         string prtool = Path.Combine(tree.SolutionRoot, ".prtool");
-        tree.WriteFile(Path.Combine(prtool, "redaction.key"), "x");
+        tree.WriteFile(Path.Combine(prtool, "sample.key"), "x");
         string elsewhere = ConfigTestTree.CreatePrivateDirectory(Path.Combine(tree.Root, "elsewhere"));
         string precious = tree.WriteFile(Path.Combine(elsewhere, "raw", "precious.txt"), "keep");
         Directory.CreateSymbolicLink(Path.Combine(tree.SolutionRoot, "fixtures"), elsewhere);
@@ -116,7 +116,7 @@ public sealed class PurgeCommandTests
 
         AssertRefusedBeforeAsking(exitCode, output);
         Assert.True(File.Exists(precious));
-        Assert.True(File.Exists(Path.Combine(prtool, "redaction.key")));
+        Assert.True(File.Exists(Path.Combine(prtool, "sample.key")));
         Assert.Contains(PurgeCommand.RealPath(Path.Combine(elsewhere, "raw"))!, error, StringComparison.Ordinal);
     }
 
@@ -125,7 +125,7 @@ public sealed class PurgeCommandTests
     {
         using var tree = new ConfigTestTree();
         string prtool = Path.Combine(tree.SolutionRoot, ".prtool");
-        tree.WriteFile(Path.Combine(prtool, "redaction.key"), "x");
+        tree.WriteFile(Path.Combine(prtool, "sample.key"), "x");
         string elsewhere = ConfigTestTree.CreatePrivateDirectory(Path.Combine(tree.Root, "elsewhere"));
         string precious = tree.WriteFile(Path.Combine(elsewhere, "precious.txt"), "keep");
         ConfigTestTree.CreatePrivateDirectory(Path.Combine(tree.SolutionRoot, "fixtures"));
@@ -135,7 +135,7 @@ public sealed class PurgeCommandTests
 
         AssertRefusedBeforeAsking(exitCode, output);
         Assert.True(File.Exists(precious));
-        Assert.True(File.Exists(Path.Combine(prtool, "redaction.key")));
+        Assert.True(File.Exists(Path.Combine(prtool, "sample.key")));
         Assert.Contains(PurgeCommand.RealPath(elsewhere)!, error, StringComparison.Ordinal);
     }
 
@@ -144,14 +144,14 @@ public sealed class PurgeCommandTests
     {
         using var tree = new ConfigTestTree();
         string prtool = Path.Combine(tree.SolutionRoot, ".prtool");
-        tree.WriteFile(Path.Combine(prtool, "redaction.key"), "x");
+        tree.WriteFile(Path.Combine(prtool, "sample.key"), "x");
         ConfigTestTree.CreatePrivateDirectory(Path.Combine(tree.SolutionRoot, "fixtures"));
         Directory.CreateSymbolicLink(Path.Combine(tree.SolutionRoot, "fixtures", "raw"), Path.Combine(tree.Root, "missing"));
 
         (int exitCode, string output, string error) = await RunAsync(tree, "purge\n");
 
         AssertRefusedBeforeAsking(exitCode, output);
-        Assert.True(File.Exists(Path.Combine(prtool, "redaction.key")));
+        Assert.True(File.Exists(Path.Combine(prtool, "sample.key")));
         Assert.Contains("cannot be read", error, StringComparison.Ordinal);
     }
 
@@ -160,14 +160,14 @@ public sealed class PurgeCommandTests
     {
         using var tree = new ConfigTestTree();
         string prtool = Path.Combine(tree.SolutionRoot, ".prtool");
-        tree.WriteFile(Path.Combine(prtool, "redaction.key"), "x");
+        tree.WriteFile(Path.Combine(prtool, "sample.key"), "x");
         string raw = tree.WriteFile(Path.Combine(tree.SolutionRoot, "fixtures", "raw"), "a file");
 
         (int exitCode, string output, string error) = await RunAsync(tree, "purge\n");
 
         AssertRefusedBeforeAsking(exitCode, output);
         Assert.True(File.Exists(raw));
-        Assert.True(File.Exists(Path.Combine(prtool, "redaction.key")));
+        Assert.True(File.Exists(Path.Combine(prtool, "sample.key")));
         Assert.Contains("is a file", error, StringComparison.Ordinal);
     }
 
@@ -324,7 +324,7 @@ public sealed class PurgeCommandTests
         Assert.Equal(PurgeCommand.RefusedExitCode, exitCode);
         Assert.True(File.Exists(precious), "victim/raw outside the root must survive");
         Assert.True(Directory.Exists(Path.Combine(aside, "raw")), "the moved fixtures/raw is not deleted either");
-        Assert.True(File.Exists(Path.Combine(prtool, "redaction.key")), "nothing further is deleted after a refusal");
+        Assert.True(File.Exists(Path.Combine(prtool, "sample.key")), "nothing further is deleted after a refusal");
         Assert.DoesNotContain("Deleted", output, StringComparison.Ordinal);
         Assert.Contains(PurgeCommand.RealPath(Path.Combine(victim, "raw"))!, error, StringComparison.Ordinal);
         Assert.Contains("changed while waiting", error, StringComparison.Ordinal);
@@ -347,7 +347,7 @@ public sealed class PurgeCommandTests
         Assert.True(asked);
         Assert.Equal(PurgeCommand.RefusedExitCode, exitCode);
         Assert.True(File.Exists(precious), "the link target outside the root must survive");
-        Assert.True(File.Exists(Path.Combine(aside, "redaction.key")));
+        Assert.True(File.Exists(Path.Combine(aside, "sample.key")));
         Assert.False(Directory.Exists(raw), "fixtures/raw was unchanged and is deleted before .prtool is re-checked");
         Assert.Contains("Deleted " + Real(tree, "fixtures/raw"), output, StringComparison.Ordinal);
         Assert.DoesNotContain("Deleted " + Real(tree, ".prtool"), output, StringComparison.Ordinal);
@@ -479,14 +479,14 @@ public sealed class PurgeCommandTests
     {
         using var tree = new ConfigTestTree();
         string prtool = Path.Combine(tree.SolutionRoot, ".prtool");
-        tree.WriteFile(Path.Combine(prtool, "redaction.key"), "x");
+        tree.WriteFile(Path.Combine(prtool, "sample.key"), "x");
         (string sentinel, string realDestination) = MakeNearMiss(tree, kind);
 
         (int exitCode, string output, string error) = await RunAsync(tree, "purge\n");
 
         AssertRefusedBeforeAsking(exitCode, output);
         Assert.True(File.Exists(sentinel));
-        Assert.True(File.Exists(Path.Combine(prtool, "redaction.key")));
+        Assert.True(File.Exists(Path.Combine(prtool, "sample.key")));
         Assert.Contains(realDestination, error, StringComparison.Ordinal);
     }
 
@@ -510,7 +510,7 @@ public sealed class PurgeCommandTests
         Assert.Equal(PurgeCommand.RefusedExitCode, exitCode);
         Assert.True(File.Exists(sentinel), $"{kind}: the near-miss directory must survive");
         Assert.True(Directory.Exists(Path.Combine(aside, "raw")), "the moved fixtures/raw is not deleted either");
-        Assert.True(File.Exists(Path.Combine(prtool, "redaction.key")), "nothing further is deleted after a refusal");
+        Assert.True(File.Exists(Path.Combine(prtool, "sample.key")), "nothing further is deleted after a refusal");
         Assert.DoesNotContain("Deleted", output, StringComparison.Ordinal);
         Assert.Contains(realDestination, error, StringComparison.Ordinal);
     }

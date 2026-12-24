@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using PrTooling.Redaction;
 using PrTooling.Store.Io;
 using PrTooling.Store.Json;
 using PrTooling.Store.Partition;
@@ -37,7 +36,7 @@ public sealed record SnapshotWriteResult(
 /// <item>The manifest writes <c>bodyEditedAfterReview: null</c> (unknown; there is no GET source,
 /// WI-14 F-1), <c>emailsDropped: true</c> and the issue-comment timeline.</item>
 /// </list>
-/// No scan runs here and no security-findings file is written: redaction is deferred (ADR-0002).
+/// No scan runs here and no security-findings file is written: there is no redaction.
 /// Email replacement in kept text (allowlist rule 5) is deferred with it.
 /// </summary>
 public static class SnapshotWriter
@@ -202,7 +201,7 @@ public static class SnapshotWriter
         byte[] diff = Encoding.UTF8.GetBytes(input.Diff.Text);
         files.Add((SnapshotLayout.Diff, SnapshotLayout.AuthorVisible, diff));
 
-        // Keyed on the path alone (redaction-spec §3.8: an excluded file is omitted from both
+        // Keyed on the path alone (an excluded file is omitted from both
         // files/base/** and files/head/**), so an exclusion recorded on one side still refuses the
         // same path touched on the other side (Faramir WI-06 B3).
         var excluded = new HashSet<string>(StringComparer.Ordinal);

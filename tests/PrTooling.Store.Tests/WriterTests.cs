@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using PrTooling.Core.Model;
-using PrTooling.Redaction;
 using PrTooling.Store.Io;
 
 namespace PrTooling.Store.Tests;
@@ -139,23 +138,23 @@ public sealed class WriterTests
         using var temp = new TempDir();
         SnapshotInput input = Synthetic.Input(
             files: [new TouchedFile(Side.Head, "certs/client.pfx", "x"u8.ToArray())],
-            excluded: [new ExcludedFile("certs/client.pfx", DiffSide.Head, FileExclusion.KeyMaterialExtension)]);
+            excluded: [new ExcludedFile("certs/client.pfx", Side.Head, "key-material-extension")]);
         Assert.Throws<SnapshotException>(() => SnapshotWriter.Write(temp.Raw, input));
     }
 
     [Theory]
-    [InlineData(Side.Base, DiffSide.Head)]
-    [InlineData(Side.Head, DiffSide.Base)]
-    [InlineData(Side.Base, DiffSide.Base)]
-    [InlineData(Side.Head, DiffSide.Head)]
-    public void A_touched_file_whose_path_is_excluded_on_either_side_is_refused(Side touched, DiffSide excludedSide)
+    [InlineData(Side.Base, Side.Head)]
+    [InlineData(Side.Head, Side.Base)]
+    [InlineData(Side.Base, Side.Base)]
+    [InlineData(Side.Head, Side.Head)]
+    public void A_touched_file_whose_path_is_excluded_on_either_side_is_refused(Side touched, Side excludedSide)
     {
-        // Faramir WI-06 B3 (redaction-spec §3.8): an excluded path is omitted from files/base/** and
+        // Faramir WI-06 B3: an excluded path is omitted from files/base/** and
         // files/head/**, so the guard keys on the path alone. One row per (touched, excluded) side pair.
         using var temp = new TempDir();
         SnapshotInput input = Synthetic.Input(
             files: [new TouchedFile(touched, "certs/client.pfx", "x"u8.ToArray())],
-            excluded: [new ExcludedFile("certs/client.pfx", excludedSide, FileExclusion.KeyMaterialExtension)]);
+            excluded: [new ExcludedFile("certs/client.pfx", excludedSide, "key-material-extension")]);
         SnapshotException ex = Assert.Throws<SnapshotException>(() => SnapshotWriter.Write(temp.Raw, input));
         Assert.Contains("excluded file", ex.Message, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(temp.Raw, "example-org", "example-repo", "42")));
@@ -168,7 +167,7 @@ public sealed class WriterTests
         using var temp = new TempDir();
         SnapshotInput input = Synthetic.Input(
             files: [new TouchedFile(Side.Head, "certs/client.pfx.md", "x"u8.ToArray())],
-            excluded: [new ExcludedFile("certs/client.pfx", DiffSide.Head, FileExclusion.KeyMaterialExtension)]);
+            excluded: [new ExcludedFile("certs/client.pfx", Side.Head, "key-material-extension")]);
         Assert.NotNull(SnapshotWriter.Write(temp.Raw, input));
     }
 

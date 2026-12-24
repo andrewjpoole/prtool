@@ -60,7 +60,7 @@ public sealed class CliTelemetryTests
     [Fact]
     public void Otlp_endpoint_with_user_info_is_ignored()
     {
-        // Built at runtime so no credential-shaped URL literal sits in source (redaction-spec §8).
+        // Built at runtime so no credential-shaped URL literal sits in source.
         string userInfo = string.Concat("u", ":", Guid.NewGuid().ToString("N"));
         string endpoint = $"http://{userInfo}@localhost:4317";
         using var error = new StringWriter();

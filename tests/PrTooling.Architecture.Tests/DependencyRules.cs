@@ -13,7 +13,6 @@ internal sealed record DependencyRule(
 internal static class DependencyRules
 {
     public const string Core = "PrTooling.Core";
-    public const string Redaction = "PrTooling.Redaction";
     public const string GitHub = "PrTooling.GitHub";
     public const string Store = "PrTooling.Store";
     public const string StoreEvaluation = "PrTooling.Store.Evaluation";
@@ -32,17 +31,16 @@ internal static class DependencyRules
     public static IReadOnlyDictionary<string, DependencyRule> All { get; } = new[]
     {
         Rule(Core, allowed: []),
-        Rule(Redaction, allowed: []),
-        Rule(GitHub, allowed: [Core, Redaction]),
-        Rule(Store, allowed: [Core, Redaction], forbiddenTransitive: [StoreEvaluation]),
+        Rule(GitHub, allowed: [Core]),
+        Rule(Store, allowed: [Core], forbiddenTransitive: [StoreEvaluation]),
         Rule(StoreEvaluation, allowed: [Core, Store]),
         new DependencyRule(Cli, AllowedDirect: null, ForbiddenTransitive: Set()),
 
         // M1 projects. Their rules skip until the project exists.
-        Rule(Authoring, allowed: [Core, Store, Redaction], forbiddenTransitive: [StoreEvaluation, ScoringJudge, Scoring, GitHub]),
+        Rule(Authoring, allowed: [Core, Store], forbiddenTransitive: [StoreEvaluation, ScoringJudge, Scoring, GitHub]),
         Rule(WebApi, allowed: [Core, Store, Analysis], forbiddenTransitive: [StoreEvaluation, ScoringJudge]),
         Rule(Scoring, allowed: [Core, Store, StoreEvaluation], forbiddenTransitive: [ScoringJudge]),
-        Rule(ScoringJudge, allowed: [Core, Store, StoreEvaluation, Redaction], forbiddenTransitive: [Authoring, WebApi, Scoring, GitHub]),
+        Rule(ScoringJudge, allowed: [Core, Store, StoreEvaluation], forbiddenTransitive: [Authoring, WebApi, Scoring, GitHub]),
         Rule(WebBlazor, allowed: []),
     }.ToDictionary(r => r.Project, StringComparer.Ordinal);
 
@@ -50,7 +48,7 @@ internal static class DependencyRules
     public static IReadOnlySet<string> CliOnly { get; } = Set(ScoringJudge);
 
     /// <summary>Pure, BCL-only projects (ADR-0001 §4).</summary>
-    public static IReadOnlySet<string> BclOnly { get; } = Set(Core, Redaction);
+    public static IReadOnlySet<string> BclOnly { get; } = Set(Core);
 
     private static DependencyRule Rule(string project, string[] allowed, string[]? forbiddenTransitive = null) =>
         new(project, Set(allowed), Set(forbiddenTransitive ?? []));

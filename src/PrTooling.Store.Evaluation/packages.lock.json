@@ -5,14 +5,10 @@
       "prtooling.core": {
         "type": "Project"
       },
-      "prtooling.redaction": {
-        "type": "Project"
-      },
       "prtooling.store": {
         "type": "Project",
         "dependencies": {
-          "PrTooling.Core": "[0.1.0, )",
-          "PrTooling.Redaction": "[0.1.0, )"
+          "PrTooling.Core": "[0.1.0, )"
         }
       }
     }
