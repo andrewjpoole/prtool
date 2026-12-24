@@ -17,7 +17,7 @@ Make PRs easier to understand, navigate and review with confidence. Not a new PR
 
 prtool is a CLI with no LLM client. The engineer's approved host agent (Claude Code or Copilot) is the retro-author: it reads the PR through prtool output, writes a `PrStory` file, and runs `prtool validate` (and coverage) as its feedback loop until the story is valid and covers the diff. The `PrStory` contract (`docs/schema/`) is the central artefact and is producer-agnostic. A future authoring agent writes it directly. The viewer reads it and never cares who produced it.
 
-Why a retro-author: we only have merged PRs. The real author's reasoning is missing, so retro results are a lower bound. Review comments and later fixup commits are ground truth for scoring only and must never reach the authoring session. See `docs/safety.md`.
+Why a retro-author: we only have merged PRs. The real author's reasoning is missing, so retro results are a lower bound. Review comments and later fixup commits are ground truth for scoring, so the retro-author is told not to read them. That is an instruction only, not enforced, and each result records that the agent had `gh` access. See `docs/safety.md`.
 
 ## Current decisions
 

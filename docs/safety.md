@@ -2,36 +2,24 @@
 
 PoC guardrails. Short on purpose. Not regulatory guidance.
 
-## Repository hygiene
+## Hygiene
 
-- No raw fixtures or snapshots are committed. `fixtures/raw/` and `.prtool/` are gitignored, and CI fails if a tracked file under `fixtures/` is outside `fixtures/synthetic/`.
+- No raw fixtures or snapshots are committed. `fixtures/raw/` and `.prtool/` are gitignored, and CI fails if a tracked file under `fixtures/` is outside `fixtures/synthetic/`. Agents have deny rules on `fixtures/raw`, `.prtool` and `.env*`.
 - gitleaks stays in CI and in `eng/gitleaks.sh`.
+- Never print or commit credentials. prtool holds none; `gh` keeps its own token.
 - Benchmark specifics (repo, PR list) live only in the gitignored `docs/private/`. Tracked content stays generic: no org names, internal hosts, emails or PR numbers.
-- No secrets in code, config or logs. prtool holds no credentials; `gh` keeps its own token.
-- Keep PII to the minimum needed, and have a legitimate reason for any you hold.
+- Keep PII to the minimum needed, with a legitimate reason for any you hold.
 
-## Keeping evaluation data from the author
+## Review comments and the author
 
-Review comments, reviews and post-review commits are for scoring only. If the authoring agent sees them the experiment is void.
+The retro-author is told not to read review comments, review threads or commits made after the PR was opened. This is not a security rule. Those are the ground truth we score against (Exp 2 and 3 especially), so seeing them would make the experiment dishonest.
 
-- The authoring session only sees prtool output (`hunks`, `coverage`, `validate`). The engineer runs `prtool fetch` outside it, and the session has no `gh`, no GitHub MCP server, and no web tools.
-- Deny rules alone do not hold: `cat` through Bash bypasses a `Read` deny. So the session is an allowlist: Bash limited to those three prtool commands, no MCP servers, a clean working directory, auto-memory off.
-- Edit and Write only under `stories/`, which sits outside every denied path. The session must not be able to edit its own settings, instruction file or config.
-- Scoring runs in a separate session run by the engineer.
-- Copilot is not used for authoring until it shows an equivalent control. Its built-in GitHub tooling may read PR comments.
-- Every result records the model and the instruction-file commit. Compare reruns like for like.
+Enforcement is off for the PoC: the session is a normal one with `gh` available. Record in each Exp 1 result that the agent had `gh` access, so the possible leak is known. Technical enforcement comes back only if we reach Exp 2 scoring. The story is written to the `stories/` folder (`prtool story path`).
 
 ## Before any run on real PRs
 
-All of these, no exceptions. The user's working assumption (if an engineer can see the PR and use `gh`, their approved agent may read it) is not yet confirmed by security or compliance.
-
-- Security or compliance confirms in writing, or a named risk owner accepts the risk in writing. A verbal or unowned yes does not count.
-- The agent provider's terms (retention, no training, residency) cover the benchmark repo's data class.
-- The agent runs through the approved gateway or account.
-- "The engineer can see it on GitHub" is not a data-protection basis. Author names, emails in free text and customer-adjacent test data still go to the provider. UK GDPR minimisation applies.
-- A secret already in GitHub is not the same as a secret copied to a provider. Run `eng/gitleaks.sh` over the author-visible data before authoring.
-- Benchmark only repos with no real customer data.
+Written confirmation from security or compliance, or a named risk owner accepting the risk in writing. A verbal or unowned yes does not count. Also: the provider's terms cover the benchmark repo's data class, the agent uses the approved gateway or account, `eng/gitleaks.sh` has been run over the data, and the repo has no real customer data.
 
 ## Redaction
 
-Dropped for the PoC, and the library is removed. If it is needed later it would be built again as a filter inside `prtool fetch`. The earlier threat model, ADRs and redaction spec are in git history, for example `git log --diff-filter=D -- docs/security/threat-model.md`.
+Dropped for the PoC, and the library is removed. If needed later it would be rebuilt as a filter inside `prtool fetch`. The earlier threat model, ADRs and redaction spec are in git history, for example `git log --diff-filter=D -- docs/security/threat-model.md`.
