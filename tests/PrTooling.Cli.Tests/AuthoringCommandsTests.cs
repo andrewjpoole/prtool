@@ -511,6 +511,6 @@ public sealed class AuthoringCommandsTests : IDisposable
         string root = Path.GetDirectoryName(SchemaFile("README.md"))!;
         string ignore = File.ReadAllText(Path.Combine(root, "..", "..", ".gitignore"));
 
-        Assert.Contains("\nstories/\n", ignore.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains("\n/stories/\n", ignore.ReplaceLineEndings("\n"), StringComparison.Ordinal);
     }
 }

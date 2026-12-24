@@ -115,4 +115,4 @@ docs/private/
 prtool.local.json
 
 # Retro-author output (PrStory files written per PR by the host agent). Local only.
-stories/
+/stories/
