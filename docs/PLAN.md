@@ -64,7 +64,7 @@ Each gets a line in `docs/experiments/README.md`. Time-box each. Record failures
 
 ## Next, in order
 
-1. Exp 1 on one real PR, once the conditions in `docs/safety.md` are met. The instruction file for the host agent is in `prompts/` (PR #27).
+1. Exp 1 on one real PR. The instruction file for the host agent is in `prompts/` (PR #27).
 
 ## Open questions
 

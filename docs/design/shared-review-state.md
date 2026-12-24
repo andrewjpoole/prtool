@@ -73,4 +73,4 @@ needed to start.
 2. Whether `prtool serve` is the viewer from now on, or only the page for Exp 1.
 3. Chunking versus a compact stored form (drop derivable fields such as `anchor`).
 4. Whether Issues are enabled in every repo in scope (enabled in the first target; confirm per repo).
-5. Safety sign-off under `docs/safety.md` before any run on real PRs, including a team-shared store.
+5. Whether the team-shared store (an Issue on the PR's repo) needs any approval beyond the repo's own access control.
