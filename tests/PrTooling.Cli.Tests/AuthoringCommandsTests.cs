@@ -183,6 +183,110 @@ public sealed class AuthoringCommandsTests : IDisposable
         Assert.Equal(2, (await RunAsync("show", "--bogus")).ExitCode);
     }
 
+    // ---- story render ----
+
+    [Fact]
+    public async Task Render_writes_a_script_free_page_next_to_the_story_with_both_views()
+    {
+        string snapshot = WriteSnapshot();
+        string story = WriteStory(ExampleStory());
+
+        (int exit, string output, string error) = await RunAsync("story", "render", "--story", story, "--snapshot", snapshot);
+
+        Assert.Equal(0, exit);
+        string page = Path.ChangeExtension(story, ".html");
+        Assert.Equal(page, output.Trim());
+        Assert.Contains("keep it local", error, StringComparison.Ordinal);
+        string html = File.ReadAllText(page);
+        Assert.StartsWith("<!doctype html>", html, StringComparison.Ordinal);
+        Assert.Contains("Content-Security-Policy", html, StringComparison.Ordinal);
+        Assert.Contains("default-src 'none'", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(" onclick", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Harden widget creation", html, StringComparison.Ordinal);
+        Assert.Contains("src/Widgets/WidgetService.cs", html, StringComparison.Ordinal);
+        Assert.Contains("class=\"l a\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"v-files\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(EvalCanary, html, StringComparison.Ordinal);
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(page));
+        }
+    }
+
+    [Fact]
+    public async Task Render_encodes_every_piece_of_text_from_the_story_and_the_diff()
+    {
+        JsonObject story = ExampleStory();
+        story["groups"]![0]!["title"] = "<script>alert(1)</script>";
+        story["changes"]![0]!["reason"] = "\"><img src=x onerror=alert(1)>";
+        string snapshot = WriteSnapshot(diff: ExampleDiff.Replace("class WidgetService", "class <b>WidgetService</b>", StringComparison.Ordinal));
+        // The edited diff has a different fingerprint only if its shape changed; a same-shape edit keeps the story valid.
+        string storyPath = WriteStory(story);
+
+        (int exit, _, _) = await RunAsync("story", "render", "--story", storyPath, "--snapshot", snapshot);
+
+        Assert.Equal(0, exit);
+        string html = File.ReadAllText(Path.ChangeExtension(storyPath, ".html"));
+        Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<img src=x", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<b>WidgetService</b>", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Render_refuses_a_story_that_does_not_validate_and_writes_nothing()
+    {
+        JsonObject story = ExampleStory();
+        story["diffFingerprint"] = "dfp1-" + new string('0', 64);
+        string snapshot = WriteSnapshot();
+        string storyPath = WriteStory(story);
+
+        (int exit, string output, string error) = await RunAsync("story", "render", "--story", storyPath, "--snapshot", snapshot);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("INV-DIFF-1", output, StringComparison.Ordinal);
+        Assert.Contains("not valid", error, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.ChangeExtension(storyPath, ".html")));
+    }
+
+    [Fact]
+    public async Task Render_out_writes_where_asked_and_never_over_the_story_or_through_a_link()
+    {
+        string snapshot = WriteSnapshot();
+        string storyPath = WriteStory(ExampleStory());
+        string chosen = Path.Combine(_tree.Root, "work", "chosen.html");
+
+        Assert.Equal(0, (await RunAsync("story", "render", "--story", storyPath, "--snapshot", snapshot, "--out", chosen)).ExitCode);
+        Assert.True(File.Exists(chosen));
+        Assert.False(File.Exists(Path.ChangeExtension(storyPath, ".html")));
+
+        (int overStory, _, string overError) = await RunAsync("story", "render", "--story", storyPath, "--snapshot", snapshot, "--out", storyPath);
+        Assert.Equal(2, overStory);
+        Assert.Contains("overwrite the story", overError, StringComparison.Ordinal);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            string victim = _tree.WriteFile(Path.Combine(_tree.Root, "work", "victim.txt"), "keep me");
+            string link = Path.Combine(_tree.Root, "work", "link.html");
+            File.CreateSymbolicLink(link, victim);
+
+            (int viaLink, _, string linkError) = await RunAsync("story", "render", "--story", storyPath, "--snapshot", snapshot, "--out", link);
+
+            Assert.Equal(2, viaLink);
+            Assert.Contains("symbolic link", linkError, StringComparison.Ordinal);
+            Assert.Equal("keep me", File.ReadAllText(victim));
+        }
+    }
+
+    [Fact]
+    public async Task Render_without_its_arguments_exits_2()
+    {
+        Assert.Equal(2, (await RunAsync("story", "render")).ExitCode);
+        Assert.Equal(2, (await RunAsync("story", "render", "--story", "x.json")).ExitCode);
+        Assert.Equal(2, (await RunAsync("story", "render", "--bogus")).ExitCode);
+    }
+
     // ---- hunks ----
 
     [Fact]

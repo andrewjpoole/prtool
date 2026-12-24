@@ -27,6 +27,7 @@ internal static class StoryCommand
 
         var command = new Command(Name, "Commands for PrStory files.");
         command.Subcommands.Add(path);
+        command.Subcommands.Add(StoryRenderCommand.Create(host));
         return command;
     }
 

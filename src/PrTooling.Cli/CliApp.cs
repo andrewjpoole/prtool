@@ -57,7 +57,7 @@ internal static class CliApp
 
         // validate, coverage and hunks keep 1 for a finding (violations, not covered, unknown id), so their
         // usage errors (parse errors included) exit 2.
-        if (parseResult.Errors.Count > 0 && parseResult.CommandResult.Command.Name is ValidateCommand.Name or Authoring.CoverageCommand.Name or Authoring.HunksCommand.Name or Authoring.ShowCommand.Name or Stories.StoryCommand.PathName)
+        if (parseResult.Errors.Count > 0 && parseResult.CommandResult.Command.Name is ValidateCommand.Name or Authoring.CoverageCommand.Name or Authoring.HunksCommand.Name or Authoring.ShowCommand.Name or Stories.StoryCommand.PathName or Stories.StoryRenderCommand.Name)
         {
             exitCode = ValidateCommand.UsageExitCode;
         }

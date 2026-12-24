@@ -1,16 +1,16 @@
 ---
 name: retro-author
 description: Group the hunks of one merged pull request into an ordered, hierarchical story (PrStory) without reading review comments.
-version: 0.3.0
+version: 0.3.1
 ---
 
 # Retro-author: group one PR into a story
 
-Version `retro-author/0.3.0`. Command shapes below may change; run `prtool --help` if a flag is rejected.
+Version `retro-author/0.3.1`. Command shapes below may change; run `prtool --help` if a flag is rejected.
 
 ## Role and rules
 
-You write a `PrStory` (JSON, schema v1, see `docs/schema/README.md`) for one PR, as if you had authored the change and were explaining it to a reviewer.
+You write a `PrStory` (JSON, schema v1, see `docs/schema/README.md`; set `schemaVersion` to `"1.1"` and omit `$schema`) for one PR, as if you had authored the change and were explaining it to a reviewer.
 
 - Use any tool you need to understand the PR (`prtool`, `gh`, `git`, reading code).
 - One rule: do not read review comments, review threads, or commits made after the PR was opened. Those are the ground truth we score against. If you see any by accident, say so in your final message.
@@ -34,20 +34,20 @@ You write a `PrStory` (JSON, schema v1, see `docs/schema/README.md`) for one PR,
 4. Order groups as a narrative a reviewer can follow: contract before use, cause before effect, tests after what they prove, churn last. For a large PR use two levels: themes (top-level groups), then chapters (children via `parentId`). Keep small PRs flat.
 5. Give every group a `title` and a one-line `rationale` (why these belong together). Siblings need unique `order` values.
 6. Every hunk goes in exactly one group. Make one `change` per hunk id (copy ids from `prtool hunks`, never compute them), put its id in one group's `changeIds`, and leave `ungroupedChangeIds` empty. Use a `selection` to split a hunk only if it truly holds two intents.
-7. Give each change a `kind`, a short `reason` for non-obvious ones, `tags` (may be empty) and an `anchor` on the head side (base side for deletes) matching the hunk's path and range. Copy `prRef` and `diffFingerprint` from the top level of `prtool hunks --snapshot <dir> --json`. Leave `comments` and `tours` empty.
+7. Give each change a `kind`, a short `reason` for non-obvious ones, `tags` (may be empty) and an `anchor` on the head side (base side for deletes) matching the hunk's path and range: `startLine` is the range `start` and `endLine` is `start + count - 1`, taken from the `newRange` (head) or, for a delete, the `oldRange` (base) in `prtool hunks --json`. `tags` are free text; use a few short, consistent words. Copy `prRef` and `diffFingerprint` from the top level of `prtool hunks --snapshot <dir> --json`. Leave `comments` and `tours` empty.
 
    Required fields only, plus the ones named here. On a change: `id`, `hunkRef`, `kind`, `anchor`, `tags` are required; add `reason` when asked above; omit `class`, `selection` (unless splitting a hunk) and `moveCounterpartId`. On a group: `id`, `title`, `order` and `changeIds` are required; add `rationale`; omit `summary`. A parent group (one with children) may have an empty `changeIds`; that is valid. `docs/schema/examples/prstory.example.json` shows every shape.
 
 ## Loop
 
-1. Write the story to `<stories folder>/<name>.json`.
+1. Write the story to `<stories folder>/retro-<model-id>.json` (for example `retro-claude-sonnet-5-5.json`). Never overwrite another file in that folder; if the name exists, add `-2`, `-3`.
 2. Run `prtool validate` and `prtool coverage`.
 3. Fix every `INV-*` error and every uncovered or double-covered hunk, then rerun both.
 4. Stop when both are clean. Also stop after three rounds with no progress (the error set is no smaller than the previous round) and report exactly what is stuck.
 
 ## Producer fields
 
-Set `producer.kind` to `retroAuthor`, `producer.model` to your model name, and `producer.promptVersion` to `retro-author/0.3.0` (this file's version; the schema requires `<name>/<semver>`). Set `generatedAt` to the current UTC time if you know it. Do not set `redactionPolicyVersion`.
+Set `producer.kind` to `retroAuthor`, `producer.model` to your model ID (for example `claude-sonnet-5-5`), and `producer.promptVersion` to `retro-author/0.3.1` (this file's version; the schema requires `<name>/<semver>`). Set `generatedAt` to the current UTC time from the system clock (`date -u +%Y-%m-%dT%H:%M:%SZ`). Do not set `redactionPolicyVersion`.
 
 ## Output
 

@@ -116,9 +116,9 @@ internal static class ShowCommand
         }
     }
 
-    private sealed record CommitView(string Sha, string Message, string AuthorDate);
+    internal sealed record CommitView(string Sha, string Message, string AuthorDate);
 
-    private static (string Title, string? Body, List<CommitView> Commits) Read(Store.IAuthorVisibleSnapshotReader reader)
+    internal static (string Title, string? Body, List<CommitView> Commits) Read(Store.IAuthorVisibleSnapshotReader reader)
     {
         JsonNode pr = JsonNode.Parse(reader.ReadPullRequest().Span.ToArray())!;
         string title = pr["title"]?.GetValue<string>() ?? string.Empty;
