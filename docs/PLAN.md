@@ -54,6 +54,10 @@ Each gets a line in `docs/experiments/README.md`. Time-box each. Record failures
 - Snapshot store: author-visible and evaluation-only partitions on disk.
 - `gh` wrapper with fail-fast auth check.
 - `prtool fetch` (on its own branch, not yet merged).
+- `prtool hunks --snapshot <dir> [--json] [--hunk <id>]`: the diff as units with stable ids, the agent's input.
+- `prtool coverage --story <file> --snapshot <dir> [--json]`: uncovered and double-covered hunks, from the validator.
+- `prtool story path <owner/repo#n>`: creates and prints the owner-only `stories/` folder for the agent's `PrStory`.
+- Schema 1.1: `producer.redactionPolicyVersion` is optional for `retroAuthor`.
 
 ## Next, in order
 

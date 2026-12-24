@@ -35,11 +35,11 @@ internal static class ValidationTestData
 
     public static string ExampleText(DocumentKind kind) => Encoding.UTF8.GetString(Example(kind));
 
-    /// <summary>The example with its schemaVersion "1.0" replaced by <paramref name="version"/>.</summary>
+    /// <summary>The example with its schemaVersion ("1.1" for a story, "1.0" for a ReviewState) replaced by <paramref name="version"/>.</summary>
     public static string ExampleWithVersion(DocumentKind kind, string version)
     {
         string text = ExampleText(kind);
-        const string Current = "\"schemaVersion\": \"1.0\"";
+        string Current = kind == DocumentKind.Story ? "\"schemaVersion\": \"1.1\"" : "\"schemaVersion\": \"1.0\"";
         Assert.Equal(1, Count(text, Current));
         return text.Replace(Current, $"\"schemaVersion\": \"{version}\"", StringComparison.Ordinal);
     }

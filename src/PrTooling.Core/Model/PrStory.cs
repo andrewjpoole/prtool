@@ -217,8 +217,8 @@ public sealed record Tour : IJsonOnDeserialized
 
 /// <summary>
 /// Schema <c>$defs/producer</c>. <see cref="RedactionPolicyVersion"/> records the policy version
-/// applied to every model input (required for <see cref="ProducerKind.RetroAuthor"/>; the schema
-/// enforces the per-kind requirements).
+/// applied to every model input (optional since schema 1.1; the schema enforces the per-kind
+/// requirements).
 /// </summary>
 public sealed record Producer
 {

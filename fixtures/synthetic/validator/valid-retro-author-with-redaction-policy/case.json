@@ -1,0 +1,6 @@
+{
+  "description": "Schema 1.1: producer.redactionPolicyVersion is optional but still accepted on a retroAuthor story. valid-example is the same story without it.",
+  "exercises": [
+    "INV-SCHEMA"
+  ]
+}

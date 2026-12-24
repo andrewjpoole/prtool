@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "prRef": {
     "owner": "example-org",
     "repo": "example-repo",
@@ -11,8 +11,7 @@
   "producer": {
     "kind": "retroAuthor",
     "model": "example-model",
-    "promptVersion": "retro-author/0.1.0",
-    "redactionPolicyVersion": "1.0.0"
+    "promptVersion": "retro-author/0.1.0"
   },
   "generatedAt": "2026-12-09T12:00:00Z",
   "generatedAt": "2026-12-09T12:00:00Z",

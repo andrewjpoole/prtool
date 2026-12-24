@@ -13,7 +13,8 @@ public sealed class ContractCaseDerivationTests
     private const string Example = "valid-example";
     private const string ReviewStateExample = "valid-reviewstate-example";
     private const string MiscFileUnits = "valid-misc-file-units";
-    private const string V1 = "\"schemaVersion\": \"1.0\",";
+    private const string V1 = "\"schemaVersion\": \"1.1\",";
+    private const string VRs = "\"schemaVersion\": \"1.0\",";
     private const string V2 = "\"schemaVersion\": \"2.0\",";
     private const string Reason = "\"reason\": \"Logging only.\"";
     private const string Notes = "\"notes\": \"Test file line 22 (blank) intentionally not marked.\"";
@@ -41,11 +42,11 @@ public sealed class ContractCaseDerivationTests
         ["schema-two-root-values"] = new(Example, Append("{}\n"), ["INV-SCHEMA@"]),
         ["schema-empty-input"] = new(Example, _ => [], ["INV-SCHEMA@"]),
         ["schema-invalid-utf8-in-string"] = new(Example, Then(Replace(V1, V2), Replace(Bytes("Logging only."), [.. Bytes("Logging"), 0xFF, .. Bytes(" only.")])), ["INV-SCHEMA@"]),
-        ["rs-ver-1-truncated-unsupported-version"] = new(ReviewStateExample, Then(Replace(V1, V2), TruncateAfter(V2 + "\n")), ["INV-SCHEMA@"]),
+        ["rs-ver-1-truncated-unsupported-version"] = new(ReviewStateExample, Then(Replace(VRs, V2), TruncateAfter(V2 + "\n")), ["INV-SCHEMA@"]),
         ["rs-schema-trailing-junk-after-object"] = new(ReviewStateExample, Replace("\n}\n", "\n}x\n", last: true), ["INV-SCHEMA@"]),
         ["rs-schema-two-root-values"] = new(ReviewStateExample, Append("{}\n"), ["INV-SCHEMA@"]),
         ["rs-schema-empty-input"] = new(ReviewStateExample, _ => [], ["INV-SCHEMA@"]),
-        ["rs-schema-invalid-utf8-in-string"] = new(ReviewStateExample, Then(Replace(V1, V2), Replace(Bytes("line 22"), [.. Bytes("line"), 0xFF, .. Bytes(" 22")])), ["INV-SCHEMA@"]),
+        ["rs-schema-invalid-utf8-in-string"] = new(ReviewStateExample, Then(Replace(VRs, V2), Replace(Bytes("line 22"), [.. Bytes("line"), 0xFF, .. Bytes(" 22")])), ["INV-SCHEMA@"]),
 
         // (e) Unpaired surrogate escapes, README 9.2 stage 2 first bullet.
         ["schema-lone-high-surrogate-escape"] = new(Example, Replace(Reason, Reason[..^1] + "\\ud800\""), ["INV-SCHEMA@"]),
@@ -54,7 +55,7 @@ public sealed class ContractCaseDerivationTests
         ["ver-1-lone-surrogate-escape-at-newer-version"] = new(Example, Then(Replace(V1, V2), Replace(Reason, Reason[..^1] + "\\ud800\"")), ["INV-VER-1@/schemaVersion"]),
         ["valid-surrogate-pair-escape"] = new(Example, Replace(Reason, Reason[..^1] + "\\ud83d\\ude00\""), []),
         ["rs-schema-lone-high-surrogate-escape"] = new(ReviewStateExample, Replace(Notes, Notes[..^1] + "\\ud800\""), ["INV-SCHEMA@"]),
-        ["rs-ver-1-lone-surrogate-escape-at-newer-version"] = new(ReviewStateExample, Then(Replace(V1, V2), Replace(Notes, Notes[..^1] + "\\ud800\"")), ["INV-VER-1@/schemaVersion"]),
+        ["rs-ver-1-lone-surrogate-escape-at-newer-version"] = new(ReviewStateExample, Then(Replace(VRs, V2), Replace(Notes, Notes[..^1] + "\\ud800\"")), ["INV-VER-1@/schemaVersion"]),
 
         // (e) A nested duplicate member is a stage-2 fault, so at 2.0 stage 1 reports and stops.
         ["ver-1-duplicate-member-nested-newer-version"] = new("schema-duplicate-member-nested", Replace(V1, V2), ["INV-VER-1@/schemaVersion"]),

@@ -345,13 +345,13 @@
         "redactionPolicyVersion": {
           "type": "string",
           "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
-          "description": "Version of the input policy applied to every input sent to the model that produced this story. Required for retroAuthor."
+          "description": "Version of the input policy applied to every input sent to the model that produced this story. Optional (loosened from required-for-retroAuthor in 1.1, when redaction was dropped); not allowed for tool."
         }
       },
       "allOf": [
         {
           "if": { "properties": { "kind": { "const": "retroAuthor" } } },
-          "then": { "required": ["model", "promptVersion", "redactionPolicyVersion"] }
+          "then": { "required": ["model", "promptVersion"] }
         },
         {
           "if": { "properties": { "kind": { "const": "tool" } } },

@@ -32,9 +32,9 @@ public static class SchemaVersionPolicy
 
     public const int SupportedMajor = 1;
 
-    public const int HighestKnownMinor = 0;
+    public const int HighestKnownMinor = 1;
 
-    /// <summary>The version this build writes and the highest it reads: <c>1.0</c>.</summary>
+    /// <summary>The version this build writes and the highest it reads: <c>1.1</c>.</summary>
     public static string Current { get; } = $"{SupportedMajor}.{HighestKnownMinor}";
 
     public static SchemaVersionStatus Classify(string? schemaVersion)

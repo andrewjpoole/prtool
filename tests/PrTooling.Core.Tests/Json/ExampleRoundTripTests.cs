@@ -41,11 +41,11 @@ public sealed class ExampleRoundTripTests
     {
         PrStory story = PrToolJson.ReadPrStory(TestRepo.ReadSchemaBytes("examples/prstory.example.json"));
 
-        Assert.Equal("1.0", story.SchemaVersion);
+        Assert.Equal("1.1", story.SchemaVersion);
         Assert.Equal("example-org", story.PrRef.Owner);
         Assert.Equal(42, story.PrRef.Number);
         Assert.Equal(ProducerKind.RetroAuthor, story.Producer.Kind);
-        Assert.Equal("1.0.0", story.Producer.RedactionPolicyVersion);
+        Assert.Null(story.Producer.RedactionPolicyVersion);
         Assert.Equal(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero), story.GeneratedAt);
         Assert.Equal(6, story.Changes.Count);
         Assert.Equal(Side.Base, story.Changes[1].Selection![0].Side);
