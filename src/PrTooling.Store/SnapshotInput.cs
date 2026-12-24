@@ -5,10 +5,10 @@ namespace PrTooling.Store;
 /// <summary>How the stored diff was produced (manifest <c>diffSource.method</c>).</summary>
 public enum DiffMethod
 {
-    /// <summary><c>gh pr diff</c>.</summary>
+    /// <summary><c>gh pr diff</c>. Legacy: no longer produced by <c>prtool fetch</c>.</summary>
     GhPrDiff,
 
-    /// <summary>The read-only local git fallback (WI-07).</summary>
+    /// <summary>The read-only local git method (WI-07): two commits at depth 1, diffed locally.</summary>
     Git,
 }
 
@@ -16,14 +16,15 @@ public enum DiffMethod
 public sealed record GitRecipe(IReadOnlyList<string> Arguments, string GitVersion);
 
 /// <summary>
-/// Manifest <c>diffSource</c>. <see cref="DiffMethod.GhPrDiff"/> carries no reason and no recipe;
-/// <see cref="DiffMethod.Git"/> requires both (for example reason <c>truncated</c> or <c>refused</c>).
+/// Manifest <c>diffSource</c>. <see cref="DiffMethod.Git"/> requires a recipe and is what <c>prtool fetch</c>
+/// writes. <see cref="DiffMethod.GhPrDiff"/> carries no recipe; <c>fetch</c> no longer produces it (snapshots
+/// written before 2026-12-24 have it), and the manifest schema still accepts it.
 /// </summary>
-public sealed record DiffSource(DiffMethod Method, string? Reason = null, GitRecipe? Recipe = null)
+public sealed record DiffSource(DiffMethod Method, GitRecipe? Recipe = null)
 {
     public static DiffSource GhPrDiff { get; } = new(DiffMethod.GhPrDiff);
 
-    public static DiffSource Git(string reason, GitRecipe recipe) => new(DiffMethod.Git, reason, recipe);
+    public static DiffSource Git(GitRecipe recipe) => new(DiffMethod.Git, recipe);
 }
 
 /// <summary>A touched file's bytes at one side, stored under <c>author-visible/files/&lt;side&gt;/</c>.</summary>

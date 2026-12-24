@@ -32,7 +32,7 @@ public sealed record GhOptions
 
     public IReadOnlySet<RepositoryName> AllowedRepositories { get; }
 
-    /// <summary>Limit for data calls (pr view, pr diff, api).</summary>
+    /// <summary>Limit for data calls (pr view, api).</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(2);
 
     /// <summary>Limit for the startup check calls (gh --version, gh auth status).</summary>

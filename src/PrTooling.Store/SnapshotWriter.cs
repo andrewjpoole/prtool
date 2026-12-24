@@ -264,7 +264,6 @@ public static class SnapshotWriter
                     break;
                 case DiffMethod.Git:
                     w.WriteString("method", "git");
-                    w.WriteString("reason", input.DiffSource.Reason);
                     w.WriteStartObject("gitRecipe");
                     w.WriteStartArray("arguments");
                     foreach (string argument in input.DiffSource.Recipe!.Arguments)
@@ -325,10 +324,9 @@ public static class SnapshotWriter
         switch (source.Method)
         {
             case DiffMethod.GhPrDiff:
-                ValueRules.Require(source.Reason is null && source.Recipe is null, "diffSource (gh-pr-diff carries no reason or recipe)");
+                ValueRules.Require(source.Recipe is null, "diffSource (gh-pr-diff carries no recipe)");
                 break;
             case DiffMethod.Git:
-                ValueRules.Require(source.Reason is not null && ValueRules.Reason().IsMatch(source.Reason), "diffSource.reason");
                 ValueRules.Require(source.Recipe is not null, "diffSource.gitRecipe");
                 ValueRules.Require(source.Recipe!.Arguments is { Count: > 0 } && source.Recipe.Arguments.All(ValueRules.IsGitArgument), "diffSource.gitRecipe.arguments");
                 ValueRules.Require(source.Recipe.GitVersion is not null && ValueRules.GitVersion().IsMatch(source.Recipe.GitVersion), "diffSource.gitRecipe.gitVersion");

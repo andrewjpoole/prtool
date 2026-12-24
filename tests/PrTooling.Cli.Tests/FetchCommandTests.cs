@@ -22,8 +22,6 @@ public sealed class FetchCommandTests : IDisposable
     private const string HeadSha = "2222222222222222222222222222222222222222";
     private const string BaseTip = "4444444444444444444444444444444444444444";
     private const string MergeBase = "1111111111111111111111111111111111111111";
-    private const string BlobBase = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    private const string BlobHead = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     private const string Canary = "CANARY_KEY_MATERIAL_0123";
 
     private const string TwoFileDiff =
@@ -79,16 +77,11 @@ public sealed class FetchCommandTests : IDisposable
 
     private sealed record Scenario
     {
-        public string Diff { get; init; } = TwoFileDiff;
-
         public int ChangedFiles { get; init; } = 2;
 
         public int CommitsReported { get; init; } = 2;
 
         public int CommitsReturned { get; init; } = 2;
-
-        /// <summary>gh pr diff: null for success, otherwise the failing exit code.</summary>
-        public int? DiffExit { get; init; }
 
         /// <summary>What the fake git prints for the diff.</summary>
         public string GitDiff { get; init; } = TwoFileDiff;
@@ -161,11 +154,6 @@ public sealed class FetchCommandTests : IDisposable
             return s.Authenticated ? Ok(string.Empty) : Fail(1, "not logged in");
         }
 
-        if (r.Arguments[0] == "pr" && r.Arguments[1] == "diff")
-        {
-            return s.DiffExit is { } code ? Fail(code, "diff too large") : Ok(s.Diff);
-        }
-
         string endpoint = r.Arguments[1];
         string tail = endpoint["repos/example-org/example-repo".Length..];
         if (tail == "/pulls/7")
@@ -197,33 +185,28 @@ public sealed class FetchCommandTests : IDisposable
             return Ok("[]");
         }
 
-        if (tail.StartsWith("/git/trees/", StringComparison.Ordinal))
-        {
-            string blob = tail.Contains(HeadSha, StringComparison.Ordinal) ? BlobHead : BlobBase;
-            return Ok(new JsonObject
-            {
-                ["truncated"] = false,
-                ["tree"] = new JsonArray(new JsonObject { ["path"] = "src/a.cs", ["type"] = "blob", ["sha"] = blob }),
-            }.ToJsonString());
-        }
-
-        if (tail.StartsWith("/git/blobs/", StringComparison.Ordinal))
-        {
-            string text = tail.EndsWith(BlobHead, StringComparison.Ordinal) ? "line one\nline 2\n" : "line one\nline two\n";
-            return Ok(new JsonObject { ["encoding"] = "base64", ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(text)) }.ToJsonString());
-        }
-
         return Fail(1, "unexpected endpoint");
     }
 
-    private async Task<(int ExitCode, string Output, string Error, FakeProcessRunner Runner)> RunAsync(Scenario scenario, string reference = "example-org/example-repo#7", bool force = false, string? currentDirectory = null)
+    private async Task<(int ExitCode, string Output, string Error, FakeProcessRunner Runner)> RunAsync(Scenario scenario, string reference = "example-org/example-repo#7", bool force = false, string? currentDirectory = null, string? diffVia = null)
     {
         var runner = new FakeProcessRunner(r => Handle(scenario, r));
         CliHost host = _tree.Host(runner, currentDirectory ?? _tree.Root) with { Clock = new Clock(() => _now) };
 
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
-        string[] args = force ? ["fetch", reference, "--force"] : ["fetch", reference];
+        List<string> argList = ["fetch", reference];
+        if (force)
+        {
+            argList.Add("--force");
+        }
+
+        if (diffVia is not null)
+        {
+            argList.AddRange(["--diff-via", diffVia]);
+        }
+
+        string[] args = [.. argList];
         int exitCode = await CliApp.RunAsync(args, stdout, stderr, n => n == "PATH" ? _bin : null, host);
         return (exitCode, stdout.ToString().ReplaceLineEndings("\n"), stderr.ToString().ReplaceLineEndings("\n"), runner);
     }
@@ -243,7 +226,7 @@ public sealed class FetchCommandTests : IDisposable
         Assert.StartsWith("ok: wrote ", output, StringComparison.Ordinal);
         Assert.StartsWith("prtool: config ", error, StringComparison.Ordinal);
         Assert.Contains("allowedRepositories=[example-org/example-repo]", error, StringComparison.Ordinal);
-        Assert.Equal("gh-pr-diff", Manifest().GetProperty("diffSource").GetProperty("method").GetString());
+        Assert.Equal("git", Manifest().GetProperty("diffSource").GetProperty("method").GetString());
         Assert.Equal(MergeBase, Manifest().GetProperty("prRef").GetProperty("baseSha").GetString());
         Assert.Equal(HeadSha, Manifest().GetProperty("prRef").GetProperty("headSha").GetString());
 
@@ -255,9 +238,8 @@ public sealed class FetchCommandTests : IDisposable
         Assert.Equal("line one\nline 2\n", Encoding.UTF8.GetString(snapshot.TryReadFile(Side.Head, "src/a.cs")!));
         Assert.Equal("line one\nline two\n", Encoding.UTF8.GetString(snapshot.TryReadFile(Side.Base, "src/a.cs")!));
 
-        // The config line is on stderr before the first gh call; no git process, no pr view, no token on argv.
-        Assert.DoesNotContain(runner.Requests, r => r.FileName.EndsWith("/git", StringComparison.Ordinal));
-        Assert.DoesNotContain(runner.Requests, r => r.Arguments.Count > 1 && r.Arguments[0] == "pr" && r.Arguments[1] == "view");
+        // The config line is on stderr before the first gh call; the diff never comes from gh pr diff, no pr view, no token on argv.
+        Assert.DoesNotContain(runner.Requests, r => r.Arguments.Count > 1 && r.Arguments[0] == "pr");
         Assert.DoesNotContain(runner.Requests.SelectMany(q => q.Arguments), a => a.Contains("ghp_", StringComparison.Ordinal) || a.Contains("Authorization", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -308,21 +290,15 @@ public sealed class FetchCommandTests : IDisposable
 
     private const int FetchFailExit = 4;
 
-    [Theory]
-    [InlineData("truncated")]
-    [InlineData("refused")]
-    public async Task A_truncated_or_refused_gh_diff_falls_back_to_git_and_the_manifest_records_it(string kind)
+    [Fact]
+    public async Task The_diff_and_touched_files_come_from_the_read_only_git_method_and_the_manifest_records_it()
     {
-        Scenario scenario = kind == "truncated"
-            ? new Scenario { Diff = OneFileDiff }
-            : new Scenario { DiffExit = 1 };
-
-        (int exit, _, _, FakeProcessRunner runner) = await RunAsync(scenario);
+        (int exit, _, _, FakeProcessRunner runner) = await RunAsync(new Scenario());
 
         Assert.Equal(0, exit);
         JsonElement source = Manifest().GetProperty("diffSource");
         Assert.Equal("git", source.GetProperty("method").GetString());
-        Assert.Equal(kind, source.GetProperty("reason").GetString());
+        Assert.False(source.TryGetProperty("reason", out _));
         Assert.Equal("2.47.1", source.GetProperty("gitRecipe").GetProperty("gitVersion").GetString());
 
         // init --bare, then exactly one fetch, never clone; touched files come from git, not the gh blob API.
@@ -346,7 +322,7 @@ public sealed class FetchCommandTests : IDisposable
     [Fact]
     public async Task A_git_diff_whose_file_count_differs_from_changed_files_fails_closed()
     {
-        (int exit, _, string error, _) = await RunAsync(new Scenario { DiffExit = 1, GitDiff = OneFileDiff });
+        (int exit, _, string error, _) = await RunAsync(new Scenario { GitDiff = OneFileDiff });
         Assert.Equal(FetchFailExit, exit);
         Assert.Contains("changed file count", error, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(Raw, "example-org")));

@@ -24,7 +24,7 @@ public sealed class StderrRedactionTests
     {
         var runner = FakeProcessRunner.Returning(exitCode: 1, stderr: $"HTTP 401: Bad credentials ({token})\n");
 
-        GhException ex = await Assert.ThrowsAsync<GhException>(() => TestValues.Client(runner).PrDiffAsync(TestValues.Pr(), Ct));
+        GhException ex = await Assert.ThrowsAsync<GhException>(() => TestValues.Client(runner).PrViewJsonAsync(TestValues.Pr(), ["number"], Ct));
 
         Assert.DoesNotContain(token, ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(token[..12], ex.Message, StringComparison.Ordinal);
@@ -58,7 +58,7 @@ public sealed class StderrRedactionTests
         Assert.DoesNotContain(token, c => char.IsAsciiDigit(c));
         var runner = FakeProcessRunner.Returning(exitCode: 1, stderr: $"HTTP 401: Bad credentials ({token})\n");
 
-        GhException ex = await Assert.ThrowsAsync<GhException>(() => TestValues.Client(runner).PrDiffAsync(TestValues.Pr(), Ct));
+        GhException ex = await Assert.ThrowsAsync<GhException>(() => TestValues.Client(runner).PrViewJsonAsync(TestValues.Pr(), ["number"], Ct));
 
         Assert.DoesNotContain(token[4..], ex.Message, StringComparison.Ordinal);
         Assert.EndsWith($"HTTP 401: Bad credentials ({InterimStderrRedactor.Placeholder})", ex.Message, StringComparison.Ordinal);
@@ -101,9 +101,9 @@ public sealed class StderrRedactionTests
     {
         var runner = FakeProcessRunner.Returning(exitCode: 1, stderr: "raw stderr text");
 
-        GhException ex = await Assert.ThrowsAsync<GhException>(() => TestValues.Client(runner, new FixedRedactor()).PrDiffAsync(TestValues.Pr(), Ct));
+        GhException ex = await Assert.ThrowsAsync<GhException>(() => TestValues.Client(runner, new FixedRedactor()).PrViewJsonAsync(TestValues.Pr(), ["number"], Ct));
 
-        Assert.Equal("gh pr diff failed (exit 1): <redacted>", ex.Message);
+        Assert.Equal("gh pr view failed (exit 1): <redacted>", ex.Message);
     }
 
     [Fact]

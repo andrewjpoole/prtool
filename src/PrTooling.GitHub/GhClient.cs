@@ -81,19 +81,6 @@ public sealed class GhClient
         return result.StandardOutput;
     }
 
-    /// <summary><c>gh pr diff n --repo owner/repo</c>; returns the unified diff.</summary>
-    public async Task<string> PrDiffAsync(PullRequestRef pullRequest, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(pullRequest);
-        string[] arguments =
-        [
-            "pr", "diff", pullRequest.Number.ToString(CultureInfo.InvariantCulture),
-            "--repo", pullRequest.Repository.ToString(),
-        ];
-        ProcessResult result = await RunCheckedAsync(arguments, _options.Timeout, cancellationToken).ConfigureAwait(false);
-        return result.StandardOutput;
-    }
-
     /// <summary>
     /// <c>gh api repos/owner/repo&lt;relativePath&gt; --method GET</c>; returns the response body.
     /// <paramref name="relativePath"/> is the part after <c>repos/owner/repo</c>, for example <c>/pulls/1</c>, or empty.

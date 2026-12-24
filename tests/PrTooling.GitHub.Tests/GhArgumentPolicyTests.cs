@@ -11,8 +11,6 @@ public sealed class GhArgumentPolicyTests
         ["pr", "view", "7", "--repo", "Example-Org/Example-Repo", "--json", "number,title,headRefOid"],
         ["pr", "view", "--repo", "example-org/example-repo", "7"],
         ["pr", "view", "7", "-R", "example-org/example-repo"],
-        ["pr", "diff", "7", "--repo", "example-org/example-repo"],
-        ["pr", "diff", "7", "--repo", "example-org/example-repo", "--name-only"],
         ["api", "repos/example-org/example-repo/pulls/7", "--method", "GET"],
         ["api", "repos/example-org/example-repo", "-X", "GET"],
         ["api", "repos/example-org/example-repo/pulls/7/files?per_page=100", "--method", "GET", "--paginate"],
@@ -75,7 +73,7 @@ public sealed class GhArgumentPolicyTests
         ["api", "repos/example-org/example-repo/../../user", "--method", "GET"],
         ["api", "user", "--method", "GET"],
         ["api", "orgs/example-org/members", "--method", "GET"],
-        // pr view / pr diff: other repositories, URLs, branch names, extra flags.
+        // pr view: other repositories, URLs, branch names, extra flags.
         ["pr", "view", "7", "--repo", "example-org/other-repo"],
         ["pr", "view", "7"],
         ["pr", "view", "https://github.com/example-org/other-repo/pull/7", "--repo", "example-org/example-repo"],
@@ -88,10 +86,9 @@ public sealed class GhArgumentPolicyTests
         ["pr", "view", "7", "--repo=example-org/example-repo"],
         ["pr", "view", "7", "--repo", "ghe.example.net/example-org/example-repo"],
         ["pr", "view", "7", "--repo", "example-org/example-repo", "--repo", "example-org/other-repo"],
-        ["pr", "diff", "7", "--repo", "example-org/example-repo", "--color", "always"],
-        ["pr", "diff", "7", "--repo", "example-org/example-repo", "--patch"],
-        ["pr", "diff", "7", "--repo", "example-org/example-repo", "--web"],
-        ["pr", "diff", "7", "--repo", "example-org/example-repo", "--json", "files"],
+        // pr diff is not allowed at all: the diff comes from the read-only git method, not gh.
+        ["pr", "diff", "7", "--repo", "example-org/example-repo"],
+        ["pr", "diff", "7", "--repo", "example-org/example-repo", "--name-only"],
         // Other shapes.
         ["--version", "extra"],
         ["pr", "view", "7", "--repo", "example-org/example-repo\nauth"],
@@ -124,7 +121,7 @@ public sealed class GhArgumentPolicyTests
     [Fact]
     public void Refusal_names_the_repository_and_the_allowlist_key()
     {
-        string? reason = GhArgumentPolicy.Check(["pr", "diff", "7", "--repo", "example-org/other-repo"], TestValues.AllowedSet);
+        string? reason = GhArgumentPolicy.Check(["pr", "view", "7", "--repo", "example-org/other-repo"], TestValues.AllowedSet);
 
         Assert.Equal("example-org/other-repo is not on allowedRepositories in prtool.local.json", reason);
     }
@@ -133,7 +130,7 @@ public sealed class GhArgumentPolicyTests
     [InlineData(new[] { "--version" }, "version")]
     [InlineData(new[] { "auth", "status" }, "auth status")]
     [InlineData(new[] { "pr", "view", "7" }, "pr view")]
-    [InlineData(new[] { "pr", "diff", "7" }, "pr diff")]
+    [InlineData(new[] { "pr", "diff", "7" }, "refused")]
     [InlineData(new[] { "api", "repos/example-org/example-repo" }, "api")]
     public void Subcommand_label_carries_no_arguments(string[] arguments, string expected)
     {

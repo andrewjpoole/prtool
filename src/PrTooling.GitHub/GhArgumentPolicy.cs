@@ -14,7 +14,6 @@ namespace PrTooling.GitHub;
 /// <item><c>--version</c></item>
 /// <item><c>auth status [--hostname github.com]</c> (never <c>--show-token</c>, never <c>auth token</c>)</item>
 /// <item><c>pr view &lt;n&gt; --repo &lt;owner/repo&gt; [--json &lt;fields&gt;]</c></item>
-/// <item><c>pr diff &lt;n&gt; --repo &lt;owner/repo&gt; [--name-only]</c></item>
 /// <item><c>api repos/&lt;owner&gt;/&lt;repo&gt;[/path][?query] --method GET [--paginate]</c></item>
 /// </list>
 /// The repository in <c>--repo</c> or in the api endpoint must be on <c>allowedRepositories</c>.
@@ -54,8 +53,7 @@ public static partial class GhArgumentPolicy
         {
             ("--version", _) => arguments.Count == 1 ? null : "'gh --version' takes no other arguments",
             ("auth", "status") => CheckAuthStatus(arguments),
-            ("pr", "view") => CheckPr(arguments, allowedRepositories, allowJson: true, allowNameOnly: false),
-            ("pr", "diff") => CheckPr(arguments, allowedRepositories, allowJson: false, allowNameOnly: true),
+            ("pr", "view") => CheckPr(arguments, allowedRepositories),
             ("api", _) => CheckApi(arguments, allowedRepositories),
             _ => $"'{Describe(arguments)}' is not a read-only gh subcommand prtool allows",
         };
@@ -70,7 +68,7 @@ public static partial class GhArgumentPolicy
             0 => "none",
             _ when arguments[0] == "--version" => "version",
             _ when arguments[0] == "api" => "api",
-            _ when arguments.Count > 1 && arguments[0] is "auth" or "pr" && arguments[1] is "status" or "view" or "diff" =>
+            _ when arguments.Count > 1 && arguments[0] is "auth" or "pr" && arguments[1] is "status" or "view" =>
                 $"{arguments[0]} {arguments[1]}",
             _ => "refused",
         };
@@ -93,15 +91,12 @@ public static partial class GhArgumentPolicy
 
     private static string? CheckPr(
         IReadOnlyList<string> arguments,
-        IReadOnlySet<RepositoryName> allowedRepositories,
-        bool allowJson,
-        bool allowNameOnly)
+        IReadOnlySet<RepositoryName> allowedRepositories)
     {
         string verb = $"gh pr {arguments[1]}";
         string? number = null;
         string? repository = null;
         bool json = false;
-        bool nameOnly = false;
 
         for (int i = 2; i < arguments.Count; i++)
         {
@@ -111,16 +106,13 @@ public static partial class GhArgumentPolicy
                 case "--repo" or "-R" when repository is null && i + 1 < arguments.Count:
                     repository = arguments[++i];
                     break;
-                case "--json" when allowJson && !json && i + 1 < arguments.Count:
+                case "--json" when !json && i + 1 < arguments.Count:
                     if (!JsonFieldsPattern().IsMatch(arguments[++i]))
                     {
                         return $"'{verb} --json' takes a comma-separated list of field names";
                     }
 
                     json = true;
-                    break;
-                case "--name-only" when allowNameOnly && !nameOnly:
-                    nameOnly = true;
                     break;
                 default:
                     if (argument.StartsWith('-'))
