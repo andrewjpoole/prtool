@@ -215,6 +215,74 @@ public sealed class AuthoringCommandsTests : IDisposable
     }
 
     [Fact]
+    public async Task Render_puts_no_line_break_between_code_lines_which_would_double_space_them()
+    {
+        string snapshot = WriteSnapshot();
+        string story = WriteStory(ExampleStory());
+
+        Assert.Equal(0, (await RunAsync("story", "render", "--story", story, "--snapshot", snapshot)).ExitCode);
+
+        string html = File.ReadAllText(Path.ChangeExtension(story, ".html"));
+        Assert.Contains("</span><span class=\"l ", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("</span>\n<span class=\"l ", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Render_has_a_category_view_with_trivial_first_and_an_unclassified_change_counts_as_significant()
+    {
+        JsonObject story = ExampleStory();
+        JsonArray changes = story["changes"]!.AsArray();
+        changes[0]!.AsObject().Remove("class");
+        string snapshot = WriteSnapshot();
+        string storyPath = WriteStory(story);
+
+        Assert.Equal(0, (await RunAsync("story", "render", "--story", storyPath, "--snapshot", snapshot)).ExitCode);
+
+        string html = File.ReadAllText(Path.ChangeExtension(storyPath, ".html"));
+        Assert.Contains("id=\"v-cat\"", html, StringComparison.Ordinal);
+        Assert.Contains("<label for=\"v-cat\">Category</label>", html, StringComparison.Ordinal);
+        int trivial = html.IndexOf("id=\"c-trivial\"", StringComparison.Ordinal);
+        int supporting = html.IndexOf("id=\"c-supporting\"", StringComparison.Ordinal);
+        int significant = html.IndexOf("id=\"c-significant\"", StringComparison.Ordinal);
+        Assert.True(trivial >= 0 && trivial < supporting && supporting < significant);
+        Assert.Contains("--c:0\"", html, StringComparison.Ordinal);
+        Assert.Contains("significant (unclassified)", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Render_shows_the_files_as_a_collapsible_tree_and_groups_with_children_as_collapsible()
+    {
+        string snapshot = WriteSnapshot();
+        string story = WriteStory(ExampleStory());
+
+        Assert.Equal(0, (await RunAsync("story", "render", "--story", story, "--snapshot", snapshot)).ExitCode);
+
+        string html = File.ReadAllText(Path.ChangeExtension(story, ".html"));
+        Assert.Contains("<ul class=\"tree\">", html, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"dir\">", html, StringComparison.Ordinal);
+        Assert.Contains("<li><a href=\"#f1\">", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Markdown_renders_the_subset_and_never_lets_raw_html_or_unsafe_links_through()
+    {
+        string html = Stories.MarkdownLite.Render(
+            "## Title\n\nSome **bold**, *italic* and `a <b> span`.\n\n- one\n- two\n\n1. first\n\n```\n<script>x()</script>\n```\n\n[ok](https://example.com/a?b=1&c=2) [bad](javascript:alert(1)) <img src=x onerror=alert(1)>");
+
+        Assert.Contains("<h4 class=\"md\">Title</h4>", html, StringComparison.Ordinal);
+        Assert.Contains("<strong>bold</strong>", html, StringComparison.Ordinal);
+        Assert.Contains("<em>italic</em>", html, StringComparison.Ordinal);
+        Assert.Contains("<code>a &lt;b&gt; span</code>", html, StringComparison.Ordinal);
+        Assert.Contains("<ul><li>one</li><li>two</li></ul>", html, StringComparison.Ordinal);
+        Assert.Contains("<ol><li>first</li></ol>", html, StringComparison.Ordinal);
+        Assert.Contains("&lt;script&gt;x()&lt;/script&gt;", html, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"https://example.com/a?b=1&amp;c=2\" rel=\"noreferrer noopener\">ok</a>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("href=\"javascript", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<img", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<script", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Render_encodes_every_piece_of_text_from_the_story_and_the_diff()
     {
         JsonObject story = ExampleStory();
