@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using PrTooling.Core.Model;
@@ -22,6 +23,31 @@ public sealed class ReaderTests
         using var temp = new TempDir();
         IAuthorVisibleSnapshotReader reader = AuthorVisibleSnapshot.Open(SnapshotWriter.Write(temp.Raw, Synthetic.Input()).SnapshotDirectory);
         Assert.Equal(Synthetic.DiffText, Encoding.UTF8.GetString(reader.ReadDiff().Span));
+    }
+
+    [Fact]
+    public void ReadPullRequest_and_ReadCommits_return_the_author_visible_files_only()
+    {
+        using var temp = new TempDir();
+        string snapshot = SnapshotWriter.Write(temp.Raw, Synthetic.Input()).SnapshotDirectory;
+        IAuthorVisibleSnapshotReader reader = AuthorVisibleSnapshot.Open(snapshot);
+
+        Assert.Equal(File.ReadAllBytes(Path.Combine(snapshot, "author-visible", "pr.json")), reader.ReadPullRequest().ToArray());
+        Assert.Equal(File.ReadAllBytes(Path.Combine(snapshot, "author-visible", "commits.json")), reader.ReadCommits().ToArray());
+        using JsonDocument pr = JsonDocument.Parse(reader.ReadPullRequest());
+        Assert.True(pr.RootElement.TryGetProperty("title", out _));
+    }
+
+    [Theory]
+    [InlineData("pr.json")]
+    [InlineData("commits.json")]
+    public void A_tampered_pr_or_commits_file_is_refused(string file)
+    {
+        using var temp = new TempDir();
+        string snapshot = SnapshotWriter.Write(temp.Raw, Synthetic.Input()).SnapshotDirectory;
+        File.AppendAllText(Path.Combine(snapshot, "author-visible", file), " ");
+        IAuthorVisibleSnapshotReader reader = AuthorVisibleSnapshot.Open(snapshot);
+        Assert.Throws<SnapshotException>(() => file == "pr.json" ? reader.ReadPullRequest() : reader.ReadCommits());
     }
 
     [Fact]
@@ -200,7 +226,7 @@ public sealed class ReaderTests
             .Select(m => m.Name)
             .Order(StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(["Open", "PrRef", "ReadDiff", "TryReadFile", "get_PrRef"], members);
+        Assert.Equal(["Open", "PrRef", "ReadCommits", "ReadDiff", "ReadPullRequest", "TryReadFile", "get_PrRef"], members);
     }
 
     [Fact]

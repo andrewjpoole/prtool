@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using PrTooling.Core.Model;
 using PrTooling.Store.Io;
 using PrTooling.Store.Json;
+using PrTooling.Store.Projection;
 
 namespace PrTooling.Store;
 
@@ -42,6 +43,12 @@ public sealed class AuthorVisibleSnapshot : IAuthorVisibleSnapshotReader
 
         return diff;
     }
+
+    public ReadOnlyMemory<byte> ReadPullRequest() =>
+        _manifest.ReadVerified(_directory, SnapshotFieldAllowlist.PrJson, SnapshotLayout.AuthorVisible);
+
+    public ReadOnlyMemory<byte> ReadCommits() =>
+        _manifest.ReadVerified(_directory, SnapshotFieldAllowlist.CommitsJson, SnapshotLayout.AuthorVisible);
 
     public byte[]? TryReadFile(Side side, string path)
     {

@@ -37,6 +37,7 @@ internal static class CliApp
         root.Subcommands.Add(PurgeCommand.Create(host));
         root.Subcommands.Add(ValidateCommand.Create(host));
         root.Subcommands.Add(Authoring.HunksCommand.Create(host));
+        root.Subcommands.Add(Authoring.ShowCommand.Create(host));
         root.Subcommands.Add(Authoring.CoverageCommand.Create(host));
         root.Subcommands.Add(Stories.StoryCommand.Create(host));
         ParseResult parseResult = root.Parse(args);
@@ -56,7 +57,7 @@ internal static class CliApp
 
         // validate, coverage and hunks keep 1 for a finding (violations, not covered, unknown id), so their
         // usage errors (parse errors included) exit 2.
-        if (parseResult.Errors.Count > 0 && parseResult.CommandResult.Command.Name is ValidateCommand.Name or Authoring.CoverageCommand.Name or Authoring.HunksCommand.Name or Stories.StoryCommand.PathName)
+        if (parseResult.Errors.Count > 0 && parseResult.CommandResult.Command.Name is ValidateCommand.Name or Authoring.CoverageCommand.Name or Authoring.HunksCommand.Name or Authoring.ShowCommand.Name or Stories.StoryCommand.PathName)
         {
             exitCode = ValidateCommand.UsageExitCode;
         }

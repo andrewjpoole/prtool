@@ -1,12 +1,12 @@
 ---
 name: retro-author
 description: Group the hunks of one merged pull request into an ordered, hierarchical story (PrStory) without reading review comments.
-version: 0.2.0
+version: 0.3.0
 ---
 
 # Retro-author: group one PR into a story
 
-Version `retro-author/0.2.0`. Command shapes below may change; run `prtool --help` if a flag is rejected.
+Version `retro-author/0.3.0`. Command shapes below may change; run `prtool --help` if a flag is rejected.
 
 ## Role and rules
 
@@ -18,21 +18,25 @@ You write a `PrStory` (JSON, schema v1, see `docs/schema/README.md`) for one PR,
 
 ## Commands (may change)
 
+- `--snapshot <dir>` is always the snapshot directory `fixtures/raw/<owner>/<repo>/<n>` (the same one for every command), never the `author-visible` folder inside it.
 - `prtool story path <owner/repo#n>`: prints, and creates, the folder to write the story in.
+- `prtool show --snapshot <dir> [--json]`: the PR title, body and the commits made before the first review. This is the only place to read them. Reviews, review comments and later commits are not in it.
 - `prtool hunks --snapshot <dir> [--json]`: every hunk with its stable id (`h1-...` or `f1-...` for whole-file units), file, kind, line ranges and counts. `--hunk <id>` prints one hunk's text.
 - `prtool coverage --story <file> --snapshot <dir> [--json]`: uncovered and double-covered hunks.
 - `prtool validate --story <file> --snapshot <dir>`: schema and snapshot checks, reported as `INV-*` codes.
-- The author-visible snapshot holds the PR title, body, commits and touched files. Read them through whichever prtool command prints them.
+- The author-visible snapshot holds the PR title, body, pre-review commits, the diff and the touched files. Read the first three with `prtool show`, the diff with `prtool hunks`. You do not need `gh` or `git` to read the PR, and you should not use them to look at commits or comments.
 
 ## Method
 
-1. Read the title, body and commit messages for intent. Treat the body as a claim to check against the hunks, not as truth.
+1. Run `prtool show --snapshot <dir>` and read the title, body and commit messages for intent. Treat the body as a claim to check against the hunks, not as truth. If the body or a commit message reports a review outcome (approved, changes requested), ignore it and say so in your final message.
 2. List the hunks. Read hunk text (`--hunk <id>`) wherever the file name and counts do not make the purpose obvious.
 3. Group by intent, not directory: a new contract, persistence, wiring, tests that prove X, mechanical churn (renames, formatting, generated files). A group's tests sit with the behaviour they prove unless they are a theme of their own.
 4. Order groups as a narrative a reviewer can follow: contract before use, cause before effect, tests after what they prove, churn last. For a large PR use two levels: themes (top-level groups), then chapters (children via `parentId`). Keep small PRs flat.
 5. Give every group a `title` and a one-line `rationale` (why these belong together). Siblings need unique `order` values.
 6. Every hunk goes in exactly one group. Make one `change` per hunk id (copy ids from `prtool hunks`, never compute them), put its id in one group's `changeIds`, and leave `ungroupedChangeIds` empty. Use a `selection` to split a hunk only if it truly holds two intents.
-7. Give each change a `kind`, a short `reason` for non-obvious ones, `tags` (may be empty) and an `anchor` on the head side (base side for deletes) matching the hunk's path and range. Copy `prRef` and `diffFingerprint` from the snapshot output. Leave `comments` and `tours` empty.
+7. Give each change a `kind`, a short `reason` for non-obvious ones, `tags` (may be empty) and an `anchor` on the head side (base side for deletes) matching the hunk's path and range. Copy `prRef` and `diffFingerprint` from the top level of `prtool hunks --snapshot <dir> --json`. Leave `comments` and `tours` empty.
+
+   Required fields only, plus the ones named here. On a change: `id`, `hunkRef`, `kind`, `anchor`, `tags` are required; add `reason` when asked above; omit `class`, `selection` (unless splitting a hunk) and `moveCounterpartId`. On a group: `id`, `title`, `order` and `changeIds` are required; add `rationale`; omit `summary`. A parent group (one with children) may have an empty `changeIds`; that is valid. `docs/schema/examples/prstory.example.json` shows every shape.
 
 ## Loop
 
@@ -43,8 +47,8 @@ You write a `PrStory` (JSON, schema v1, see `docs/schema/README.md`) for one PR,
 
 ## Producer fields
 
-Set `producer.kind` to `retroAuthor`, `producer.model` to your model name, and `producer.promptVersion` to `retro-author/0.2.0` (this file's version; the schema requires `<name>/<semver>`). Set `generatedAt` to the current UTC time if you know it. Do not set `redactionPolicyVersion`.
+Set `producer.kind` to `retroAuthor`, `producer.model` to your model name, and `producer.promptVersion` to `retro-author/0.3.0` (this file's version; the schema requires `<name>/<semver>`). Set `generatedAt` to the current UTC time if you know it. Do not set `redactionPolicyVersion`.
 
 ## Output
 
-Reply with the story path and the group list (titles, indented for nesting), and nothing else. If you stopped stuck, add one line per unresolved error. If you saw review comments or later commits, add one line saying so.
+Reply with the story path and the group list (titles, indented for nesting), and nothing else. If you stopped stuck, add one line per unresolved error. If you saw review comments, later commits or a review outcome (including one in the PR body), add one line saying so. Add one line saying how many unit texts you read with `--hunk` out of the total, because grouping from file names alone is a weaker result.

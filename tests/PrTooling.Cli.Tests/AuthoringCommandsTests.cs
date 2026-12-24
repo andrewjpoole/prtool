@@ -56,7 +56,7 @@ public sealed class AuthoringCommandsTests : IDisposable
 
     private string WriteStory(JsonObject story) => _tree.WriteFile(Path.Combine(_tree.Root, "work", "story.json"), story.ToJsonString());
 
-    private string WriteSnapshot(string? diff = null, IReadOnlyList<ExcludedFile>? excluded = null)
+    private string WriteSnapshot(string? diff = null, IReadOnlyList<ExcludedFile>? excluded = null, string? pullRequestJson = null, string? commitsJson = null, string? reviewsJson = null)
     {
         var input = new SnapshotInput
         {
@@ -64,16 +64,123 @@ public sealed class AuthoringCommandsTests : IDisposable
             FetchedAt = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero),
             ToolVersion = "0.1.0",
             DiffSource = DiffSource.GhPrDiff,
-            PullRequestJson = Encoding.UTF8.GetBytes("""{"number":42,"title":"Example","body":"An example change.","commits":0}"""),
-            CommitsJson = Encoding.UTF8.GetBytes("[]"),
-            ReviewsJson = Encoding.UTF8.GetBytes("[]"),
-            ReviewCommentsJson = Encoding.UTF8.GetBytes($$"""[{"id":1,"user":{"login":"example-reviewer"},"body":"{{EvalCanary}}","path":"src/Widgets/WidgetService.cs","line":12}]"""),
+            PullRequestJson = Encoding.UTF8.GetBytes(pullRequestJson ?? """{"number":42,"title":"Example","body":"An example change.","commits":0}"""),
+            CommitsJson = Encoding.UTF8.GetBytes(commitsJson ?? "[]"),
+            ReviewsJson = Encoding.UTF8.GetBytes(reviewsJson ?? "[]"),
+            ReviewCommentsJson = Encoding.UTF8.GetBytes($$"""[{"id":1,"user":{"login":"example-reviewer"},"body":"{{EvalCanary}}","path":"src/Widgets/WidgetService.cs","line":12,"created_at":"2026-12-01T13:00:00Z"}]"""),
             IssueCommentsJson = Encoding.UTF8.GetBytes("[]"),
             Diff = new ExcludedDiff(diff ?? ExampleDiff, excluded ?? []),
             Files = [new TouchedFile(Side.Head, "src/Widgets/WidgetOptions.cs", Encoding.UTF8.GetBytes("1\n2\n3\n4\n5\n6\n"))],
         };
 
         return SnapshotWriter.Write(Path.Combine(_tree.Root, "raw"), input).SnapshotDirectory;
+    }
+
+    // ---- show ----
+
+    private const string PostReviewCanary = "CANARY-POST-REVIEW-COMMIT";
+
+    private string WriteSnapshotWithHistory(string body = "Adds the widget options.")
+    {
+        string pr = new JsonObject { ["number"] = 42, ["title"] = "Add widget options", ["body"] = body, ["commits"] = 2 }.ToJsonString();
+        string commits = """
+            [
+              {"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","commit":{"message":"Add options type\n\nExplains why.","author":{"date":"2026-12-01T10:00:00Z"},"committer":{"date":"2026-12-01T10:00:00Z"}}},
+              {"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","commit":{"message":"__CANARY__","author":{"date":"2026-12-02T10:00:00Z"},"committer":{"date":"2026-12-02T10:00:00Z"}}}
+            ]
+            """.Replace("__CANARY__", PostReviewCanary, StringComparison.Ordinal);
+        string reviews = """[{"id":1,"state":"COMMENTED","submitted_at":"2026-12-01T12:00:00Z"}]""";
+        return WriteSnapshot(pullRequestJson: pr, commitsJson: commits, reviewsJson: reviews);
+    }
+
+    [Fact]
+    public async Task Show_prints_the_title_body_and_only_the_commits_before_the_first_review()
+    {
+        string snapshot = WriteSnapshotWithHistory();
+
+        (int exit, string output, string error) = await RunAsync("show", "--snapshot", snapshot);
+
+        Assert.Equal(0, exit);
+        Assert.Equal(string.Empty, error);
+        Assert.Contains("PR: example-org/example-repo#42", output, StringComparison.Ordinal);
+        Assert.Contains("Title: Add widget options", output, StringComparison.Ordinal);
+        Assert.Contains("Adds the widget options.", output, StringComparison.Ordinal);
+        Assert.Contains("Commits before the first review (1):", output, StringComparison.Ordinal);
+        Assert.Contains("aaaaaaa", output, StringComparison.Ordinal);
+        Assert.Contains("Add options type", output, StringComparison.Ordinal);
+        Assert.Contains("Explains why.", output, StringComparison.Ordinal);
+
+        // Eval-only data is unreachable: the post-review commit and the review comment never appear.
+        Assert.DoesNotContain(PostReviewCanary, output, StringComparison.Ordinal);
+        Assert.DoesNotContain("bbbbbbb", output, StringComparison.Ordinal);
+        Assert.DoesNotContain(EvalCanary, output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Show_json_has_the_documented_fields_and_no_eval_only_data()
+    {
+        string snapshot = WriteSnapshotWithHistory();
+
+        (int exit, string output, _) = await RunAsync("show", "--snapshot", snapshot, "--json");
+
+        Assert.Equal(0, exit);
+        using JsonDocument doc = JsonDocument.Parse(output);
+        JsonElement root = doc.RootElement;
+        Assert.Equal(42, root.GetProperty("prRef").GetProperty("number").GetInt32());
+        Assert.Equal("Add widget options", root.GetProperty("title").GetString());
+        Assert.Equal("Adds the widget options.", root.GetProperty("body").GetString());
+        JsonElement commit = Assert.Single(root.GetProperty("commits").EnumerateArray());
+        Assert.Equal("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", commit.GetProperty("sha").GetString());
+        Assert.Equal("Add options type\n\nExplains why.", commit.GetProperty("message").GetString());
+        Assert.DoesNotContain(PostReviewCanary, output, StringComparison.Ordinal);
+        Assert.DoesNotContain(EvalCanary, output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Show_replaces_terminal_escape_sequences_and_bidi_overrides_in_text_mode()
+    {
+        string snapshot = WriteSnapshotWithHistory(body: "before \u001b[31mred\u001b[0m \u202Eevil\u202C after");
+
+        (int exit, string output, _) = await RunAsync("show", "--snapshot", snapshot);
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain('\u001b', output);
+        Assert.DoesNotContain('\u202E', output);
+        Assert.Contains("before \uFFFD[31mred\uFFFD[0m \uFFFDevil\uFFFD after", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Show_with_no_description_says_so()
+    {
+        string snapshot = WriteSnapshot(pullRequestJson: """{"number":42,"title":"Example","body":null,"commits":0}""");
+
+        (int exit, string output, _) = await RunAsync("show", "--snapshot", snapshot);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("(no description)", output, StringComparison.Ordinal);
+        Assert.Contains("Commits before the first review (0):", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Show_errors_name_the_class_and_path_and_say_which_directory_is_expected()
+    {
+        string snapshot = WriteSnapshot();
+        string inside = Path.Combine(snapshot, "author-visible");
+
+        (int exit, string output, string error) = await RunAsync("show", "--snapshot", inside);
+
+        Assert.Equal(2, exit);
+        Assert.Equal(string.Empty, output);
+        Assert.StartsWith("error: SnapshotException at ", error, StringComparison.Ordinal);
+        Assert.Contains("--snapshot takes the snapshot directory", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("Example", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Show_without_snapshot_or_with_a_bad_option_exits_2()
+    {
+        Assert.Equal(2, (await RunAsync("show")).ExitCode);
+        Assert.Equal(2, (await RunAsync("show", "--bogus")).ExitCode);
     }
 
     // ---- hunks ----
@@ -227,7 +334,7 @@ public sealed class AuthoringCommandsTests : IDisposable
 
         Assert.Equal(2, exitCode);
         Assert.Equal(string.Empty, output);
-        Assert.Matches(@"^error: \w+Exception at " + System.Text.RegularExpressions.Regex.Escape(missing) + "\n$", error);
+        Assert.Matches(@"^error: \w+Exception at " + System.Text.RegularExpressions.Regex.Escape(missing) + @"( \(--snapshot takes the snapshot directory [^)]*\))?\n$", error);
     }
 
     [Fact]

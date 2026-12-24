@@ -54,6 +54,7 @@ Each gets a line in `docs/experiments/README.md`. Time-box each. Record failures
 - Snapshot store: author-visible and evaluation-only partitions on disk.
 - `gh` wrapper with fail-fast auth check. Read-only: `auth status`, `pr view` and `api` GET only. No `pr diff`.
 - `prtool fetch`: merged. `gh` reads the PR metadata, commits, reviews and comments. The diff and the touched files come from a read-only git method (a bare repository holding only the merge base and head commits, depth 1), so there is one code path for every PR size. Checked on real PRs from 11 to 337 files: file counts match GitHub, re-runs are no-ops. On the 195-file PR the git diff and `gh pr diff` differ only in `index` lines and function-context text, which hunk refs and the fingerprint ignore, and git took 12 s against 117 s. Not yet run on real data: file exclusions.
+- `prtool show --snapshot <dir> [--json]`: the PR title, body and pre-review commits, from the author-visible partition only.
 - `prtool hunks --snapshot <dir> [--json] [--hunk <id>]`: the diff as units with stable ids, the agent's input.
 - `prtool coverage --story <file> --snapshot <dir> [--json]`: uncovered and double-covered hunks, from the validator.
 - `prtool story path <owner/repo#n>`: creates and prints the owner-only `stories/` folder for the agent's `PrStory`.

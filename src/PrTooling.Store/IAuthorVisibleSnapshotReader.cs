@@ -23,6 +23,18 @@ public interface IAuthorVisibleSnapshotReader
     ReadOnlyMemory<byte> ReadDiff();
 
     /// <summary>
+    /// The stored <c>author-visible/pr.json</c> bytes (title and body, as fetched), checked against its
+    /// SHA-256 in the manifest. The text is untrusted PR content.
+    /// </summary>
+    ReadOnlyMemory<byte> ReadPullRequest();
+
+    /// <summary>
+    /// The stored <c>author-visible/commits.json</c> bytes: only commits made before the first review,
+    /// checked against their SHA-256 in the manifest. The text is untrusted PR content.
+    /// </summary>
+    ReadOnlyMemory<byte> ReadCommits();
+
+    /// <summary>
     /// The stored bytes of a touched file at <paramref name="side"/>, or <c>null</c> when the file
     /// is unknown to the snapshot or excluded (the caller then skips INV-ANC-2 for it).
     /// <paramref name="path"/> must satisfy the schema path rule (<see cref="RepoPath.IsValid"/>, no trailing '/'); an invalid path throws
