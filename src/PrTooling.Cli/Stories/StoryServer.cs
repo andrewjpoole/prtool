@@ -21,7 +21,7 @@ namespace PrTooling.Cli.Stories;
 /// symbolic links are refused.</item>
 /// <item>Only the author-visible partition is read, through <see cref="StoryRenderCommand.Build"/>, and only a
 /// story that validates is shown. Responses carry a Content-Security-Policy that forbids script and every
-/// network load, no-store caching, no-referrer, nosniff and no framing.</item>
+/// network load, no-store caching, a same-origin referrer policy (no referrer reaches other sites), nosniff and no framing.</item>
 /// </list>
 /// Requests are handled one at a time. Pure local state: no writes at all in this version.
 /// </summary>
@@ -405,7 +405,8 @@ internal sealed partial class StoryServer : IDisposable
     {
         response.Headers["Content-Security-Policy"] = (policy ?? StoryHtml.Policy(interactive: false)) + FramePolicy;
         response.Headers["X-Content-Type-Options"] = "nosniff";
-        response.Headers["Referrer-Policy"] = "no-referrer";
+        // same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on form posts, which the review POST (rightly) refuses.
+        response.Headers["Referrer-Policy"] = "same-origin";
         response.Headers["Cache-Control"] = "no-store";
         response.Headers["X-Frame-Options"] = "DENY";
         response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";

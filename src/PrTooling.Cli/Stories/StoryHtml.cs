@@ -201,7 +201,7 @@ internal static class StoryHtml
         var page = new StringBuilder();
         page.Append("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n");
         page.Append(CultureInfo.InvariantCulture, $"<meta http-equiv=\"Content-Security-Policy\" content=\"{Policy(review is not null)}\">\n");
-        page.Append("<meta name=\"referrer\" content=\"no-referrer\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n");
+        page.Append("<meta name=\"referrer\" content=\"same-origin\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n");
         page.Append(CultureInfo.InvariantCulture, $"<title>{Esc(reference)}: story</title>\n<style>{Css}</style></head>\n<body>\n");
         string active = review?.View ?? "story";
         page.Append(CultureInfo.InvariantCulture, $"<input type=\"radio\" name=\"view\" id=\"v-story\" class=\"sr\"{(active == "story" ? " checked" : string.Empty)}><input type=\"radio\" name=\"view\" id=\"v-files\" class=\"sr\"{(active == "files" ? " checked" : string.Empty)}><input type=\"radio\" name=\"view\" id=\"v-cat\" class=\"sr\"{(active == "cat" ? " checked" : string.Empty)}>\n");

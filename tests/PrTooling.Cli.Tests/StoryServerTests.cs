@@ -147,7 +147,10 @@ public sealed class StoryServerTests : IDisposable
         Assert.Contains("default-src 'none'", Assert.Single(page.Headers.GetValues("Content-Security-Policy")), StringComparison.Ordinal);
         Assert.Equal("no-store", Assert.Single(page.Headers.GetValues("Cache-Control")));
         Assert.Equal("nosniff", Assert.Single(page.Headers.GetValues("X-Content-Type-Options")));
-        Assert.Equal("no-referrer", Assert.Single(page.Headers.GetValues("Referrer-Policy")));
+        // Not no-referrer: browsers then send "Origin: null" on form posts and every mark would be refused.
+        Assert.Equal("same-origin", Assert.Single(page.Headers.GetValues("Referrer-Policy")));
+        Assert.Contains("<meta name=\"referrer\" content=\"same-origin\">", html, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, "scope=all&key=all&to=1&view=story&hide=0&at=", origin: "null")).StatusCode);
     }
 
     [Fact]
