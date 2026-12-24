@@ -113,18 +113,27 @@ internal static class StoryRenderCommand
     /// </summary>
     internal sealed record Outcome(string? Html, IReadOnlyList<string> Violations, string? Error);
 
+    /// <summary>A story that validated against its snapshot, with everything the page and the review scopes need.</summary>
+    internal sealed record Prepared(JsonNode Story, IReadOnlyList<HunkInfo> Units, string[] Lines, string Title, string? Body, IReadOnlyList<ShowCommand.CommitView> Commits)
+    {
+        public string Fingerprint => Story["diffFingerprint"]!.GetValue<string>();
+    }
+
+    /// <summary>The result of <see cref="Load"/>: <see cref="Value"/> when valid, otherwise violations or an error line.</summary>
+    internal sealed record Loaded(Prepared? Value, IReadOnlyList<string> Violations, string? Error);
+
     /// <summary>
-    /// Validates the story against the snapshot and builds the page. Shared by <c>story render</c> and
+    /// Validates the story against the snapshot and reads what a page needs. Shared by <c>story render</c> and
     /// <c>serve</c>. Paths are absolute. Reads the author-visible partition only.
     /// </summary>
-    internal static Outcome Build(CliHost host, string storyPath, string snapshotPath, string snapshotLabel)
+    internal static Loaded Load(CliHost host, string storyPath, string snapshotPath, string snapshotLabel)
     {
         try
         {
             FileInfo storyInfo = new(storyPath);
             if (!storyInfo.Exists || storyInfo.Length > ValidateCommand.MaxDocumentBytes)
             {
-                return new Outcome(null, [], "error: the story is not a readable file within the size cap.");
+                return new Loaded(null, [], "error: the story is not a readable file within the size cap.");
             }
 
             byte[] document = File.ReadAllBytes(storyPath);
@@ -133,23 +142,31 @@ internal static class StoryRenderCommand
             ValidationResult result = StoryValidator.Instance.Validate(document, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));
             if (!result.IsValid)
             {
-                return new Outcome(null, [.. result.Violations.Select(v => v.ToString())], null);
+                return new Loaded(null, [.. result.Violations.Select(v => v.ToString())], null);
             }
 
             string[] lines = input.DiffLines();
             IReadOnlyList<HunkInfo> units = HunkCatalog.Build(input.Diff, lines);
             (string title, string? body, List<ShowCommand.CommitView> commits) = ShowCommand.Read(input.Reader);
-            JsonNode story = JsonNode.Parse(document)!;
-            return new Outcome(StoryHtml.Build(story, units, lines, title, body, commits), [], null);
+            return new Loaded(new Prepared(JsonNode.Parse(document)!, units, lines, title, body, commits), [], null);
         }
         catch (AuthoringInputException ex)
         {
-            return new Outcome(null, [], ex.Message.Replace(snapshotPath, snapshotLabel, StringComparison.Ordinal));
+            return new Loaded(null, [], ex.Message.Replace(snapshotPath, snapshotLabel, StringComparison.Ordinal));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or SnapshotException)
         {
-            return new Outcome(null, [], $"error: {ex.GetType().Name} rendering the story.");
+            return new Loaded(null, [], $"error: {ex.GetType().Name} rendering the story.");
         }
+    }
+
+    /// <summary>The static page (no review marking), for <c>story render</c>.</summary>
+    internal static Outcome Build(CliHost host, string storyPath, string snapshotPath, string snapshotLabel)
+    {
+        Loaded loaded = Load(host, storyPath, snapshotPath, snapshotLabel);
+        return loaded.Value is { } p
+            ? new Outcome(StoryHtml.Build(p.Story, p.Units, p.Lines, p.Title, p.Body, p.Commits), [], null)
+            : new Outcome(null, loaded.Violations, loaded.Error);
     }
 
     private static string Absolute(CliHost host, string path) =>

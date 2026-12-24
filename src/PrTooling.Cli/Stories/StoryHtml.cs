@@ -16,7 +16,17 @@ namespace PrTooling.Cli.Stories;
 /// </summary>
 internal static class StoryHtml
 {
-    private const string ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+    /// <summary>The page policy. A served, reviewable page may post forms to its own origin and nothing else; there is still no script.</summary>
+    internal static string Policy(bool interactive) =>
+        $"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action {(interactive ? "'self'" : "'none'")}";
+
+    /// <summary>What a served page needs to offer review marking: who it is for, what is done, how to show it.</summary>
+    internal sealed record ReviewPage(string Owner, string Repo, string Number, string File, ISet<string> Reviewed, string View, bool HideReviewed, bool Stale)
+    {
+        public string ActionUrl => $"/review/{Owner}/{Repo}/{Number}/{File}";
+
+        public string PageUrl => $"/s/{Owner}/{Repo}/{Number}/{File}";
+    }
 
     public static string Build(
         JsonNode story,
@@ -24,7 +34,8 @@ internal static class StoryHtml
         string[] lines,
         string prTitle,
         string? prBody,
-        IReadOnlyList<ShowCommand.CommitView> commits)
+        IReadOnlyList<ShowCommand.CommitView> commits,
+        ReviewPage? review = null)
     {
         JsonNode prRef = story["prRef"]!;
         string reference = $"{Text(prRef["owner"])}/{Text(prRef["repo"])}#{prRef["number"]!.GetValue<int>().ToString(CultureInfo.InvariantCulture)}";
@@ -68,6 +79,32 @@ internal static class StoryHtml
         int s = 0;
         var usedPerUnit = new Dictionary<int, int>();
         var catCards = new List<(int Rank, int Unit)>();
+        var scopes = new ReviewScopes(story, units);
+        bool Done(string unitId) => review is not null && review.Reviewed.Contains(unitId);
+
+        string N(IReadOnlyList<string> ids, int staticCount)
+        {
+            if (review is null)
+            {
+                return string.Create(CultureInfo.InvariantCulture, $"<span class=\"n\">{staticCount}</span>");
+            }
+
+            int done = ids.Count(Done);
+            return string.Create(CultureInfo.InvariantCulture, $"<span class=\"n{(done == ids.Count && ids.Count > 0 ? " done" : string.Empty)}\">{done}/{ids.Count}</span>");
+        }
+
+        string Bar(string scope, string key, IReadOnlyList<string> ids, string at, string noun)
+        {
+            if (review is null || ids.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            int done = ids.Count(Done);
+            bool all = done == ids.Count;
+            string label = all ? $"Unmark {noun}" : $"Mark {noun} reviewed ({ids.Count - done} left)";
+            return "<span class=\"bar\">" + ReviewForm(review, scope, key, !all, label, at, "mark") + "</span>";
+        }
 
         void Walk(string? parentId, int depth)
         {
@@ -76,7 +113,9 @@ internal static class StoryHtml
                 int gi = indexOf[g];
                 int level = Math.Min(depth, 3) + 2;
                 string? why = g["rationale"]?.GetValue<string>() ?? g["summary"]?.GetValue<string>();
+                string gid = g["id"]!.GetValue<string>();
                 main.Append(CultureInfo.InvariantCulture, $"<section class=\"item gh\" id=\"g{gi}\" style=\"--s:{s++}\"><h{level}>{Esc(g["title"]!.GetValue<string>())}</h{level}>");
+                main.Append(Bar("group", gid, scopes.Group(gid), $"g{gi}", "group"));
                 if (!string.IsNullOrWhiteSpace(why))
                 {
                     main.Append(CultureInfo.InvariantCulture, $"<div class=\"why md\">{MarkdownLite.Render(why)}</div>");
@@ -85,7 +124,7 @@ internal static class StoryHtml
                 main.Append("</section>\n");
 
                 bool hasChildren = children[g["id"]!.GetValue<string>()].Any();
-                string link = string.Create(CultureInfo.InvariantCulture, $"<a href=\"#g{gi}\">{Esc(g["title"]!.GetValue<string>())}</a> <span class=\"n\">{Count(g)}</span>");
+                string link = string.Create(CultureInfo.InvariantCulture, $"<a href=\"#g{gi}\">{Esc(g["title"]!.GetValue<string>())}</a> {N(scopes.Group(gid), Count(g))}");
                 storyRail.Append(hasChildren ? $"<li><details open><summary>{link}</summary><ul>" : $"<li>{link}");
 
                 foreach (JsonNode? idNode in g["changeIds"]!.AsArray())
@@ -101,7 +140,7 @@ internal static class StoryHtml
                     usedPerUnit[ui] = k + 1;
                     int rank = ClassRank(change, out _);
                     catCards.Add((rank, ui));
-                    main.Append(Card(change, units[ui], lines, s++, (ui * 1000) + 1 + k, (rank * RankSpan) + (ui * 1000) + 1 + k));
+                    main.Append(Card(change, units[ui], lines, s++, (ui * 1000) + 1 + k, (rank * RankSpan) + (ui * 1000) + 1 + k, review, ui, k == 0));
                 }
 
                 Walk(g["id"]!.GetValue<string>(), depth + 1);
@@ -125,8 +164,8 @@ internal static class StoryHtml
             currentFile = u.FileId;
             int fileNo = fileNoOf[u.FileId];
             string shown = ShownPath(u);
-            main.Append(CultureInfo.InvariantCulture, $"<div class=\"item fh\" id=\"f{fileNo}\" style=\"--f:{i * 1000}\"><span class=\"path\">{Esc(shown)}</span> <span class=\"badge\">{Esc(u.Kind)}</span></div>\n");
-            tree.Add(u.Path, fileNo, u.Kind, units.Count(x => x.FileId == u.FileId));
+            main.Append(CultureInfo.InvariantCulture, $"<div class=\"item fh\" id=\"f{fileNo}\" style=\"--f:{i * 1000}\"><span class=\"path\">{Esc(shown)}</span> <span class=\"badge\">{Esc(u.Kind)}</span>{Bar("file", u.FileId, scopes.File(u.FileId), $"f{fileNo}", "file")}</div>\n");
+            tree.Add(u.Path, fileNo, u.Kind, N(scopes.File(u.FileId), units.Count(x => x.FileId == u.FileId)));
         }
 
         // Category view: trivial first (so it can be cleared), then supporting, then significant.
@@ -135,8 +174,8 @@ internal static class StoryHtml
         for (int rank = 0; rank < ClassNames.Length; rank++)
         {
             List<(int Rank, int Unit)> inClass = [.. catCards.Where(c => c.Rank == rank).OrderBy(c => c.Unit)];
-            main.Append(CultureInfo.InvariantCulture, $"<section class=\"item cch\" id=\"c-{ClassNames[rank]}\" style=\"--c:{rank * RankSpan}\"><h2><span class=\"cls {ClassNames[rank]}\">{ClassTitles[rank]}</span> <span class=\"n\">{inClass.Count}</span></h2></section>\n");
-            catRail.Append(CultureInfo.InvariantCulture, $"<li><details{(rank == 0 ? " open" : string.Empty)}><summary><a href=\"#c-{ClassNames[rank]}\">{ClassTitles[rank]}</a> <span class=\"n\">{inClass.Count}</span></summary><ul>");
+            main.Append(CultureInfo.InvariantCulture, $"<section class=\"item cch\" id=\"c-{ClassNames[rank]}\" style=\"--c:{rank * RankSpan}\"><h2><span class=\"cls {ClassNames[rank]}\">{ClassTitles[rank]}</span> {N(scopes.Class(ClassNames[rank]), inClass.Count)}</h2>{Bar("class", ClassNames[rank], scopes.Class(ClassNames[rank]), $"c-{ClassNames[rank]}", "category")}</section>\n");
+            catRail.Append(CultureInfo.InvariantCulture, $"<li><details{(rank == 0 ? " open" : string.Empty)}><summary><a href=\"#c-{ClassNames[rank]}\">{ClassTitles[rank]}</a> {N(scopes.Class(ClassNames[rank]), inClass.Count)}</summary><ul>");
             string? lastFile = null;
             foreach ((int _, int unit) in inClass)
             {
@@ -161,18 +200,39 @@ internal static class StoryHtml
 
         var page = new StringBuilder();
         page.Append("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n");
-        page.Append(CultureInfo.InvariantCulture, $"<meta http-equiv=\"Content-Security-Policy\" content=\"{ContentSecurityPolicy}\">\n");
+        page.Append(CultureInfo.InvariantCulture, $"<meta http-equiv=\"Content-Security-Policy\" content=\"{Policy(review is not null)}\">\n");
         page.Append("<meta name=\"referrer\" content=\"no-referrer\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n");
         page.Append(CultureInfo.InvariantCulture, $"<title>{Esc(reference)}: story</title>\n<style>{Css}</style></head>\n<body>\n");
-        page.Append("<input type=\"radio\" name=\"view\" id=\"v-story\" class=\"sr\" checked><input type=\"radio\" name=\"view\" id=\"v-files\" class=\"sr\"><input type=\"radio\" name=\"view\" id=\"v-cat\" class=\"sr\">\n");
+        string active = review?.View ?? "story";
+        page.Append(CultureInfo.InvariantCulture, $"<input type=\"radio\" name=\"view\" id=\"v-story\" class=\"sr\"{(active == "story" ? " checked" : string.Empty)}><input type=\"radio\" name=\"view\" id=\"v-files\" class=\"sr\"{(active == "files" ? " checked" : string.Empty)}><input type=\"radio\" name=\"view\" id=\"v-cat\" class=\"sr\"{(active == "cat" ? " checked" : string.Empty)}>\n");
         page.Append("<header><div class=\"top\"><div><h1>").Append(Esc(prTitle)).Append("</h1><div class=\"meta\">")
             .Append(Esc(reference)).Append(" · ")
             .Append(Esc(Text(producer["kind"]))).Append(' ').Append(Esc(Text(producer["model"]))).Append(' ').Append(Esc(Text(producer["promptVersion"])))
             .Append(" · ").Append(groups.Count.ToString(CultureInfo.InvariantCulture)).Append(" groups, ")
             .Append(changes.Count.ToString(CultureInfo.InvariantCulture)).Append(" changes, ")
             .Append(units.Count.ToString(CultureInfo.InvariantCulture)).Append(" units</div></div>\n");
-        page.Append("<div class=\"toggle\"><label for=\"v-story\">Story</label><label for=\"v-files\">Files</label><label for=\"v-cat\">Category</label></div></div>\n");
-        page.Append("<div class=\"warn\">Contains source code from the snapshot. A local file: keep it local.</div>\n");
+        if (review is null)
+        {
+            page.Append("<div class=\"toggle\"><label for=\"v-story\">Story</label><label for=\"v-files\">Files</label><label for=\"v-cat\">Category</label></div></div>\n");
+            page.Append("<div class=\"warn\">Contains source code from the snapshot. A local file: keep it local.</div>\n");
+        }
+        else
+        {
+            string hide = review.HideReviewed ? "1" : "0";
+            string Tab(string view, string title) => $"<a class=\"{(active == view ? "on" : string.Empty)}\" href=\"{Esc(review.PageUrl)}?view={view}&amp;hide={hide}\">{title}</a>";
+            page.Append("<div class=\"toggle\">").Append(Tab("story", "Story")).Append(Tab("files", "Files")).Append(Tab("cat", "Category")).Append("</div></div>\n");
+            int doneAll = scopes.All.Count(Done);
+            int pct = scopes.All.Count == 0 ? 100 : doneAll * 100 / scopes.All.Count;
+            page.Append(CultureInfo.InvariantCulture, $"<div class=\"prog\"><strong>Reviewed {doneAll} of {scopes.All.Count}</strong> ({pct}%) <progress max=\"{scopes.All.Count}\" value=\"{doneAll}\"></progress> ");
+            page.Append(CultureInfo.InvariantCulture, $"<a href=\"{Esc(review.PageUrl)}?view={active}&amp;hide={(review.HideReviewed ? "0" : "1")}\">{(review.HideReviewed ? "Show reviewed" : "Hide reviewed")}</a> ").Append(Bar("all", "all", scopes.All, "top", "everything")).Append("</div>\n");
+            if (review.Stale)
+            {
+                page.Append("<div class=\"warn bad\">Saved review progress is for a different version of this PR (or could not be read), so it was not applied. Marking something replaces it; the old file is kept aside.</div>\n");
+            }
+
+            page.Append("<div class=\"warn\">Local only: progress is saved on this machine under reviews/. The page holds source code from the snapshot.</div>\n");
+        }
+
         page.Append("<details class=\"pr\"><summary>PR description and commits before the first review</summary>");
         page.Append("<div class=\"prbody md\">").Append(string.IsNullOrWhiteSpace(prBody) ? "<p>(no description)</p>" : MarkdownLite.Render(prBody)).Append("</div>");
         foreach (ShowCommand.CommitView c in commits)
@@ -184,14 +244,16 @@ internal static class StoryHtml
         page.Append("<nav class=\"rail rail-story\"><ul>").Append(storyRail).Append("</ul></nav>\n");
         page.Append("<nav class=\"rail rail-files\"><ul class=\"tree\">").Append(fileRail).Append("</ul></nav>\n");
         page.Append("<nav class=\"rail rail-cat\"><ul>").Append(catRail).Append("</ul></nav>\n");
-        page.Append("<main>\n").Append(main).Append("</main>\n</div>\n</body></html>\n");
+        page.Append(review?.HideReviewed == true ? "<main class=\"hide\">\n" : "<main>\n").Append(main).Append("</main>\n</div>\n</body></html>\n");
         return page.ToString();
     }
 
-    private static string Card(JsonNode change, HunkInfo unit, string[] lines, int s, int f, int c)
+    private static string Card(JsonNode change, HunkInfo unit, string[] lines, int s, int f, int c, ReviewPage? review, int unitNo, bool first)
     {
         var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture, $"<details open class=\"item card\" style=\"--s:{s};--f:{f};--c:{c}\"><summary>");
+        bool done = review is not null && review.Reviewed.Contains(unit.Id);
+        string anchor = first && review is not null ? string.Create(CultureInfo.InvariantCulture, $" id=\"u{unitNo}\"") : string.Empty;
+        sb.Append(CultureInfo.InvariantCulture, $"<details{(done ? string.Empty : " open")} class=\"item card{(done ? " rv-done" : string.Empty)}\"{anchor} style=\"--s:{s};--f:{f};--c:{c}\"><summary>");
         string shown = ShownPath(unit);
         int rank = ClassRank(change, out bool unclassified);
         sb.Append("<span class=\"cls ").Append(ClassNames[rank]).Append("\">").Append(ClassNames[rank]).Append(unclassified ? " (unclassified)" : string.Empty).Append("</span> ");
@@ -205,6 +267,11 @@ internal static class StoryHtml
         foreach (JsonNode? tag in change["tags"]?.AsArray() ?? [])
         {
             sb.Append(" <span class=\"tag\">").Append(Esc(Text(tag))).Append("</span>");
+        }
+
+        if (review is not null)
+        {
+            sb.Append(ReviewForm(review, "hunk", unit.Id, !done, done ? "Unmark" : "Mark reviewed", string.Create(CultureInfo.InvariantCulture, $"u{unitNo}"), done ? "mark on" : "mark"));
         }
 
         sb.Append("</summary>");
@@ -233,18 +300,17 @@ internal static class StoryHtml
         return sb.ToString();
     }
 
+    private static string ReviewForm(ReviewPage r, string scope, string key, bool mark, string label, string at, string css) =>
+        $"<form method=\"post\" action=\"{Esc(r.ActionUrl)}\" class=\"rv\"><input type=\"hidden\" name=\"scope\" value=\"{scope}\"><input type=\"hidden\" name=\"key\" value=\"{Esc(key)}\">"
+        + $"<input type=\"hidden\" name=\"to\" value=\"{(mark ? 1 : 0)}\"><input type=\"hidden\" name=\"view\" value=\"{r.View}\"><input type=\"hidden\" name=\"hide\" value=\"{(r.HideReviewed ? 1 : 0)}\">"
+        + $"<input type=\"hidden\" name=\"at\" value=\"{Esc(at)}\"><button type=\"submit\" class=\"{css}\">{Esc(label)}</button></form>";
+
     private const int RankSpan = 100_000_000;
-    private static readonly string[] ClassNames = ["trivial", "supporting", "significant"];
+    private static readonly string[] ClassNames = ReviewScopes.ClassNames;
     private static readonly string[] ClassTitles = ["Trivial", "Supporting", "Significant"];
 
     /// <summary>0 trivial, 1 supporting, 2 significant. No class counts as significant (schema README consumer rule).</summary>
-    private static int ClassRank(JsonNode change, out bool unclassified)
-    {
-        string? name = change["class"]?.GetValue<string>();
-        int rank = Array.IndexOf(ClassNames, name);
-        unclassified = rank < 0;
-        return rank < 0 ? 2 : rank;
-    }
+    private static int ClassRank(JsonNode change, out bool unclassified) => ReviewScopes.ClassRank(change, out unclassified);
 
     private static string ShownPath(HunkInfo u) => u.Kind == "rename" && u.OldPath != u.NewPath ? $"{u.OldPath} → {u.NewPath}" : u.Path;
 
@@ -252,13 +318,13 @@ internal static class StoryHtml
     private sealed class DirNode(string name)
     {
         private readonly SortedDictionary<string, DirNode> _dirs = new(StringComparer.Ordinal);
-        private readonly List<(int FileNo, string Name, string Kind, int Units)> _files = [];
+        private readonly List<(int FileNo, string Name, string Kind, string Units)> _files = [];
 
         public string Name { get; } = name;
 
         public int Total => _files.Count + _dirs.Values.Sum(d => d.Total);
 
-        public void Add(string path, int fileNo, string kind, int units)
+        public void Add(string path, int fileNo, string kind, string units)
         {
             string[] parts = path.Split('/');
             DirNode node = this;
@@ -295,9 +361,9 @@ internal static class StoryHtml
                 sb.Append("</ul></details></li>");
             }
 
-            foreach ((int fileNo, string name, string kind, int units) in _files.OrderBy(f => f.Name, StringComparer.Ordinal))
+            foreach ((int fileNo, string name, string kind, string units) in _files.OrderBy(f => f.Name, StringComparer.Ordinal))
             {
-                sb.Append(CultureInfo.InvariantCulture, $"<li><a href=\"#f{fileNo}\">{Esc(name)}</a> <span class=\"badge\">{Esc(kind)}</span> <span class=\"n\">{units}</span></li>");
+                sb.Append(CultureInfo.InvariantCulture, $"<li><a href=\"#f{fileNo}\">{Esc(name)}</a> <span class=\"badge\">{Esc(kind)}</span> {units}</li>");
             }
         }
     }
@@ -353,5 +419,13 @@ main{grid-column:2;grid-row:1;display:flex;flex-direction:column;padding:8px 16p
 .prbody{max-height:300px;overflow:auto;margin:6px 0}
 .diff{margin:0;padding:4px 0;overflow:auto;font:12px/1.4 ui-monospace,monospace}
 .l{display:block;min-height:1.4em;padding:0 10px;white-space:pre;min-width:max-content}.a{background:var(--add)}.d{background:var(--del)}.h{background:var(--hunk);color:var(--mut)}.m{color:var(--mut)}
+.toggle a{padding:4px 14px;font-weight:600;color:var(--fg);text-decoration:none}.toggle a.on{background:var(--acc);color:#fff}
+.prog{font-size:13px;margin-top:4px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.prog progress{width:160px;height:10px}.prog a{color:var(--acc)}
+.warn.bad{color:#bc4c00}
+.rv{display:inline;margin:0}.rv button{font:12px system-ui,sans-serif;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);padding:1px 9px;cursor:pointer}
+.rv button:hover{border-color:var(--acc);color:var(--acc)}.rv button.on{background:var(--add);border-color:#1a7f37}
+.card summary .rv{margin-left:auto}.bar{margin-left:10px;font-weight:400}.gh .bar{display:block;margin:2px 0}
+.rv-done{opacity:.7}.rv-done .path{text-decoration:line-through}main.hide .rv-done{display:none}
+.n.done{color:#1a7f37;font-weight:600}
 """;
 }

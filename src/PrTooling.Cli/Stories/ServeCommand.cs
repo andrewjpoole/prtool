@@ -5,7 +5,7 @@ namespace PrTooling.Cli.Stories;
 
 /// <summary>
 /// <c>prtool serve [--port &lt;n&gt;]</c>: serves the story pages from <c>stories/</c> and <c>fixtures/raw/</c> in
-/// the solution root on <c>127.0.0.1</c> only, read-only (see <see cref="StoryServer"/>). Prints one login URL
+/// the solution root on <c>127.0.0.1</c> only, with local review marking (see <see cref="StoryServer"/>). Prints one login URL
 /// that carries a per-run token; stops on Ctrl+C. Exit codes: 0 stopped, 2 usage or refusal.
 /// </summary>
 internal static class ServeCommand
@@ -16,7 +16,7 @@ internal static class ServeCommand
     public static Command Create(CliHost host)
     {
         var port = new Option<int>("--port") { Description = "Loopback port. Default: a free one." };
-        var command = new Command(Name, "Serve the story pages read-only on 127.0.0.1, for a local browser. Ctrl+C stops it. Exit 0 stopped, 2 usage or refusal.");
+        var command = new Command(Name, "Serve the story pages on 127.0.0.1 for a local browser, with local review marking. Ctrl+C stops it. Exit 0 stopped, 2 usage or refusal.");
         command.Options.Add(port);
         command.SetAction(async (parseResult, cancellation) => await RunAsync(
             host,
@@ -45,6 +45,7 @@ internal static class ServeCommand
 
         string stories = canonicalRoot + "/stories";
         string raw = canonicalRoot + "/fixtures/raw";
+        string reviews = canonicalRoot + "/reviews";
         if (!Directory.Exists(stories) || !Directory.Exists(raw)
             || !string.Equals(PurgeCommand.RealPath(stories), stories, StringComparison.Ordinal)
             || !string.Equals(PurgeCommand.RealPath(raw), raw, StringComparison.Ordinal))
@@ -55,9 +56,9 @@ internal static class ServeCommand
 
         try
         {
-            using var server = new StoryServer(host, stories, raw, port);
+            using var server = new StoryServer(host, stories, raw, reviews, port);
             server.Start();
-            output.WriteLine("Serving stories on http://127.0.0.1:" + server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/ (this machine only, read-only).");
+            output.WriteLine("Serving stories on http://127.0.0.1:" + server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/ (this machine only, your review progress is saved locally under reviews/).");
             output.WriteLine("Open this URL once; it holds this run's login token. Do not share it:");
             output.WriteLine(server.LoginUri.ToString());
             output.WriteLine("Ctrl+C to stop.");

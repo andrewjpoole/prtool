@@ -12,7 +12,7 @@ structure. Each reviewer tracks what they have reviewed locally. Review comments
 | State | Owner | Home |
 |---|---|---|
 | Story: groups, classes, reasons, edits | shared | a GitHub Issue (default), behind `IStoryStore` |
-| Reviewed ranges (`ReviewState`) | each reviewer | local, gitignored, 0600 |
+| Reviewed units (progress) | each reviewer | local, gitignored, 0600: `reviews/<owner>/<repo>/<n>/progress.json` |
 | Review comments | GitHub | PR review comments via `gh`, posted only on an explicit, confirmed step |
 
 ## Why an Issue for the shared story
@@ -44,6 +44,15 @@ are ignored and reported.
 Anyone with write access can edit or add comments, so a pulled story is untrusted input. Every pull goes through
 the existing validator (schema, INV-* rules, fingerprint and `prRef` against the fetched snapshot) before it is
 used. The renderer already escapes all text. A story is never passed to an LLM as instructions.
+
+## Reviewed state (built)
+
+Progress is kept per unit id (hunk or whole-file unit), bound to the diff by `diffFingerprint`, and holds no code.
+It is unit-level because whole-file units (renames, binaries) have no lines, so the line-level `ReviewState`
+cannot hold them. A line-level `ReviewState` is derived from it when Exp 3 needs re-mapping. Marking works at five
+scopes (hunk, file, story group with its children, change class, everything); the server resolves each scope from
+the validated story, never from ids a client sends. A unit belongs to its most significant class. Progress for a
+different diff is not applied and is moved aside on the next save.
 
 ## Staleness
 

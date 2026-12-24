@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Web;
 
 namespace PrTooling.Cli.Stories;
 
@@ -26,22 +27,25 @@ namespace PrTooling.Cli.Stories;
 /// </summary>
 internal sealed partial class StoryServer : IDisposable
 {
-    private const string Policy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    private const string FramePolicy = "; frame-ancestors 'none'";
+    private const int MaxFormBytes = 8192;
     private const string CookieName = "prtool";
 
     private readonly CliHost _host;
     private readonly string _storiesRoot;
     private readonly string _rawRoot;
+    private readonly ReviewProgressStore _progress;
     private readonly byte[] _token;
     private readonly HttpListener _listener = new();
     private CancellationTokenSource? _stop;
     private Task? _loop;
 
-    public StoryServer(CliHost host, string storiesRoot, string rawRoot, int port)
+    public StoryServer(CliHost host, string storiesRoot, string rawRoot, string reviewsRoot, int port)
     {
         _host = host;
         _storiesRoot = storiesRoot;
         _rawRoot = rawRoot;
+        _progress = new ReviewProgressStore(reviewsRoot);
         Port = port == 0 ? FreePort() : port;
         _token = RandomNumberGenerator.GetBytes(32);
         _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
@@ -130,14 +134,16 @@ internal sealed partial class StoryServer : IDisposable
             return;
         }
 
-        if (request.HttpMethod is not ("GET" or "HEAD"))
+        string path = request.Url?.AbsolutePath ?? "/";
+        Match review = ReviewPath().Match(path);
+        bool isPost = request.HttpMethod == "POST";
+        if (!(request.HttpMethod is "GET" or "HEAD") && !(isPost && review.Success))
         {
             context.Response.AddHeader("Allow", "GET, HEAD");
             TryRespond(context, 405, "text/plain; charset=utf-8", "method not allowed");
             return;
         }
 
-        string path = request.Url?.AbsolutePath ?? "/";
         string? offered = request.QueryString["t"];
         if (path == "/" && offered is not null)
         {
@@ -159,6 +165,12 @@ internal sealed partial class StoryServer : IDisposable
         if (cookie is null || !TokenMatches(cookie.Value))
         {
             TryRespond(context, 403, "text/plain; charset=utf-8", "forbidden: open the URL that prtool serve printed");
+            return;
+        }
+
+        if (isPost)
+        {
+            HandleReview(context, review);
             return;
         }
 
@@ -187,14 +199,118 @@ internal sealed partial class StoryServer : IDisposable
             return;
         }
 
-        StoryRenderCommand.Outcome outcome = StoryRenderCommand.Build(_host, storyFile, snapshot, $"fixtures/raw/{owner}/{repo}/{number}");
-        if (outcome.Html is not null)
+        StoryRenderCommand.Loaded loaded = StoryRenderCommand.Load(_host, storyFile, snapshot, $"fixtures/raw/{owner}/{repo}/{number}");
+        bool head = request.HttpMethod == "HEAD";
+        if (loaded.Value is { } prepared)
         {
-            TryRespond(context, 200, "text/html; charset=utf-8", outcome.Html, head: request.HttpMethod == "HEAD");
+            string view = request.QueryString["view"] is "files" or "cat" ? request.QueryString["view"]! : "story";
+            bool hide = request.QueryString["hide"] == "1";
+            var scopes = new ReviewScopes(prepared.Story, prepared.Units);
+            ReviewProgressStore.State state = _progress.Load(owner, repo, number, prepared.Fingerprint, scopes.Contains);
+            var page = new StoryHtml.ReviewPage(owner, repo, number, file, state.Reviewed, view, hide, state.Stale);
+            string html = StoryHtml.Build(prepared.Story, prepared.Units, prepared.Lines, prepared.Title, prepared.Body, prepared.Commits, page);
+            TryRespond(context, 200, "text/html; charset=utf-8", html, head, StoryHtml.Policy(interactive: true));
             return;
         }
 
-        TryRespond(context, outcome.Error is null ? 422 : 500, "text/html; charset=utf-8", ProblemPage(owner, repo, number, file, outcome), head: request.HttpMethod == "HEAD");
+        var outcome = new StoryRenderCommand.Outcome(null, loaded.Violations, loaded.Error);
+        TryRespond(context, loaded.Error is null ? 422 : 500, "text/html; charset=utf-8", ProblemPage(owner, repo, number, file, outcome), head);
+    }
+
+    /// <summary>
+    /// POST /review/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;/&lt;file&gt;: marks or unmarks units as reviewed. Same-origin form posts only: the cookie
+    /// is SameSite=Strict, the Origin header must be present and ours, the body is a small urlencoded form, and
+    /// every field is matched against a fixed set or pattern. The scope is resolved here from the validated
+    /// story, never from ids the client sends. Answers 303 back to the page.
+    /// </summary>
+    private void HandleReview(HttpListenerContext context, Match match)
+    {
+        HttpListenerRequest request = context.Request;
+        string? site = request.Headers["Sec-Fetch-Site"];
+        if (request.Headers["Origin"] is null || (site is not null && site != "same-origin"))
+        {
+            TryRespond(context, 403, "text/plain; charset=utf-8", "forbidden");
+            return;
+        }
+
+        if (!(request.ContentType ?? string.Empty).StartsWith("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
+        {
+            TryRespond(context, 415, "text/plain; charset=utf-8", "unsupported media type");
+            return;
+        }
+
+        if (request.ContentLength64 is < 0 or > MaxFormBytes)
+        {
+            TryRespond(context, 413, "text/plain; charset=utf-8", "bad request size");
+            return;
+        }
+
+        string body;
+        using (var reader = new StreamReader(request.InputStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 1024, leaveOpen: true))
+        {
+            body = reader.ReadToEnd();
+        }
+
+        System.Collections.Specialized.NameValueCollection form = HttpUtility.ParseQueryString(body);
+        string scope = form["scope"] ?? string.Empty;
+        string key = form["key"] ?? string.Empty;
+        string to = form["to"] ?? string.Empty;
+        string view = form["view"] ?? "story";
+        string hide = form["hide"] ?? "0";
+        string at = form["at"] ?? string.Empty;
+        if (scope is not ("hunk" or "file" or "group" or "class" or "all") || !KeyPattern().IsMatch(key)
+            || to is not ("0" or "1") || view is not ("story" or "files" or "cat") || hide is not ("0" or "1") || !AnchorPattern().IsMatch(at))
+        {
+            TryRespond(context, 400, "text/plain; charset=utf-8", "bad request");
+            return;
+        }
+
+        string owner = match.Groups["o"].Value;
+        string repo = match.Groups["r"].Value;
+        string number = match.Groups["n"].Value;
+        string file = match.Groups["f"].Value;
+        string storyFile = Path.Combine(_storiesRoot, owner, repo, number, file);
+        string snapshot = Path.Combine(_rawRoot, owner, repo, number);
+        if (!IsRealFile(storyFile, _storiesRoot) || !IsRealDirectory(snapshot, _rawRoot))
+        {
+            TryRespond(context, 404, "text/plain; charset=utf-8", "not found");
+            return;
+        }
+
+        StoryRenderCommand.Loaded loaded = StoryRenderCommand.Load(_host, storyFile, snapshot, $"fixtures/raw/{owner}/{repo}/{number}");
+        if (loaded.Value is not { } prepared)
+        {
+            TryRespond(context, 422, "text/plain; charset=utf-8", "the story does not validate; nothing was saved");
+            return;
+        }
+
+        var scopes = new ReviewScopes(prepared.Story, prepared.Units);
+        IReadOnlyList<string>? ids = scopes.Resolve(scope, key);
+        if (ids is null)
+        {
+            TryRespond(context, 400, "text/plain; charset=utf-8", "unknown scope");
+            return;
+        }
+
+        ReviewProgressStore.State state = _progress.Load(owner, repo, number, prepared.Fingerprint, scopes.Contains);
+        HashSet<string> reviewed = state.Reviewed;
+        if (to == "1")
+        {
+            reviewed.UnionWith(ids);
+        }
+        else
+        {
+            reviewed.ExceptWith(ids);
+        }
+
+        _progress.Save(owner, repo, number, prepared.Story["prRef"]!, prepared.Fingerprint, reviewed, _host.Clock.GetUtcNow());
+
+        string location = $"/s/{owner}/{repo}/{number}/{file}?view={view}&hide={hide}" + (at.Length > 0 ? "#" + at : string.Empty);
+        context.Response.StatusCode = 303;
+        context.Response.Headers["Location"] = location;
+        Seal(context.Response, StoryHtml.Policy(interactive: false));
+        context.Response.ContentLength64 = 0;
+        context.Response.Close();
     }
 
     private string IndexPage()
@@ -258,11 +374,11 @@ internal sealed partial class StoryServer : IDisposable
 
     private static string Shell(string title, string body) =>
         "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        + $"<meta http-equiv=\"Content-Security-Policy\" content=\"{Policy}\"><title>{StoryHtml.Esc(title)}</title>"
+        + $"<meta http-equiv=\"Content-Security-Policy\" content=\"{StoryHtml.Policy(interactive: false)}\"><title>{StoryHtml.Esc(title)}</title>"
         + "<style>:root{color-scheme:light dark}body{font:14px/1.5 system-ui,sans-serif;max-width:760px;margin:32px auto;padding:0 16px}li{margin:6px 0}.f{color:#656d76;font-size:12px}pre{overflow:auto}a{color:#0969da}</style></head><body>"
         + body + "</body></html>\n";
 
-    private static void TryRespond(HttpListenerContext context, int status, string contentType, string body, bool head = false)
+    private static void TryRespond(HttpListenerContext context, int status, string contentType, string body, bool head = false, string? policy = null)
     {
         try
         {
@@ -270,7 +386,7 @@ internal sealed partial class StoryServer : IDisposable
             byte[] bytes = Encoding.UTF8.GetBytes(body);
             response.StatusCode = status;
             response.ContentType = contentType;
-            Seal(response);
+            Seal(response, policy ?? StoryHtml.Policy(interactive: false));
             response.ContentLength64 = bytes.Length;
             if (!head)
             {
@@ -285,9 +401,9 @@ internal sealed partial class StoryServer : IDisposable
         }
     }
 
-    private static void Seal(HttpListenerResponse response)
+    private static void Seal(HttpListenerResponse response, string? policy = null)
     {
-        response.Headers["Content-Security-Policy"] = Policy;
+        response.Headers["Content-Security-Policy"] = (policy ?? StoryHtml.Policy(interactive: false)) + FramePolicy;
         response.Headers["X-Content-Type-Options"] = "nosniff";
         response.Headers["Referrer-Policy"] = "no-referrer";
         response.Headers["Cache-Control"] = "no-store";
@@ -364,6 +480,15 @@ internal sealed partial class StoryServer : IDisposable
 
     [GeneratedRegex(@"^/s/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
     private static partial Regex StoryPath();
+
+    [GeneratedRegex(@"^/review/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
+    private static partial Regex ReviewPath();
+
+    [GeneratedRegex(@"^[A-Za-z0-9_-]{1,80}$")]
+    private static partial Regex KeyPattern();
+
+    [GeneratedRegex(@"^[A-Za-z0-9_-]{0,40}$")]
+    private static partial Regex AnchorPattern();
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")]
     private static partial Regex SegmentPattern();
