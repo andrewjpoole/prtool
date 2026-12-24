@@ -373,7 +373,7 @@ internal static class StoryHtml
     internal static string Esc(string text) => WebUtility.HtmlEncode(ShowCommand.Clean(text));
 
     private const string Css = """
-:root{color-scheme:light dark;--bg:#fff;--fg:#1f2328;--mut:#656d76;--line:#d0d7de;--rail:#f6f8fa;--add:#e6ffec;--del:#ffebe9;--hunk:#ddf4ff;--acc:#0969da}
+:root{--hh:160px;color-scheme:light dark;--bg:#fff;--fg:#1f2328;--mut:#656d76;--line:#d0d7de;--rail:#f6f8fa;--add:#e6ffec;--del:#ffebe9;--hunk:#ddf4ff;--acc:#0969da}
 @media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#8d96a0;--line:#30363d;--rail:#161b22;--add:#12261e;--del:#2d1517;--hunk:#102a43;--acc:#58a6ff}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
 .sr{position:absolute;opacity:0;pointer-events:none}
@@ -400,14 +400,14 @@ main{grid-column:2;grid-row:1;display:flex;flex-direction:column;padding:8px 16p
 .fh,.cch,.cfh{display:none}
 #v-files:checked ~ .layout .fh{display:block}#v-cat:checked ~ .layout .cch,#v-cat:checked ~ .layout .cfh{display:block}
 #v-files:checked ~ .layout .gh,#v-cat:checked ~ .layout .gh{display:none}
-.cch{margin:22px 0 4px;scroll-margin-top:100px}.cch h2{margin:0;font-size:20px}.cfh{margin:12px 0 2px;font-weight:600;scroll-margin-top:100px}
+.cch{margin:22px 0 4px;scroll-margin-top:var(--hh)}.cch h2{margin:0;font-size:20px}.cfh{margin:12px 0 2px;font-weight:600;scroll-margin-top:var(--hh)}
 .cls{font-size:11px;border-radius:10px;padding:1px 8px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}
 .cls.trivial{background:#eaeef2;color:#57606a}.cls.supporting{background:#ddf4ff;color:#0550ae}.cls.significant{background:#fff1e5;color:#bc4c00}
 @media (prefers-color-scheme:dark){.cls.trivial{background:#30363d;color:#c9d1d9}.cls.supporting{background:#102a43;color:#79c0ff}.cls.significant{background:#3d2300;color:#ffa657}}
-.gh{margin:20px 0 4px;scroll-margin-top:100px}.gh h2,.gh h3,.gh h4,.gh h5{margin:0}.gh h2{font-size:20px}.gh h3{font-size:17px}.gh h4,.gh h5{font-size:15px}
+.gh{margin:20px 0 4px;scroll-margin-top:var(--hh)}.gh h2,.gh h3,.gh h4,.gh h5{margin:0}.gh h2{font-size:20px}.gh h3{font-size:17px}.gh h4,.gh h5{font-size:15px}
 .why{margin:2px 0 6px;color:var(--mut)}
-.fh{margin:18px 0 4px;font-weight:600;scroll-margin-top:100px;word-break:break-all}
-.card{border:1px solid var(--line);border-radius:6px;margin:6px 0;background:var(--bg)}
+.fh{margin:18px 0 4px;font-weight:600;scroll-margin-top:var(--hh);word-break:break-all}
+.card{scroll-margin-top:var(--hh);border:1px solid var(--line);border-radius:6px;margin:6px 0;background:var(--bg)}
 .card summary{cursor:pointer;padding:6px 10px;background:var(--rail);border-radius:6px;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
 .path{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all}
 .badge,.tag{font-size:11px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mut)}
