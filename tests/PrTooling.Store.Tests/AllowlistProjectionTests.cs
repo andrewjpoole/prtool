@@ -52,7 +52,7 @@ public sealed class AllowlistProjectionTests
     public void A_listed_path_that_is_missing_or_null_is_written_as_null()
     {
         // Rule 3. title missing, body null.
-        var pr = new JsonObject { ["number"] = 42, ["body"] = null };
+        var pr = new JsonObject { ["number"] = 42, ["body"] = null, ["commits"] = 2 };
         using var temp = new TempDir();
         SnapshotWriteResult result = SnapshotWriter.Write(temp.Raw, Synthetic.Input(pullRequest: pr));
 

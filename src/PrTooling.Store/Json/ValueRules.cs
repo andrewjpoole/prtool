@@ -5,7 +5,7 @@ using PrTooling.Redaction;
 namespace PrTooling.Store.Json;
 
 /// <summary>
-/// The .NET port of the value patterns in snapshot-manifest.v1 and security-findings.v1 (RA-4:
+/// The .NET port of the value patterns in snapshot-manifest.v1 (RA-4:
 /// anchored with <c>\A</c>/<c>\z</c>, never <c>$</c>; the same vectors run in ajv). Writers check
 /// every value before writing, so an output that fails its schema is never written. Enum values are
 /// mapped with explicit switches; a value outside the enum throws (RA-3).
@@ -82,25 +82,6 @@ internal static partial class ValueRules
         _ => throw new SnapshotException("refused: a side that is neither base nor head."),
     };
 
-    public static string SeverityName(Severity severity) => severity switch
-    {
-        Severity.Critical => "CRITICAL",
-        Severity.High => "HIGH",
-        Severity.Medium => "MEDIUM",
-        Severity.Low => "LOW",
-        Severity.Info => "INFO",
-        _ => throw new SnapshotException("refused: a severity outside the redaction-spec set."),
-    };
-
-    public static string DiffChangeName(DiffChange change) => change switch
-    {
-        DiffChange.Added => "added",
-        DiffChange.Removed => "removed",
-        DiffChange.Context => "context",
-        DiffChange.FileOnly => "file-only",
-        _ => throw new SnapshotException("refused: a diffChange outside the redaction-spec set."),
-    };
-
     public static void Require(bool condition, string field)
     {
         if (!condition)
@@ -120,9 +101,6 @@ internal static partial class ValueRules
 
     [GeneratedRegex(@"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant)]
     public static partial Regex Sha256();
-
-    [GeneratedRegex(@"\A[0-9]+\.[0-9]+\.[0-9]+\z", RegexOptions.CultureInvariant)]
-    public static partial Regex PolicyVersion();
 
     [GeneratedRegex(@"\A[0-9A-Za-z][0-9A-Za-z.+-]{0,99}\z", RegexOptions.CultureInvariant)]
     public static partial Regex ToolVersion();
@@ -160,16 +138,4 @@ internal static partial class ValueRules
 
     [GeneratedRegex(@"\A[^@\u0000-\u001f\u007f]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex GitArgument();
-
-    [GeneratedRegex(@"\AF-[0-9]{4,}\z", RegexOptions.CultureInvariant)]
-    public static partial Regex FindingId();
-
-    [GeneratedRegex(@"\A[A-Z][A-Z0-9_]{0,63}\z", RegexOptions.CultureInvariant)]
-    public static partial Regex Category();
-
-    [GeneratedRegex(@"\A[a-z0-9][a-z0-9._-]{0,99}\z", RegexOptions.CultureInvariant)]
-    public static partial Regex DetectorId();
-
-    [GeneratedRegex(@"\A[0-9a-f]{8}\z", RegexOptions.CultureInvariant)]
-    public static partial Regex PlaceholderId();
 }

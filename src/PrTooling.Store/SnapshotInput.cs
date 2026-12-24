@@ -46,10 +46,10 @@ public sealed record SnapshotInput
 
     public required DiffSource DiffSource { get; init; }
 
-    /// <summary>The policy used for the fetch-time scan (redaction-spec §4).</summary>
-    public required string RedactionPolicyVersion { get; init; }
-
-    /// <summary><c>gh api repos/{o}/{r}/pulls/{n}</c>.</summary>
+    /// <summary>
+    /// <c>gh api repos/{o}/{r}/pulls/{n}</c>. Its <c>commits</c> count must not exceed the length of
+    /// <see cref="CommitsJson"/>: the writer refuses a partial commit list (WI-07 F-2).
+    /// </summary>
     public required ReadOnlyMemory<byte> PullRequestJson { get; init; }
 
     /// <summary><c>gh api --paginate repos/{o}/{r}/pulls/{n}/commits</c>, one array.</summary>
@@ -69,9 +69,4 @@ public sealed record SnapshotInput
 
     /// <summary>Touched files at base and head. Excluded files must not be included.</summary>
     public required IReadOnlyList<TouchedFile> Files { get; init; }
-
-    public required DateTimeOffset ScannedAt { get; init; }
-
-    /// <summary>The fetch-time scan findings (WI-07s). Written without values, line only.</summary>
-    public required IReadOnlyList<SecretFinding> Findings { get; init; }
 }

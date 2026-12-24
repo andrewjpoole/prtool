@@ -71,7 +71,7 @@ public sealed class ManifestTests
         Assert.Equal("1", manifest.GetProperty("snapshotFormatVersion").GetString());
         Assert.Equal("2026-12-09T12:00:00Z", manifest.GetProperty("fetchedAt").GetString());
         Assert.Equal("0.1.0", manifest.GetProperty("toolVersion").GetString());
-        Assert.Equal(RedactionPolicy.RedactionPolicyVersion, manifest.GetProperty("redactionPolicyVersion").GetString());
+        Assert.False(manifest.TryGetProperty("redactionPolicyVersion", out _), "no fetch-time scan in M0 (ADR-0002), so no policy version");
         Assert.Equal(Synthetic.BaseSha, manifest.GetProperty("prRef").GetProperty("baseSha").GetString());
         Assert.Equal(Synthetic.HeadSha, manifest.GetProperty("prRef").GetProperty("headSha").GetString());
     }
@@ -94,7 +94,7 @@ public sealed class ManifestTests
 
         string[] onDisk = Directory.EnumerateFiles(snapshot, "*", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(snapshot, f).Replace('\\', '/'))
-            .Where(f => f is not SnapshotLayout.Manifest and not SnapshotLayout.SecurityFindings)
+            .Where(f => f is not SnapshotLayout.Manifest)
             .Order(StringComparer.Ordinal)
             .ToArray();
         Assert.Equal(onDisk, listed.Keys.ToArray());
@@ -170,7 +170,6 @@ public sealed class ManifestTests
     {
         { "manifest-gh.valid.json", SnapshotLayout.Manifest },
         { "manifest-git.valid.json", SnapshotLayout.Manifest },
-        { "security-findings.valid.json", SnapshotLayout.SecurityFindings },
     };
 
     [Theory]
@@ -180,12 +179,6 @@ public sealed class ManifestTests
         SnapshotInput input = vector switch
         {
             "manifest-git.valid.json" => Synthetic.Input(diffSource: DiffSource.Git("truncated", Recipe)),
-            "security-findings.valid.json" => Synthetic.Input(findings:
-            [
-                new SecretFinding("F-0001", "AZURE_STORAGE_KEY", Severity.Critical, "tok.azure-storage-key", "src/Foo/appsettings.json", DiffSide.Head, 42, DiffChange.Added, "3f1a9c0e"),
-                new SecretFinding("F-0002", "AZURE_STORAGE_KEY", Severity.Critical, "tok.azure-storage-key", "src/Foo/appsettings.json", DiffSide.Base, 40, DiffChange.Removed, "3f1a9c0e"),
-                new SecretFinding("F-0003", "KNOWN_PUBLIC", Severity.Info, "tok.known-public", "src/Foo/local.json", DiffSide.Head, 3, DiffChange.FileOnly, "0badc0de"),
-            ]),
             _ => Synthetic.Input(),
         };
         using var temp = new TempDir();
@@ -242,7 +235,6 @@ public sealed class ManifestTests
             "repo" => ValueRules.Repo().IsMatch(value) && value is not "." and not "..",
             "sha" => ValueRules.Sha().IsMatch(value),
             "sha256" => ValueRules.Sha256().IsMatch(value),
-            "policyVersion" => ValueRules.PolicyVersion().IsMatch(value),
             "toolVersion" => ValueRules.ToolVersion().IsMatch(value),
             "reason" => ValueRules.Reason().IsMatch(value),
             "gitVersion" => ValueRules.GitVersion().IsMatch(value),
@@ -250,10 +242,6 @@ public sealed class ManifestTests
             "repoPath" => ValueRules.IsPath(value),
             "storedPath" => ValueRules.IsStoredPath(value),
             "timestamp" => ValueRules.Timestamp().IsMatch(value),
-            "findingId" => ValueRules.FindingId().IsMatch(value),
-            "category" => ValueRules.Category().IsMatch(value),
-            "detectorId" => ValueRules.DetectorId().IsMatch(value),
-            "placeholderId" => ValueRules.PlaceholderId().IsMatch(value),
             _ => throw new InvalidOperationException($"unknown rule {rule}: add it to the map (fail closed)"),
         };
         Assert.Equal(valid, actual);
@@ -262,7 +250,6 @@ public sealed class ManifestTests
     [Theory]
     [InlineData("snapshot-manifest.v1.schema.json", "manifest-gh.valid.json")]
     [InlineData("snapshot-manifest.v1.schema.json", "manifest-git.valid.json")]
-    [InlineData("security-findings.v1.schema.json", "security-findings.valid.json")]
     public void Every_written_object_has_exactly_the_schema_properties_it_requires_or_allows(string schemaFile, string vector)
     {
         // A structural cross-check in .NET (property names only, following local $ref): every member
@@ -282,7 +269,7 @@ public sealed class ManifestTests
             "additionalProperties", "pattern", "items", "minLength", "maxLength", "enum", "const", "minimum",
             "uniqueItems", "minItems", "if", "then", "anyOf", "oneOf", "allOf", "not", "dependentRequired", "format",
         ];
-        foreach (string file in new[] { "snapshot-manifest.v1.schema.json", "security-findings.v1.schema.json" })
+        foreach (string file in new[] { "snapshot-manifest.v1.schema.json" })
         {
             var used = new SortedSet<string>(StringComparer.Ordinal);
             CollectKeywords(Synthetic.ReadJson(Path.Combine(RepoRoot.Path, "docs", "schema", file)), used, inNameMap: false);

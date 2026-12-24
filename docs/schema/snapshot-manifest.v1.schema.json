@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": [
     "snapshotFormatVersion", "prRef", "diffSha256", "fetchedAt", "toolVersion", "diffSource",
-    "redactionPolicyVersion", "emailsDropped", "firstReviewAt", "bodyEditedAfterReview", "files", "excludedFiles"
+    "emailsDropped", "firstReviewAt", "bodyEditedAfterReview", "issueCommentTimeline", "files", "excludedFiles"
   ],
   "properties": {
     "snapshotFormatVersion": { "const": "1" },
@@ -19,7 +19,6 @@
     "fetchedAt": { "$ref": "#/$defs/timestamp" },
     "toolVersion": { "type": "string", "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]{0,99}$" },
     "diffSource": { "$ref": "#/$defs/diffSource" },
-    "redactionPolicyVersion": { "$ref": "#/$defs/policyVersion" },
     "emailsDropped": { "const": true },
     "firstReviewAt": {
       "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/timestamp" }],
@@ -29,10 +28,15 @@
       "anyOf": [{ "type": "null" }, { "type": "boolean" }],
       "description": "null means unknown; every consumer treats unknown as edited. Always null in M0: the REST pull object has no body-edit time (WI-14 F-1)."
     },
+    "issueCommentTimeline": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/issueCommentTime" },
+      "description": "Top-level PR (issue) comments, oldest first: when each was created and how many of the PR's commits (both partitions) have a committer date at or before it. Timing only, no content. Recorded, not used for the post-review cutoff T, so M1 can decide whether such comments should also move T (threat model T-EV-2 residual). Not exposed by the author-visible reader."
+    },
     "files": {
       "type": "array",
       "items": { "$ref": "#/$defs/storedFile" },
-      "description": "Every stored file under author-visible/ and eval-only/, sorted by path (ordinal). manifest.json and security-findings.json are not listed."
+      "description": "Every stored file under author-visible/ and eval-only/, sorted by path (ordinal). manifest.json is not listed."
     },
     "excludedFiles": {
       "type": "array",
@@ -61,7 +65,15 @@
     },
     "sha": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-    "policyVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "issueCommentTime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["createdAt", "commitsAtOrBefore"],
+      "properties": {
+        "createdAt": { "$ref": "#/$defs/timestamp" },
+        "commitsAtOrBefore": { "type": "integer", "minimum": 0 }
+      }
+    },
     "timestamp": {
       "type": "string",
       "format": "date-time",

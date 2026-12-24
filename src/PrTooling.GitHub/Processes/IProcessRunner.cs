@@ -20,15 +20,23 @@ public interface IProcessRunner
 /// <param name="Arguments">Passed as an argument list, never joined into a command line.</param>
 /// <param name="Environment">
 /// Changes to the inherited environment: a non-null value sets the variable, a null value removes it.
+/// Applied after <paramref name="InheritedAllowlist"/>.
 /// </param>
 /// <param name="Timeout">Wall-clock limit; the process tree is killed when it is reached.</param>
 /// <param name="MaxOutputBytes">Limit for stdout and for stderr, each; the process tree is killed when either is exceeded.</param>
+/// <param name="InheritedAllowlist">
+/// Null: the child inherits the whole environment (then <paramref name="Environment"/> is applied).
+/// Otherwise an allowlist: only inherited variables whose name equals an entry (case-insensitive) or
+/// starts with an entry that ends in <c>*</c> are kept, every other inherited variable is dropped,
+/// then <paramref name="Environment"/> is applied.
+/// </param>
 public sealed record ProcessRequest(
     string FileName,
     IReadOnlyList<string> Arguments,
     IReadOnlyDictionary<string, string?> Environment,
     TimeSpan Timeout,
-    int MaxOutputBytes);
+    int MaxOutputBytes,
+    IReadOnlyCollection<string>? InheritedAllowlist = null);
 
 /// <summary>How a process run ended.</summary>
 public enum ProcessOutcome
