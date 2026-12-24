@@ -1,6 +1,6 @@
 ---
 name: retro-author
-description: Group the hunks of one merged pull request into an ordered, hierarchical story (PrStory) using only prtool output.
+description: Group the hunks of one merged pull request into an ordered, hierarchical story (PrStory) without reading review comments.
 version: 0.2.0
 ---
 
