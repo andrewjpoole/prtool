@@ -19,7 +19,7 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
 {
     private const int PerPage = 100;
 
-    public async Task<FetchOutcome> RunAsync(PullRequestRef reference, bool force, CancellationToken cancellationToken)
+    public async Task<FetchOutcome> RunAsync(PullRequestRef reference, bool force, CancellationToken cancellationToken, DiffVia diffVia = DiffVia.Auto)
     {
         RepositoryName repository = reference.Repository;
         string n = reference.Number.ToString(CultureInfo.InvariantCulture);
@@ -72,7 +72,7 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
 
         // 5. The diff: gh first; the git fallback when it is refused, truncated or does not parse.
         Progress($"reading the diff ({changedFiles} files expected)");
-        (string diffText, DiffSource source, ITouchedFileSource files) = await GetDiffAsync(roots, reference, mergeBase, headSha, changedFiles, cancellationToken).ConfigureAwait(false);
+        (string diffText, DiffSource source, ITouchedFileSource files) = await GetDiffAsync(roots, reference, mergeBase, headSha, changedFiles, diffVia, cancellationToken).ConfigureAwait(false);
 
         // 6. File exclusions: key material, .pem/.crt and binary files keep their diff shape but not their content.
         DiffParseResult parsed = DiffParser.Parse(Encoding.UTF8.GetBytes(diffText));
@@ -160,27 +160,41 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
     private void Progress(string message) => error.WriteLine("prtool: " + message);
 
     private async Task<(string Diff, DiffSource Source, ITouchedFileSource Files)> GetDiffAsync(
-        SnapshotRoots roots, PullRequestRef reference, string mergeBase, string headSha, int changedFiles, CancellationToken cancellationToken)
+        SnapshotRoots roots, PullRequestRef reference, string mergeBase, string headSha, int changedFiles, DiffVia diffVia, CancellationToken cancellationToken)
     {
         var ghFiles = new GhTouchedFileSource(gh, reference.Repository, mergeBase, headSha);
         string reason;
-        try
+        if (diffVia == DiffVia.Git)
         {
-            string diff = await gh.PrDiffAsync(reference, cancellationToken).ConfigureAwait(false);
-            DiffParseResult result = DiffParser.Parse(Encoding.UTF8.GetBytes(diff));
-            if (result.Succeeded && result.Diff!.Files.Count == changedFiles)
+            reason = "requested";
+            error.WriteLine("note: --diff-via git; using the read-only git method (two commits, depth 1).");
+        }
+        else
+        {
+            try
             {
-                return (diff, DiffSource.GhPrDiff, ghFiles);
+                string diff = await gh.PrDiffAsync(reference, cancellationToken).ConfigureAwait(false);
+                DiffParseResult result = DiffParser.Parse(Encoding.UTF8.GetBytes(diff));
+                if (result.Succeeded && result.Diff!.Files.Count == changedFiles)
+                {
+                    return (diff, DiffSource.GhPrDiff, ghFiles);
+                }
+
+                reason = "truncated";
+            }
+            catch (GhException ex) when (ex.Kind is GhFailureKind.Failed or GhFailureKind.OutputTooLarge)
+            {
+                reason = "refused";
             }
 
-            reason = "truncated";
-        }
-        catch (GhException ex) when (ex.Kind is GhFailureKind.Failed or GhFailureKind.OutputTooLarge)
-        {
-            reason = "refused";
+            if (diffVia == DiffVia.Gh)
+            {
+                throw FetchFailure.Incomplete($"gh pr diff was {reason} and --diff-via gh forbids the git fallback; nothing was written.");
+            }
+
+            error.WriteLine($"note: gh pr diff was {reason}; using the read-only git fallback (two commits, depth 1).");
         }
 
-        error.WriteLine($"note: gh pr diff was {reason}; using the read-only git fallback (two commits, depth 1).");
         string gitRoot = roots.PrepareGitRoot(roots.CanonicalRoot);
         string repoDirectory = Path.Join(gitRoot, reference.Repository.Owner, reference.Repository.Repo);
         string hooks = Path.Join(gitRoot, ".empty-hooks");

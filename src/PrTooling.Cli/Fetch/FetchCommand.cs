@@ -25,9 +25,15 @@ internal static class FetchCommand
     {
         var pullRequest = new Argument<string>("pull-request") { Description = "owner/repo#n. The repository must be on allowedRepositories." };
         var force = new Option<bool>("--force") { Description = "Refetch and replace an existing snapshot." };
+        var diffVia = new Option<DiffVia>("--diff-via")
+        {
+            Description = "auto (default): gh pr diff, then the read-only git fallback if gh refuses or truncates. gh: gh only, never git. git: always the git fallback (for comparing methods).",
+            DefaultValueFactory = _ => DiffVia.Auto,
+        };
         var command = new Command(Name, "Fetch a pull request and write its snapshot under fixtures/raw/ (author-visible and eval-only partitions).");
         command.Arguments.Add(pullRequest);
         command.Options.Add(force);
+        command.Options.Add(diffVia);
         command.SetAction((parseResult, cancellationToken) => RunAsync(
             parseResult.GetValue(configOption),
             parseResult.GetValue(pullRequest)!,
@@ -36,7 +42,8 @@ internal static class FetchCommand
             getEnvironmentVariable,
             parseResult.InvocationConfiguration.Output,
             parseResult.InvocationConfiguration.Error,
-            cancellationToken));
+            cancellationToken,
+            parseResult.GetValue(diffVia)));
         return command;
     }
 
@@ -48,7 +55,8 @@ internal static class FetchCommand
         Func<string, string?> getEnvironmentVariable,
         TextWriter output,
         TextWriter error,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DiffVia diffVia = DiffVia.Auto)
     {
         using Activity? activity = CliTelemetry.Source.StartActivity("prtool.fetch");
         if (!PullRequestRef.TryParse(pullRequestValue, out PullRequestRef? pullRequest))
@@ -88,7 +96,7 @@ internal static class FetchCommand
         try
         {
             var fetcher = new PrFetcher(host, gh, allowed, ExecutableResolver.Resolve("git", path), error);
-            FetchOutcome outcome = await fetcher.RunAsync(pullRequest, force, cancellationToken).ConfigureAwait(false);
+            FetchOutcome outcome = await fetcher.RunAsync(pullRequest, force, cancellationToken, diffVia).ConfigureAwait(false);
             output.WriteLine(outcome.Message);
             activity?.SetTag("prtool.fetch.outcome", outcome.UpToDate ? "up-to-date" : "written");
             return 0;
@@ -118,6 +126,19 @@ internal static class FetchCommand
             return FailedExitCode;
         }
     }
+}
+
+/// <summary>Which method produces the diff (and the touched files).</summary>
+internal enum DiffVia
+{
+    /// <summary>gh pr diff, then the read-only git fallback when gh refuses or truncates.</summary>
+    Auto,
+
+    /// <summary>gh only. A refused or truncated diff fails the fetch; git is never run.</summary>
+    Gh,
+
+    /// <summary>The read-only git fallback, whatever gh would have done. Recorded with reason "requested".</summary>
+    Git,
 }
 
 /// <summary>What a fetch did.</summary>

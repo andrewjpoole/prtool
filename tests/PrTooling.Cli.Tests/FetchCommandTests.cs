@@ -216,14 +216,25 @@ public sealed class FetchCommandTests : IDisposable
         return Fail(1, "unexpected endpoint");
     }
 
-    private async Task<(int ExitCode, string Output, string Error, FakeProcessRunner Runner)> RunAsync(Scenario scenario, string reference = "example-org/example-repo#7", bool force = false, string? currentDirectory = null)
+    private async Task<(int ExitCode, string Output, string Error, FakeProcessRunner Runner)> RunAsync(Scenario scenario, string reference = "example-org/example-repo#7", bool force = false, string? currentDirectory = null, string? diffVia = null)
     {
         var runner = new FakeProcessRunner(r => Handle(scenario, r));
         CliHost host = _tree.Host(runner, currentDirectory ?? _tree.Root) with { Clock = new Clock(() => _now) };
 
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
-        string[] args = force ? ["fetch", reference, "--force"] : ["fetch", reference];
+        List<string> argList = ["fetch", reference];
+        if (force)
+        {
+            argList.Add("--force");
+        }
+
+        if (diffVia is not null)
+        {
+            argList.AddRange(["--diff-via", diffVia]);
+        }
+
+        string[] args = [.. argList];
         int exitCode = await CliApp.RunAsync(args, stdout, stderr, n => n == "PATH" ? _bin : null, host);
         return (exitCode, stdout.ToString().ReplaceLineEndings("\n"), stderr.ToString().ReplaceLineEndings("\n"), runner);
     }
@@ -272,6 +283,39 @@ public sealed class FetchCommandTests : IDisposable
         Assert.DoesNotContain(Directory.EnumerateFiles(SnapshotDirectory, "*", SearchOption.AllDirectories), f => f.Contains("client.pfx", StringComparison.Ordinal));
         Assert.DoesNotContain(Canary, File.ReadAllText(Path.Combine(SnapshotDirectory, "author-visible", "diff.patch")), StringComparison.Ordinal);
         Assert.DoesNotContain(runner.Requests.SelectMany(q => q.Arguments), a => a.Contains("client.pfx", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Diff_via_git_uses_the_git_method_even_when_gh_would_have_worked()
+    {
+        (int exit, _, string error, FakeProcessRunner runner) = await RunAsync(new Scenario(), diffVia: "git");
+
+        Assert.Equal(0, exit);
+        JsonElement source = Manifest().GetProperty("diffSource");
+        Assert.Equal("git", source.GetProperty("method").GetString());
+        Assert.Equal("requested", source.GetProperty("reason").GetString());
+        Assert.Contains("--diff-via git", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(runner.Requests, r => r.Arguments.Contains("diff") && r.FileName.EndsWith("/gh", StringComparison.Ordinal) && r.Arguments.Contains("pr"));
+    }
+
+    [Fact]
+    public async Task Diff_via_gh_fails_closed_instead_of_using_git_and_writes_nothing()
+    {
+        (int exit, _, string error, FakeProcessRunner runner) = await RunAsync(new Scenario { DiffExit = 1 }, diffVia: "gh");
+
+        Assert.Equal(4, exit);
+        Assert.Contains("--diff-via gh forbids the git fallback", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(runner.Requests, r => r.FileName.EndsWith("/git", StringComparison.Ordinal));
+        Assert.False(Directory.Exists(SnapshotDirectory));
+    }
+
+    [Fact]
+    public async Task Diff_via_rejects_an_unknown_value_as_a_usage_error()
+    {
+        (int exit, _, _, FakeProcessRunner runner) = await RunAsync(new Scenario(), diffVia: "svn");
+
+        Assert.NotEqual(0, exit);
+        Assert.Empty(runner.Requests);
     }
 
     [Fact]
