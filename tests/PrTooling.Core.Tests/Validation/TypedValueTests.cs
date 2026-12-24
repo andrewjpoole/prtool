@@ -176,7 +176,8 @@ public sealed class TypedValueTests
         // Elrond advisory B3: README §9.2 stage 2, "whether or not the JSON Schema shape check passes".
         (_, string datePointer) = DateMember(kind);
         string document = ReplaceDate(kind, "2026-01-01T00:00:00");
-        document = Replace(document, "\"schemaVersion\": \"1.0\",", "\"schemaVersion\": \"1.0\", \"unknownMember\": 1,");
+        string current = kind == DocumentKind.Story ? "1.1" : "1.0";
+        document = Replace(document, $"\"schemaVersion\": \"{current}\",", $"\"schemaVersion\": \"{current}\", \"unknownMember\": 1,");
 
         ValidationResult result = Validate(kind, document);
 
@@ -191,7 +192,7 @@ public sealed class TypedValueTests
     {
         // Stage 1 does not check typed values (README §9.2 stage 2 lead-in).
         string document = ReplaceDate(kind, "2026-01-01");
-        document = Replace(document, "\"schemaVersion\": \"1.0\"", "\"schemaVersion\": \"2.0\"");
+        document = Replace(document, $"\"schemaVersion\": \"{(kind == DocumentKind.Story ? "1.1" : "1.0")}\"", "\"schemaVersion\": \"2.0\"");
 
         Violation violation = Assert.Single(Validate(kind, document).Violations);
         Assert.Equal(ViolationCodes.Ver1, violation.Code);

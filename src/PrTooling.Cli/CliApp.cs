@@ -6,7 +6,7 @@ namespace PrTooling.Cli;
 
 /// <summary>
 /// The prtool command tree: <c>--version</c>, <c>--help</c>, the <c>--otel</c> and
-/// <c>--config</c> switches, <c>check</c> (WI-05), <c>fetch</c> (WI-07), <c>purge</c> (WI-06) and <c>validate</c> (WI-04).
+/// <c>--config</c> switches, <c>check</c> (WI-05), <c>fetch</c> (WI-07), <c>purge</c> (WI-06), <c>validate</c> (WI-04), <c>hunks</c>, <c>coverage</c> and <c>story path</c> (Exp 1).
 /// Other commands arrive with their work items.
 /// </summary>
 internal static class CliApp
@@ -36,6 +36,9 @@ internal static class CliApp
         root.Subcommands.Add(Fetch.FetchCommand.Create(configOption, host, getEnvironmentVariable));
         root.Subcommands.Add(PurgeCommand.Create(host));
         root.Subcommands.Add(ValidateCommand.Create(host));
+        root.Subcommands.Add(Authoring.HunksCommand.Create(host));
+        root.Subcommands.Add(Authoring.CoverageCommand.Create(host));
+        root.Subcommands.Add(Stories.StoryCommand.Create(host));
         ParseResult parseResult = root.Parse(args);
 
         // On a parse error, invocation prints the error and usage; never read an invalid value (it throws).
@@ -51,8 +54,9 @@ internal static class CliApp
         var configuration = new InvocationConfiguration { Output = output, Error = error };
         int exitCode = await parseResult.InvokeAsync(configuration).ConfigureAwait(false);
 
-        // validate keeps 1 for "violations found", so its usage errors (parse errors included) exit 2.
-        if (parseResult.Errors.Count > 0 && parseResult.CommandResult.Command.Name == ValidateCommand.Name)
+        // validate, coverage and hunks keep 1 for a finding (violations, not covered, unknown id), so their
+        // usage errors (parse errors included) exit 2.
+        if (parseResult.Errors.Count > 0 && parseResult.CommandResult.Command.Name is ValidateCommand.Name or Authoring.CoverageCommand.Name or Authoring.HunksCommand.Name or Stories.StoryCommand.PathName)
         {
             exitCode = ValidateCommand.UsageExitCode;
         }
