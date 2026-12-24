@@ -50,6 +50,9 @@ jobs:
         run: dotnet build --no-restore -c Release -warnaserror
 
       - name: Test
+        env:
+          # The snapshot-scan tests use the gitleaks installed above (they fail in CI if it is missing).
+          GITLEAKS_TOOLS_DIR: ${{ runner.temp }}/tools
         run: >-
           dotnet test --no-build -c Release
           --results-directory "${{ runner.temp }}/TestResults"

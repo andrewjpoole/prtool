@@ -1,4 +1,4 @@
-// RA-4: checks the WI-06 schemas in the consumer's engine (ajv 8, JSON Schema 2020-12, ECMA-262
+// RA-4: checks the WI-06 snapshot manifest schema in the consumer's engine (ajv 8, JSON Schema 2020-12, ECMA-262
 // regex), in both unicode (u) and non-unicode regex modes. Not run in CI (no npm in CI); run by
 // hand when a schema or vector changes. See README.md in this directory.
 //   NODE_PATH=<dir with ajv@8 and ajv-formats@3 installed>/node_modules node check-with-ajv.cjs <repo root>
@@ -13,31 +13,23 @@ const vectors = path.join(root, "tests", "PrTooling.Store.Tests", "SchemaVectors
 const schemaDir = path.join(root, "docs", "schema");
 const read = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 const manifestId = "urn:prtool:schema:snapshot-manifest:1";
-const findingsId = "urn:prtool:schema:security-findings:1";
 
-// Every schema location that carries the rule's pattern or length bounds (both schemas): each vector
-// runs against each of them.
+// Every schema location that carries the rule's pattern or length bounds: each vector runs against each of them.
 const patternTargets = {
-  owner: [[manifestId, "#/$defs/owner"], [findingsId, "#/properties/pr/properties/owner"]],
-  repo: [[manifestId, "#/$defs/repo"], [findingsId, "#/properties/pr/properties/repo"]],
-  sha: [[manifestId, "#/$defs/sha"], [findingsId, "#/properties/pr/properties/headSha"]],
+  owner: [[manifestId, "#/$defs/owner"]],
+  repo: [[manifestId, "#/$defs/repo"]],
+  sha: [[manifestId, "#/$defs/sha"]],
   sha256: [[manifestId, "#/$defs/sha256"]],
-  policyVersion: [[manifestId, "#/$defs/policyVersion"], [findingsId, "#/properties/redactionPolicyVersion"]],
   toolVersion: [[manifestId, "#/properties/toolVersion"]],
   reason: [
     [manifestId, "#/$defs/excludedFile/properties/reason"],
     [manifestId, "#/$defs/diffSource/properties/reason"],
-    [findingsId, "#/$defs/excludedFile/properties/reason"],
   ],
   gitVersion: [[manifestId, "#/$defs/diffSource/properties/gitRecipe/properties/gitVersion"]],
   gitArgument: [[manifestId, "#/$defs/diffSource/properties/gitRecipe/properties/arguments/items"]],
-  repoPath: [[manifestId, "#/$defs/repoPath"], [findingsId, "#/$defs/repoPath"]],
+  repoPath: [[manifestId, "#/$defs/repoPath"]],
   storedPath: [[manifestId, "#/$defs/storedFile/properties/path"]],
-  timestamp: [[manifestId, "#/$defs/timestamp"], [findingsId, "#/properties/scannedAt"]],
-  findingId: [[findingsId, "#/$defs/finding/properties/id"]],
-  category: [[findingsId, "#/$defs/finding/properties/category"]],
-  detectorId: [[findingsId, "#/$defs/finding/properties/detectorId"]],
-  placeholderId: [[findingsId, "#/$defs/finding/properties/placeholderId"]],
+  timestamp: [[manifestId, "#/$defs/timestamp"]],
 };
 
 // A vector's value: "value", or "repeat" {prefix, unit, count}. Same rule as ManifestTests.VectorValue.
@@ -57,7 +49,6 @@ for (const unicodeRegExp of [true, false]) {
   const ajv = new Ajv2020({ strict: true, strictRequired: false, allErrors: true, unicodeRegExp });
   addFormats(ajv);
   ajv.addSchema(read(path.join(schemaDir, "snapshot-manifest.v1.schema.json")));
-  ajv.addSchema(read(path.join(schemaDir, "security-findings.v1.schema.json")));
 
   const check = (label, ok, expected) => {
     checks++;
@@ -67,7 +58,7 @@ for (const unicodeRegExp of [true, false]) {
     }
   };
 
-  const schemaFor = (file) => (file.startsWith("manifest") ? manifestId : findingsId);
+  const schemaFor = () => manifestId;
   for (const file of fs.readdirSync(vectors).filter((f) => f.endsWith(".valid.json"))) {
     check(file, ajv.validate(schemaFor(file), read(path.join(vectors, file))), true);
   }

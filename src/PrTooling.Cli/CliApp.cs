@@ -6,7 +6,7 @@ namespace PrTooling.Cli;
 
 /// <summary>
 /// The prtool command tree: <c>--version</c>, <c>--help</c>, the <c>--otel</c> and
-/// <c>--config</c> switches, <c>check</c> (WI-05), <c>purge</c> (WI-06) and <c>validate</c> (WI-04).
+/// <c>--config</c> switches, <c>check</c> (WI-05), <c>fetch</c> (WI-07), <c>purge</c> (WI-06) and <c>validate</c> (WI-04).
 /// Other commands arrive with their work items.
 /// </summary>
 internal static class CliApp
@@ -33,6 +33,7 @@ internal static class CliApp
         Option<string?> configOption = CreateConfigOption();
         RootCommand root = BuildRootCommand(otelOption, configOption);
         root.Subcommands.Add(CheckCommand.Create(configOption, host, getEnvironmentVariable));
+        root.Subcommands.Add(Fetch.FetchCommand.Create(configOption, host, getEnvironmentVariable));
         root.Subcommands.Add(PurgeCommand.Create(host));
         root.Subcommands.Add(ValidateCommand.Create(host));
         ParseResult parseResult = root.Parse(args);

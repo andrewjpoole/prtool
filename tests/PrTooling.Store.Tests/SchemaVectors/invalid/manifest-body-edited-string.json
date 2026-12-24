@@ -13,7 +13,7 @@
   "diffSource": {
     "method": "gh-pr-diff"
   },
-  "redactionPolicyVersion": "1.0.0",
+  "issueCommentTimeline": [],
   "emailsDropped": true,
   "firstReviewAt": "2026-12-01T12:00:00Z",
   "bodyEditedAfterReview": "unknown",

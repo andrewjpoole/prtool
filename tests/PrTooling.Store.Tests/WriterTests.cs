@@ -102,7 +102,6 @@ public sealed class WriterTests
                 "eval-only/review-comments.json",
                 "eval-only/reviews.json",
                 "manifest.json",
-                "security-findings.json",
             ],
             files);
     }

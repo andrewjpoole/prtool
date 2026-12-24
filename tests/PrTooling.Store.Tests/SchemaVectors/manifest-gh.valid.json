@@ -13,10 +13,15 @@
   "diffSource": {
     "method": "gh-pr-diff"
   },
-  "redactionPolicyVersion": "1.1.0",
   "emailsDropped": true,
   "firstReviewAt": "2026-12-01T12:00:00Z",
   "bodyEditedAfterReview": null,
+  "issueCommentTimeline": [
+    {
+      "createdAt": "2026-12-01T11:00:00Z",
+      "commitsAtOrBefore": 1
+    }
+  ],
   "files": [
     {
       "path": "author-visible/commits.json",

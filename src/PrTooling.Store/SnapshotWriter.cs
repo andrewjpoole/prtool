@@ -28,17 +28,22 @@ public sealed record SnapshotWriteResult(
 /// <item>The author-visible PR body has the Bugbot block stripped; <c>eval-only/pr-raw.json</c> keeps it.</item>
 /// <item>The snapshot is written into a 0700 staging directory beside its final place and renamed
 /// into place only when complete, so a failure leaves no partial snapshot. An existing snapshot is
-/// never overwritten (WI-07 owns <c>--force</c>).</item>
+/// replaced only when the caller passes <c>replaceExisting</c> (<c>prtool fetch --force</c>): the old
+/// directory is renamed aside first and put back if the move fails.</item>
+/// <item>The PR's <c>commits</c> count must not exceed the number of commits supplied: the
+/// post-review partition cannot be computed from a partial list (WI-07 F-2; the independent guard
+/// behind the fetch check).</item>
 /// <item>Directories are 0700 and files 0600 at creation; every write goes through
 /// <see cref="SafeDirectory"/> (path rule, no links, canonical-path check).</item>
 /// <item>The manifest writes <c>bodyEditedAfterReview: null</c> (unknown; there is no GET source,
-/// WI-14 F-1) and <c>emailsDropped: true</c>.</item>
+/// WI-14 F-1), <c>emailsDropped: true</c> and the issue-comment timeline.</item>
 /// </list>
-/// Not done here: email replacement in kept text (allowlist rule 5) is WI-07s.
+/// No scan runs here and no security-findings file is written: redaction is deferred (ADR-0002).
+/// Email replacement in kept text (allowlist rule 5) is deferred with it.
 /// </summary>
 public static class SnapshotWriter
 {
-    public static SnapshotWriteResult Write(string rawRoot, SnapshotInput input)
+    public static SnapshotWriteResult Write(string rawRoot, SnapshotInput input, bool replaceExisting = false)
     {
         ArgumentNullException.ThrowIfNull(rawRoot);
         ArgumentNullException.ThrowIfNull(input);
@@ -63,9 +68,16 @@ public static class SnapshotWriter
         SafeDirectory.CreateOrRequireOwnerOnly(repoDirectory);
         string number = input.PrRef.Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         string final = repoDirectory + "/" + number;
-        if (Directory.Exists(final) || File.Exists(final) || new FileInfo(final).LinkTarget is not null)
+        bool linked = new FileInfo(final).LinkTarget is not null;
+        bool exists = Directory.Exists(final) || File.Exists(final) || linked;
+        if (exists && !replaceExisting)
         {
             throw new SnapshotException($"refused: a snapshot already exists at '{final}'.");
+        }
+
+        if (exists && (linked || !Directory.Exists(final)))
+        {
+            throw new SnapshotException($"refused: '{final}' is not a snapshot directory (a link or a file); it is not replaced.");
         }
 
         string stagingName = "." + number + ".partial-" + Guid.NewGuid().ToString("N");
@@ -84,7 +96,26 @@ public static class SnapshotWriter
                 staging.CreateFile(relative, bytes);
             }
 
-            Directory.Move(stagingPath, final);
+            if (exists)
+            {
+                string retired = repoDirectory + "/." + number + ".replaced-" + Guid.NewGuid().ToString("N");
+                Directory.Move(final, retired);
+                try
+                {
+                    Directory.Move(stagingPath, final);
+                }
+                catch
+                {
+                    Directory.Move(retired, final);
+                    throw;
+                }
+
+                Directory.Delete(retired, recursive: true);
+            }
+            else
+            {
+                Directory.Move(stagingPath, final);
+            }
         }
         catch
         {
@@ -110,11 +141,9 @@ public static class SnapshotWriter
     {
         ValueRules.RequirePrRef(input.PrRef);
         ValueRules.Require(input.ToolVersion is not null && ValueRules.ToolVersion().IsMatch(input.ToolVersion), "toolVersion");
-        ValueRules.Require(input.RedactionPolicyVersion is not null && ValueRules.PolicyVersion().IsMatch(input.RedactionPolicyVersion), "redactionPolicyVersion");
         RequireDiffSource(input.DiffSource);
         ArgumentNullException.ThrowIfNull(input.Diff);
         ArgumentNullException.ThrowIfNull(input.Files);
-        ArgumentNullException.ThrowIfNull(input.Findings);
 
         var files = new List<(string Relative, string Partition, byte[] Bytes)>();
         IReadOnlyDictionary<string, FieldProjection> lists = SnapshotFieldAllowlist.Files;
@@ -126,6 +155,7 @@ public static class SnapshotWriter
             throw new SnapshotException("refused: the pull request response is not an object.");
         }
 
+        int declaredCommits = RequireCount(pr.RootElement, "commits");
         string? body = pr.RootElement.TryGetProperty("body", out JsonElement bodyElement)
             ? bodyElement.ValueKind switch
             {
@@ -154,6 +184,12 @@ public static class SnapshotWriter
         RequireArray(reviewComments, SnapshotFieldAllowlist.ReviewCommentsJson);
         RequireArray(issueComments, SnapshotFieldAllowlist.IssueCommentsJson);
         RequireArray(commits, SnapshotFieldAllowlist.CommitsJson);
+        if (declaredCommits > commits.RootElement.GetArrayLength())
+        {
+            // The commits endpoint returns at most 250: a partial list cannot give the post-review partition.
+            throw new SnapshotException(
+                $"refused: the pull request reports {declaredCommits} commits but only {commits.RootElement.GetArrayLength()} were supplied; no snapshot is written.");
+        }
 
         ReviewCutoff cutoff = PostReviewRule.Cutoff(
             reviews.RootElement.EnumerateArray().Select(r => new ReviewTime(Text(r, "state"), Text(r, "submitted_at"))).ToList(),
@@ -185,7 +221,7 @@ public static class SnapshotWriter
         var excluded = new HashSet<string>(StringComparer.Ordinal);
         foreach (ExcludedFile e in input.Diff.ExcludedFiles)
         {
-            SecurityFindingsWriter.RequireExcludedFile(e);
+            ExcludedFilesJson.Require(e);
             excluded.Add(e.Path);
         }
 
@@ -209,18 +245,17 @@ public static class SnapshotWriter
             files.Add((relative, SnapshotLayout.AuthorVisible, file.Content.ToArray()));
         }
 
-        byte[] findings = SecurityFindingsWriter.Write(input.PrRef, input.RedactionPolicyVersion!, input.ScannedAt, input.Findings, input.Diff.ExcludedFiles);
+        List<(DateTimeOffset CreatedAt, int CommitsAtOrBefore)> timeline = IssueCommentTimeline(issueComments.RootElement, commits.RootElement);
         files.Sort((a, b) => StringComparer.Ordinal.Compare(a.Relative, b.Relative));
-        byte[] manifest = WriteManifest(input, cutoff, diff, files);
+        byte[] manifest = WriteManifest(input, cutoff, diff, files, timeline);
 
-        var output = new List<(string, byte[])>(files.Count + 2);
+        var output = new List<(string, byte[])>(files.Count + 1);
         output.AddRange(files.Select(f => (f.Relative, f.Bytes)));
-        output.Add((SnapshotLayout.SecurityFindings, findings));
         output.Add((SnapshotLayout.Manifest, manifest));
         return new Built(output, cutoff, authorVisible.Count, evalOnly.Count, bugbot);
     }
 
-    private static byte[] WriteManifest(SnapshotInput input, ReviewCutoff cutoff, byte[] diff, List<(string Relative, string Partition, byte[] Bytes)> files) =>
+    private static byte[] WriteManifest(SnapshotInput input, ReviewCutoff cutoff, byte[] diff, List<(string Relative, string Partition, byte[] Bytes)> files, List<(DateTimeOffset CreatedAt, int CommitsAtOrBefore)> timeline) =>
         StoreJson.Write(w =>
         {
             w.WriteStartObject();
@@ -260,7 +295,6 @@ public static class SnapshotWriter
             }
 
             w.WriteEndObject();
-            w.WriteString("redactionPolicyVersion", input.RedactionPolicyVersion);
             w.WriteBoolean("emailsDropped", true);
             if (cutoff.Kind == ReviewCutoffKind.At && cutoff.T is { } t)
             {
@@ -274,6 +308,16 @@ public static class SnapshotWriter
             // Unknown in M0: the REST pull object has no body-edit time (WI-14 F-1, option 1).
             // Every consumer treats null as edited.
             w.WriteNull("bodyEditedAfterReview");
+            w.WriteStartArray("issueCommentTimeline");
+            foreach ((DateTimeOffset createdAt, int commitsAtOrBefore) in timeline)
+            {
+                w.WriteStartObject();
+                w.WriteString("createdAt", StoreJson.FormatTimestamp(createdAt));
+                w.WriteNumber("commitsAtOrBefore", commitsAtOrBefore);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
             w.WriteStartArray("files");
             foreach ((string relative, string partition, byte[] bytes) in files)
             {
@@ -285,7 +329,7 @@ public static class SnapshotWriter
             }
 
             w.WriteEndArray();
-            SecurityFindingsWriter.WriteExcludedFiles(w, input.Diff.ExcludedFiles);
+            ExcludedFilesJson.Write(w, input.Diff.ExcludedFiles);
             w.WriteEndObject();
         });
 
@@ -314,6 +358,42 @@ public static class SnapshotWriter
             ? SnapshotLayout.AuthorVisible
             : SnapshotLayout.EvalOnly;
         files.Add((relative, partition, StoreJson.Write(write)));
+    }
+
+    /// <summary>A non-negative integer member; anything else (missing, null, text, fraction) is refused (RA-3).</summary>
+    private static int RequireCount(JsonElement element, string name)
+    {
+        if (element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int count) && count >= 0)
+        {
+            return count;
+        }
+
+        throw new SnapshotException($"refused: the pull request response has no valid '{name}' count.");
+    }
+
+    /// <summary>
+    /// Top-level comments, oldest first, each with the number of commits whose committer date is at or
+    /// before it (recorded only; it does not move the cutoff T). An unreadable timestamp is refused.
+    /// </summary>
+    private static List<(DateTimeOffset CreatedAt, int CommitsAtOrBefore)> IssueCommentTimeline(JsonElement issueComments, JsonElement commits)
+    {
+        var commitTimes = new List<DateTimeOffset>();
+        foreach (JsonElement commit in commits.EnumerateArray())
+        {
+            commitTimes.Add(StoreJson.ParseTimestamp(Text(commit, "commit", "committer", "date"))
+                ?? throw new SnapshotException("refused: a commit has no readable committer date."));
+        }
+
+        var timeline = new List<(DateTimeOffset, int)>();
+        foreach (JsonElement comment in issueComments.EnumerateArray())
+        {
+            DateTimeOffset createdAt = StoreJson.ParseTimestamp(Text(comment, "created_at"))
+                ?? throw new SnapshotException("refused: an issue comment has no readable created_at.");
+            timeline.Add((createdAt, commitTimes.Count(t => t <= createdAt)));
+        }
+
+        timeline.Sort((a, b) => a.Item1.CompareTo(b.Item1));
+        return timeline;
     }
 
     private static void RequireArray(JsonDocument document, string file)

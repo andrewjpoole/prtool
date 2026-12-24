@@ -219,14 +219,12 @@ internal static class Synthetic
         JsonArray? issueComments = null,
         DiffSource? diffSource = null,
         IReadOnlyList<TouchedFile>? files = null,
-        IReadOnlyList<ExcludedFile>? excluded = null,
-        IReadOnlyList<SecretFinding>? findings = null) => new()
+        IReadOnlyList<ExcludedFile>? excluded = null) => new()
         {
             PrRef = PrRef,
             FetchedAt = FetchedAt,
             ToolVersion = "0.1.0",
             DiffSource = diffSource ?? DiffSource.GhPrDiff,
-            RedactionPolicyVersion = RedactionPolicy.RedactionPolicyVersion,
             PullRequestJson = Bytes(pullRequest ?? PullRequest()),
             CommitsJson = Bytes(commits ?? new JsonArray(
                 Commit("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "2026-12-01T10:00:00Z", "2026-12-01T10:00:00Z", "Initial change"),
@@ -240,8 +238,6 @@ internal static class Synthetic
                 new TouchedFile(Side.Base, "src/a.cs", Encoding.UTF8.GetBytes("line one\nline two\n")),
                 new TouchedFile(Side.Head, "src/a.cs", Encoding.UTF8.GetBytes("line one\nline 2\n")),
             ],
-            ScannedAt = FetchedAt,
-            Findings = findings ?? [],
         };
 
     public static JsonElement ReadJson(string path)

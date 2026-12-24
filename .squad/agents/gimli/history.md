@@ -60,3 +60,10 @@
 - Learning: a mutant that removes the last use of a namespace fails on IDE0005 and is invalid. Write never-true mutants that keep the original call (`if (!Rule(x) && x.Length < 0)`).
 - Learning: the session scratchpad is shared across sibling lanes. I overwrote another lane's mutate.py. Always use a lane-named subdirectory.
 - Learning: RepoPath on main still accepts a trailing '/' until WI-04a. Store adds its own check, so it does not depend on merge order.
+
+### 2026-12-24: WI-07 fetch and snapshot delivered on branch m0/wi-07-fetch (CLI-first plan)
+- Outcome: `prtool fetch <owner/repo#n> [--force]` (gh wrapper reads, merge base, commits with the F-2 count check, trees/blobs for touched files, idempotent, `--force` replaces), a read-only git wrapper (`PrTooling.GitHub.Git`: fixed-argv policy, two SHAs only, hooksPath, no lazy fetch except the diff), the truncated-diff fallback, and `eng/gitleaks.sh snapshot <dir>`. The WI-06 writer was reduced to the CLI-first scope: no security-findings file or schema, no redactionPolicyVersion; it gained the commit-count guard, `replaceExisting` and an `issueCommentTimeline` manifest field.
+- Learning: `git fetch --filter=blob:none <url>` registers the URL as a promisor remote itself (checked with git 2.54), so no remote needs configuring, and a later diff lazily fetches only the blobs it needs.
+- Learning: a report template (`--report-format template`) with only RuleID, StartLine and File gives a finding list with no Secret or Match field. Discard gitleaks's own stdout and stderr, because they can quote matched lines.
+- Learning: CA1416 on UnixFileMode APIs is cleared by an `OperatingSystem.IsWindows()` guard in one helper, not by an attribute that spreads through every caller.
+- Learning: a sleep during a long foreground `dotnet test` can make it look like a 16 minute run. Start full test runs in the background.

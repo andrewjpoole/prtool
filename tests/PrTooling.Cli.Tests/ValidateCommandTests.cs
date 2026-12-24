@@ -65,16 +65,13 @@ public sealed class ValidateCommandTests : IDisposable
             FetchedAt = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero),
             ToolVersion = "0.1.0",
             DiffSource = DiffSource.GhPrDiff,
-            RedactionPolicyVersion = RedactionPolicy.RedactionPolicyVersion,
-            PullRequestJson = Encoding.UTF8.GetBytes("""{"number":42,"title":"Example","body":"An example change."}"""),
+            PullRequestJson = Encoding.UTF8.GetBytes("""{"number":42,"title":"Example","body":"An example change.","commits":0}"""),
             CommitsJson = Encoding.UTF8.GetBytes("[]"),
             ReviewsJson = Encoding.UTF8.GetBytes("[]"),
             ReviewCommentsJson = Encoding.UTF8.GetBytes("[]"),
             IssueCommentsJson = Encoding.UTF8.GetBytes("[]"),
             Diff = new ExcludedDiff(ExampleDiff, []),
             Files = [new TouchedFile(Side.Head, "src/Widgets/WidgetOptions.cs", Encoding.UTF8.GetBytes("1\n2\n3\n4\n5\n6\n"))],
-            ScannedAt = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero),
-            Findings = [],
         };
 
         return SnapshotWriter.Write(Path.Combine(_tree.Root, "raw"), input).SnapshotDirectory;

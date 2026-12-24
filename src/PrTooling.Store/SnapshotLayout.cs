@@ -8,7 +8,6 @@ public static class SnapshotLayout
 {
     public const string SnapshotFormatVersion = "1";
     public const string Manifest = "manifest.json";
-    public const string SecurityFindings = "security-findings.json";
     public const string AuthorVisible = "author-visible";
     public const string EvalOnly = "eval-only";
     public const string Diff = "author-visible/diff.patch";
