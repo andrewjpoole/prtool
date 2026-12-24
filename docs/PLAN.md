@@ -53,7 +53,7 @@ Each gets a line in `docs/experiments/README.md`. Time-box each. Record failures
 - Validator with coverage and link rules, and `prtool validate`.
 - Snapshot store: author-visible and evaluation-only partitions on disk.
 - `gh` wrapper with fail-fast auth check.
-- `prtool fetch`: merged, with the read-only git fallback for truncated diffs. Run on one real PR (the small DI refactor in the benchmark set) through the `gh` path: file count matched GitHub, re-run was a no-op, gitleaks clean. Not yet run on real data: the git fallback, the eval-only split with inline review comments, or file exclusions.
+- `prtool fetch`: merged, with the read-only git fallback for truncated diffs. Run on one real PR (the small DI refactor in the benchmark set) through the `gh` path: file count matched GitHub, re-run was a no-op. Not yet run on real data: the git fallback, the eval-only split with inline review comments, or file exclusions.
 
 ## Next, in order
 

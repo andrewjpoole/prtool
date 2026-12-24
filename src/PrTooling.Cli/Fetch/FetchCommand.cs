@@ -10,7 +10,7 @@ namespace PrTooling.Cli.Fetch;
 /// <c>prtool fetch &lt;owner/repo#n&gt; [--force]</c> (M0-plan WI-07): runs the gh startup check, reads
 /// the PR through the read-only gh wrapper (and, for a truncated diff, the read-only git fallback),
 /// and writes one snapshot under <c>fixtures/raw/</c>. It sends nothing anywhere and runs no
-/// secret scan (ADR-0002; the engineer runs <c>eng/gitleaks.sh snapshot</c> before authoring).
+/// secret scan (ADR-0002); scanning the benchmark repository is not prtool's job.
 /// Exit codes: 0 written or already up to date, 2 usage or configuration, 3 gh missing or not
 /// authenticated, 4 fetch failed closed (nothing written).
 /// </summary>
