@@ -120,7 +120,8 @@ internal static class StoryEditCommand
 
             Write(target, bytes);
             output.WriteLine(target);
-            error.WriteLine($"note: {edited.Story.Groups.Count} group(s), {edited.Story.Changes.Count} change(s); all hunks still covered. The input story was not changed.");
+            (int moved, int reworded) = Summarise(current, edited.Story);
+            error.WriteLine($"note: {edited.Story.Groups.Count} group(s), {edited.Story.Changes.Count} change(s) ({moved} moved to another group, {reworded} with a new class, reason or tags); all hunks still covered. The input story was not changed.");
             return 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or SnapshotException or AuthoringInputException)
@@ -128,6 +129,35 @@ internal static class StoryEditCommand
             error.WriteLine($"error: {ex.GetType().Name} editing the story.");
             return UsageExitCode;
         }
+    }
+
+    private static (int Moved, int Reworded) Summarise(PrStory before, PrStory after)
+    {
+        static Dictionary<string, string> Place(PrStory s)
+        {
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (PrTooling.Core.Model.Group g in s.Groups)
+            {
+                foreach (string c in g.ChangeIds)
+                {
+                    map[c] = g.Id;
+                }
+            }
+
+            foreach (string c in s.UngroupedChangeIds)
+            {
+                map[c] = string.Empty;
+            }
+
+            return map;
+        }
+
+        Dictionary<string, string> was = Place(before);
+        Dictionary<string, string> now = Place(after);
+        int moved = now.Count(p => was.TryGetValue(p.Key, out string? g) && g != p.Value);
+        Dictionary<string, Change> old = before.Changes.ToDictionary(c => c.Id, StringComparer.Ordinal);
+        int reworded = after.Changes.Count(c => old.TryGetValue(c.Id, out Change? o) && (o.Class != c.Class || o.Reason != c.Reason || !o.Tags.SequenceEqual(c.Tags, StringComparer.Ordinal)));
+        return (moved, reworded);
     }
 
     private static int Refuse(TextWriter output, TextWriter error, ValidationResult result, string message)
@@ -150,7 +180,9 @@ internal static class StoryEditCommand
         }
         else
         {
-            string stem = Path.Combine(Path.GetDirectoryName(storyPath)!, Path.GetFileNameWithoutExtension(storyPath));
+            // Editing an edit gives story.edit-2.json, not story.edit-1.edit-1.json: the numbered suffix is replaced.
+            string name = System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(storyPath), @"\.edit-\d+$", string.Empty, System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
+            string stem = Path.Combine(Path.GetDirectoryName(storyPath)!, name);
             int n = 1;
             do
             {

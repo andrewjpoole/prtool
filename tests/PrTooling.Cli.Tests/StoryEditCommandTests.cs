@@ -61,9 +61,16 @@ public sealed class StoryEditCommandTests : IDisposable
         // The result is itself a valid story: coverage and validate agree, and a second edit gets the next name.
         (int coverage, _, _) = await RunAsync("coverage", "--story", written, "--snapshot", Snapshot);
         Assert.Equal(0, coverage);
-        (int again, string second, _) = await RunAsync("story", "edit", "--story", story, "--snapshot", Snapshot, "--ops", ops);
+        (int again, string second, string editError) = await RunAsync("story", "edit", "--story", story, "--snapshot", Snapshot, "--ops", ops);
         Assert.Equal(0, again);
         Assert.EndsWith("story.edit-2.json", second.Trim(), StringComparison.Ordinal);
+        Assert.Contains("4 moved to another group", editError);
+        Assert.Contains("1 with a new class", editError);
+
+        // Editing an edit continues the numbering instead of stacking suffixes.
+        (int chained, string third, _) = await RunAsync("story", "edit", "--story", written, "--snapshot", Snapshot, "--ops", Ops("""[{"op":"reclassify","changeIds":["c1"],"class":"trivial"}]"""));
+        Assert.Equal(0, chained);
+        Assert.EndsWith("story.edit-3.json", third.Trim(), StringComparison.Ordinal);
     }
 
     [Fact]
