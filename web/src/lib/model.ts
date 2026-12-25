@@ -99,9 +99,23 @@ export function buildModel(story: Pick<StoryPayload, 'units' | 'groups' | 'chang
   // Group tree: parents that do not exist make a root; cycles are cut.
   const byId = new Map<string, Group>();
   for (const g of story.groups ?? []) byId.set(g.id, g);
+  const parentOf = new Map<string, string | null>();
+  for (const g of story.groups ?? []) parentOf.set(g.id, g.parentId && byId.has(g.parentId) && g.parentId !== g.id ? g.parentId : null);
+  // A parent cycle would make every group in it unreachable from a root: the first group of the cycle becomes a root instead.
+  for (const g of story.groups ?? []) {
+    const walked = new Set<string>([g.id]);
+    for (let p = parentOf.get(g.id) ?? null; p !== null; p = parentOf.get(p) ?? null) {
+      if (p === g.id) {
+        parentOf.set(g.id, null);
+        break;
+      }
+      if (walked.has(p)) break;
+      walked.add(p);
+    }
+  }
   const kids = new Map<string | null, Group[]>();
   for (const g of story.groups ?? []) {
-    const parent = g.parentId && byId.has(g.parentId) && g.parentId !== g.id ? g.parentId : null;
+    const parent = parentOf.get(g.id) ?? null;
     const list = kids.get(parent) ?? [];
     list.push(g);
     kids.set(parent, list);

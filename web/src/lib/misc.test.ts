@@ -63,6 +63,7 @@ describe('keys', () => {
     expect(commandFor(k('k'))).toBe('prev');
     expect(commandFor(k('r'))).toBe('review');
     expect(commandFor(k('h'))).toBe('hide');
+    expect(commandFor(k('b'))).toBe('rail');
     expect(commandFor(k('2'))).toBe('view-files');
     expect(commandFor(k('?'))).toBe('help');
     expect(commandFor(k('x'))).toBeNull();

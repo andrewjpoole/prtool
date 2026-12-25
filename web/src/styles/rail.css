@@ -1,12 +1,85 @@
-.rail {
+.rail-wrap {
   position: sticky;
   top: var(--header-h);
   height: calc(100vh - var(--header-h));
+  display: flex;
+  min-width: 0;
+}
+
+.rail {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
   overflow: auto;
   background: var(--rail);
   border-right: 1px solid var(--line);
   padding: 8px 12px;
   overflow-anchor: none;
+}
+
+.rail-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 3;
+}
+
+.rail-resizer:hover,
+.rail-resizer:focus-visible,
+.layout.resizing .rail-resizer {
+  background: var(--acc);
+  opacity: 0.45;
+}
+
+.rail-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.rail-row > .rail-link,
+.rail-row > .dir {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-row > .badge,
+.rail-row > .n {
+  flex: none;
+}
+
+.rail summary {
+  list-style: none;
+  display: block;
+}
+
+.rail summary::-webkit-details-marker {
+  display: none;
+}
+
+.rail summary::before {
+  content: '▸';
+  display: inline-block;
+  width: 1em;
+  color: var(--mut);
+  transition: transform 0.1s;
+}
+
+.rail details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.rail li:not(:has(> details)) {
+  padding-left: 1em;
 }
 
 .rail ul {

@@ -35,6 +35,7 @@ export type Command =
   | 'view-story'
   | 'view-files'
   | 'view-cat'
+  | 'rail'
   | 'help'
   | 'close';
 
@@ -54,6 +55,8 @@ export function commandFor(e: KeyLike): Command | null {
       return isActivatable(e.target) ? null : 'toggle';
     case 'h':
       return 'hide';
+    case 'b':
+      return 'rail';
     case '1':
       return 'view-story';
     case '2':

@@ -9,21 +9,27 @@ interface RailProps {
   reviewed: ReadonlySet<string>;
 }
 
-function RailLink({ target, children }: { target: string; children: ReactNode }) {
+function RailLink({ target, label }: { target: string; label: string }) {
   const { scrollTo } = useActions();
   return (
-    <button type="button" className="rail-link" onClick={() => scrollTo(target)}>
-      {children}
+    <button type="button" className="rail-link" title={label} onClick={() => scrollTo(target)}>
+      {label}
     </button>
   );
+}
+
+/** A label that truncates with an ellipsis, then whatever must stay visible (counts, badges). */
+function Row({ children }: { children: ReactNode }) {
+  return <span className="rail-row">{children}</span>;
 }
 
 function GroupItem({ node, reviewed }: { node: GroupNode; reviewed: ReadonlySet<string> }) {
   const p = progressOf(node.unitIds, reviewed);
   const label = (
-    <>
-      <RailLink target={`g-${node.index}`}>{node.group.title}</RailLink> <Counts done={p.done} total={p.total} />
-    </>
+    <Row>
+      <RailLink target={`g-${node.index}`} label={node.group.title} />
+      <Counts done={p.done} total={p.total} />
+    </Row>
   );
   if (node.children.length === 0) return <li>{label}</li>;
   return (
@@ -48,7 +54,10 @@ export function StoryRail({ model, reviewed }: RailProps) {
       ))}
       {model.ungrouped.length > 0 && (
         <li>
-          <RailLink target="g-ungrouped">Not in any group</RailLink> <span className="n">{model.ungrouped.length}</span>
+          <Row>
+            <RailLink target="g-ungrouped" label="Not in any group" />
+            <span className="n">{model.ungrouped.length}</span>
+          </Row>
         </li>
       )}
     </ul>
@@ -61,7 +70,12 @@ function DirItem({ dir, reviewed, openAll, depth }: { dir: FileTreeDir; reviewed
     <li>
       <details open={openAll || depth < 1}>
         <summary>
-          <span className="dir">{dir.label}</span> <Counts done={p.done} total={p.total} />
+          <Row>
+            <span className="dir" title={dir.label}>
+              {dir.label}
+            </span>
+            <Counts done={p.done} total={p.total} />
+          </Row>
         </summary>
         <DirContents dir={dir} reviewed={reviewed} openAll={openAll} depth={depth + 1} />
       </details>
@@ -79,7 +93,11 @@ function DirContents({ dir, reviewed, openAll, depth }: { dir: FileTreeDir; revi
         const p = progressOf(file.unitIds, reviewed);
         return (
           <li key={file.fileId}>
-            <RailLink target={`f-${file.index}`}>{name}</RailLink> <span className="badge">{file.kind}</span> <Counts done={p.done} total={p.total} />
+            <Row>
+              <RailLink target={`f-${file.index}`} label={name} />
+              <span className="badge">{file.kind}</span>
+              <Counts done={p.done} total={p.total} />
+            </Row>
           </li>
         );
       })}
@@ -105,7 +123,10 @@ export function CategoryRail({ model, reviewed }: RailProps) {
           <li key={cls}>
             <details open>
               <summary>
-                <RailLink target={`c-${cls}`}>{CLASS_TITLES[cls]}</RailLink> <Counts done={p.done} total={p.total} />
+                <Row>
+                  <RailLink target={`c-${cls}`} label={CLASS_TITLES[cls]} />
+                  <Counts done={p.done} total={p.total} />
+                </Row>
               </summary>
               <ul>
                 {files.map((f) => {
@@ -115,7 +136,10 @@ export function CategoryRail({ model, reviewed }: RailProps) {
                   );
                   return (
                     <li key={f.fileId}>
-                      <RailLink target={`c-${cls}-${f.index}`}>{f.shownPath}</RailLink> <Counts done={fp.done} total={fp.total} />
+                      <Row>
+                        <RailLink target={`c-${cls}-${f.index}`} label={f.shownPath} />
+                        <Counts done={fp.done} total={fp.total} />
+                      </Row>
                     </li>
                   );
                 })}

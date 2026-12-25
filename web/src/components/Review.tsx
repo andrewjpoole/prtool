@@ -1,12 +1,15 @@
+import type { CSSProperties } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { describeError, postReview } from '../lib/api';
 import { commandFor, type Command } from '../lib/keys';
 import { applyMark, buildModel, nextUnreviewed, progressOf, resolveScope, rollback } from '../lib/model';
+import { clampWidth, initialCollapsed, KEY_COLLAPSED, KEY_WIDTH, KEY_WRAP, parseFlag, parseWidth, readPref, writePref } from '../lib/prefs';
 import { buildQuery, parseQuery, type ViewName } from '../lib/query';
 import type { Scope, StoryPayload, StoryRef } from '../lib/types';
 import { ActionsContext, type Actions } from './context';
 import { Header } from './Header';
 import { Help } from './Help';
+import { RailResizer } from './RailResizer';
 import { CategoryRail, FilesRail, StoryRail } from './Rails';
 import { CategoryView, FilesView, StoryView, type ViewProps } from './views';
 
@@ -33,6 +36,34 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
 
   const [{ view, hide }, setViewState] = useState(() => parseQuery(window.location.search));
   const [helpOpen, setHelpOpen] = useState(false);
+
+  // Tree panel preferences (local to this browser; never anything from the story).
+  const [railCollapsed, setRailCollapsed] = useState(() => initialCollapsed(readPref(KEY_COLLAPSED), window.innerWidth));
+  const [railWidth, setRailWidth] = useState(() => parseWidth(readPref(KEY_WIDTH), window.innerWidth));
+  const [resizing, setResizing] = useState(false);
+  const toggleRail = useCallback(() => {
+    setRailCollapsed((c) => {
+      writePref(KEY_COLLAPSED, c ? '0' : '1');
+      return !c;
+    });
+  }, []);
+  const changeRailWidth = useCallback((w: number, commit: boolean) => {
+    setRailWidth(w);
+    if (commit) writePref(KEY_WIDTH, String(w));
+  }, []);
+  // A shrinking window can leave the rail wider than its limit.
+  useEffect(() => {
+    const onResize = () => setRailWidth((w) => clampWidth(w, window.innerWidth));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const [wrap, setWrap] = useState(() => parseFlag(readPref(KEY_WRAP)) ?? false);
+  const toggleWrap = useCallback(() => {
+    setWrap((w) => {
+      writePref(KEY_WRAP, w ? '0' : '1');
+      return !w;
+    });
+  }, []);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const focusIndex = useRef(0);
 
@@ -187,6 +218,8 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
         return go(at >= 0 ? at + 1 : focusKey ? focusIndex.current : 0);
       case 'prev':
         return go(at >= 0 ? at - 1 : focusKey ? focusIndex.current - 1 : 0);
+      case 'rail':
+        return toggleRail();
       case 'hide':
         return setViewState((s) => ({ ...s, hide: !s.hide }));
       case 'view-story':
@@ -254,6 +287,10 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
         onHide={() => setViewState((s) => ({ ...s, hide: !s.hide }))}
         onAll={(to) => mark('all', 'all', to)}
         onHelp={() => setHelpOpen(true)}
+        railCollapsed={railCollapsed}
+        onRail={toggleRail}
+        wrap={wrap}
+        onWrap={toggleWrap}
       />
       {stale && (
         <div className="banner banner-warn" role="status">
@@ -269,12 +306,25 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
           </button>
         </div>
       ))}
-      <div className="layout">
-        <nav className="rail" aria-label={view === 'story' ? 'Groups' : view === 'files' ? 'Files' : 'Categories'}>
-          {view === 'story' && <StoryRail model={model} reviewed={reviewed} />}
-          {view === 'files' && <FilesRail model={model} reviewed={reviewed} />}
-          {view === 'cat' && <CategoryRail model={model} reviewed={reviewed} />}
-        </nav>
+      <div
+        className={`layout${railCollapsed ? ' rail-off' : ''}${resizing ? ' resizing' : ''}${wrap ? ' wrap' : ''}`}
+        style={{ '--rail-w': `${railWidth}px` } as CSSProperties}
+      >
+        {!railCollapsed && (
+          <div className="rail-wrap">
+            <nav key={view} className="rail" aria-label={view === 'story' ? 'Groups' : view === 'files' ? 'Files' : 'Categories'}>
+              {view === 'story' && <StoryRail model={model} reviewed={reviewed} />}
+              {view === 'files' && <FilesRail model={model} reviewed={reviewed} />}
+              {view === 'cat' && <CategoryRail model={model} reviewed={reviewed} />}
+            </nav>
+            <RailResizer width={railWidth} onChange={changeRailWidth} onDragging={setResizing} />
+          </div>
+        )}
+        {railCollapsed && (
+          <button type="button" className="rail-reopen" aria-label="Expand tree panel" title="Show tree (b)" onClick={toggleRail}>
+            ›
+          </button>
+        )}
         <main className="main" aria-label="Changes">
           {view === 'story' && <StoryView {...viewProps} />}
           {view === 'files' && <FilesView {...viewProps} />}

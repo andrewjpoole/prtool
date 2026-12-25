@@ -70,7 +70,8 @@ describe('scopes', () => {
       changes: [change('c1', 'u1')],
       groups: [group('a', 0, ['c1'], 'b'), group('b', 0, [], 'a'), group('c', 1, [], 'missing')],
     });
-    expect(mm.groupsInOrder.map((g) => g.group.id).sort()).toEqual(['c']);
+    expect(mm.groupsInOrder.map((g) => g.group.id).sort()).toEqual(['a', 'b', 'c']);
+    expect(mm.roots.map((g) => g.group.id).sort()).toEqual(['a', 'c']);
   });
 });
 

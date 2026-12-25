@@ -1,8 +1,9 @@
-import { memo, useMemo } from 'react';
-import { parseDiff, formatRange } from '../lib/diff';
+import { memo } from 'react';
+import { formatRange } from '../lib/diff';
 import { CLASS_ORDER, changeRank, shownPath } from '../lib/model';
 import type { Change, Unit } from '../lib/types';
 import { useActions } from './context';
+import { DiffView } from './DiffView';
 import { Markdown } from './Markdown';
 import { MarkButton } from './MarkButton';
 
@@ -20,19 +21,6 @@ function Chevron({ open }: { open: boolean }) {
     <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false" className={open ? 'chev open' : 'chev'}>
       <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" />
     </svg>
-  );
-}
-
-function DiffText({ text, isHunk }: { text: string; isHunk: boolean }) {
-  const lines = useMemo(() => parseDiff(text, isHunk), [text, isHunk]);
-  return (
-    <pre className="diff" tabIndex={0} aria-label="Diff">
-      {lines.map((l, i) => (
-        <span key={i} className={`l l-${l.kind}`}>
-          {l.text}
-        </span>
-      ))}
-    </pre>
   );
 }
 
@@ -96,7 +84,7 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
               Part of this hunk: {selection.map((r) => `${r.side} ${r.startLine}-${r.endLine}`).join(', ')}
             </p>
           )}
-          <DiffText text={unit.text} isHunk={isHunk} />
+          <DiffView unit={unit} />
         </div>
       )}
     </article>

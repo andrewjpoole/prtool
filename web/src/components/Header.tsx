@@ -15,6 +15,10 @@ interface Props {
   onHide: () => void;
   onAll: (to: boolean) => void;
   onHelp: () => void;
+  railCollapsed: boolean;
+  onRail: () => void;
+  wrap: boolean;
+  onWrap: () => void;
 }
 
 const TABS: { view: ViewName; label: string }[] = [
@@ -23,7 +27,7 @@ const TABS: { view: ViewName; label: string }[] = [
   { view: 'cat', label: 'Category' },
 ];
 
-export const Header = forwardRef<HTMLElement, Props>(function Header({ story, done, total, view, hide, onView, onHide, onAll, onHelp }, ref) {
+export const Header = forwardRef<HTMLElement, Props>(function Header({ story, done, total, view, hide, onView, onHide, onAll, onHelp, railCollapsed, onRail, wrap, onWrap }, ref) {
   const pct = percent(done, total);
   const complete = total > 0 && done === total;
   const { pr, producer } = story;
@@ -56,6 +60,12 @@ export const Header = forwardRef<HTMLElement, Props>(function Header({ story, do
         </div>
         <button type="button" className="toggle-btn" aria-pressed={hide} onClick={onHide}>
           Hide reviewed
+        </button>
+        <button type="button" className="toggle-btn" aria-pressed={wrap} onClick={onWrap}>
+          Wrap lines
+        </button>
+        <button type="button" onClick={onRail} title="Hide or show the tree panel (b)">
+          {railCollapsed ? 'Show tree' : 'Hide tree'}
         </button>
         <button type="button" onClick={() => onAll(!complete)} disabled={total === 0}>
           {complete ? 'Unmark everything' : 'Mark everything reviewed'}

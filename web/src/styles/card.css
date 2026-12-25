@@ -103,11 +103,46 @@
 }
 
 .l {
-  display: block;
+  display: flex;
   min-height: 1.4em;
-  padding: 0 10px;
-  white-space: pre;
   min-width: max-content;
+}
+
+.wrap .l {
+  min-width: 0;
+}
+
+.gut,
+.mk {
+  flex: none;
+  user-select: none;
+  -webkit-user-select: none;
+  text-align: right;
+  color: var(--mut);
+}
+
+.gut {
+  width: 4ch;
+  padding: 0 6px 0 0;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.mk {
+  width: 2ch;
+  text-align: center;
+}
+
+.code {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 10px 0 2px;
+  white-space: pre;
+}
+
+.wrap .code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .l-add {
@@ -123,6 +158,13 @@
   color: var(--mut);
 }
 
-.l-meta {
+.l-hunk .code,
+.l-noeol .code,
+.l-meta .code {
   color: var(--mut);
+  padding-left: 10px;
+}
+
+.l-noeol .code {
+  font-style: italic;
 }

@@ -117,8 +117,26 @@
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(240px, 22vw) minmax(0, 1fr);
+  grid-template-columns: var(--rail-w, 320px) minmax(0, 1fr);
   align-items: start;
+}
+
+.layout.rail-off {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.layout.resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+
+.rail-reopen {
+  position: fixed;
+  left: 0;
+  top: calc(var(--header-h) + 8px);
+  z-index: 5;
+  border-radius: 0 6px 6px 0;
+  padding: 2px 8px;
 }
 
 .main {
