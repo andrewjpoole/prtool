@@ -163,8 +163,9 @@ internal sealed partial class StoryServer : IDisposable
         string path = request.Url?.AbsolutePath ?? "/";
         Match reviewRoute = ApiReviewPath().Match(path);
         Match editRoute = ApiEditPath().Match(path);
+        Match previewRoute = ApiEditPreviewPath().Match(path);
         bool isPost = request.HttpMethod == "POST";
-        if (!(request.HttpMethod is "GET" or "HEAD") && !(isPost && (reviewRoute.Success || editRoute.Success)))
+        if (!(request.HttpMethod is "GET" or "HEAD") && !(isPost && (reviewRoute.Success || editRoute.Success || previewRoute.Success)))
         {
             context.Response.AddHeader("Allow", "GET, HEAD");
             Respond(context, 405, Text, "method not allowed");
@@ -198,7 +199,7 @@ internal sealed partial class StoryServer : IDisposable
         bool head = request.HttpMethod == "HEAD";
         if (isPost)
         {
-            if (editRoute.Success)
+            if (editRoute.Success || previewRoute.Success)
             {
                 if (OperatingSystem.IsWindows())
                 {
@@ -206,7 +207,7 @@ internal sealed partial class StoryServer : IDisposable
                 }
                 else
                 {
-                    HandleEdit(context, editRoute);
+                    HandleEdit(context, editRoute.Success ? editRoute : previewRoute, preview: previewRoute.Success);
                 }
             }
             else
@@ -408,9 +409,11 @@ internal sealed partial class StoryServer : IDisposable
     /// POST /api/edit/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;/&lt;file&gt;, body <c>{"ops":[...]}</c> (see <see cref="PrTooling.Core.Editing.StoryEditor"/>): applies group
     /// edits to a copy, validates the result against the snapshot and writes a NEW story file next to the input
     /// (<c>&lt;name&gt;.edit-N.json</c>); the input is never changed. Answers <c>{"file":"&lt;new name&gt;"}</c>, or 422 with the reason.
+    /// With <paramref name="preview"/> (POST /api/edit-preview/...) nothing is written and the answer is the edited story in the
+    /// shape of GET /api/story, so the viewer can show the result of a draft before it is applied.
     /// </summary>
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-    private void HandleEdit(HttpListenerContext context, Match match)
+    private void HandleEdit(HttpListenerContext context, Match match, bool preview)
     {
         if (!TryReadPostBody(context, MaxEditBodyBytes, out string body))
         {
@@ -444,7 +447,7 @@ internal sealed partial class StoryServer : IDisposable
         }
 
         string directory = Path.GetDirectoryName(storyFile)!;
-        if (file.Length > MaxEditableNameLength || Directory.EnumerateFiles(directory, "*.edit-*.json").Count() >= MaxEditFiles)
+        if (!preview && (file.Length > MaxEditableNameLength || Directory.EnumerateFiles(directory, "*.edit-*.json").Count() >= MaxEditFiles))
         {
             Respond(context, 422, Json, StoryApi.ErrorJson("refused", message: "this story's name is too long to edit, or it already has too many edited copies"));
             return;
@@ -453,7 +456,7 @@ internal sealed partial class StoryServer : IDisposable
         StoryEditCommand.Outcome outcome;
         try
         {
-            outcome = StoryEditCommand.Execute(_host, storyFile, snapshot, operations, outPath: null);
+            outcome = StoryEditCommand.Execute(_host, storyFile, snapshot, operations, outPath: null, dryRun: preview);
         }
         catch (Exception ex) when (ex is AuthoringInputException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SnapshotException)
         {
@@ -461,9 +464,24 @@ internal sealed partial class StoryServer : IDisposable
             return;
         }
 
-        if (outcome.Target is null)
+        if (outcome.Error is not null)
         {
             Respond(context, 422, Json, StoryApi.ErrorJson("refused", outcome.Violations, outcome.Error));
+            return;
+        }
+
+        if (preview)
+        {
+            StoryRenderCommand.Loaded edited = StoryRenderCommand.LoadBytes(_host, outcome.Bytes!, snapshot, $"fixtures/raw/{owner}/{repo}/{number}");
+            if (edited.Value is not { } prepared)
+            {
+                Respond(context, 422, Json, StoryApi.ErrorJson("refused", message: "the edited story could not be shown"));
+                return;
+            }
+
+            var scopes = new ReviewScopes(prepared.Story, prepared.Units);
+            ReviewProgressStore.State state = _progress.Load(owner, repo, number, prepared.Fingerprint, scopes.Contains);
+            Respond(context, 200, Json, StoryApi.StoryJson(prepared, state.Reviewed, state.Stale));
             return;
         }
 
@@ -615,6 +633,9 @@ internal sealed partial class StoryServer : IDisposable
 
     [GeneratedRegex(@"^/api/edit/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
     private static partial Regex ApiEditPath();
+
+    [GeneratedRegex(@"^/api/edit-preview/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
+    private static partial Regex ApiEditPreviewPath();
 
     [GeneratedRegex(@"^/api/review/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
     private static partial Regex ApiReviewPath();

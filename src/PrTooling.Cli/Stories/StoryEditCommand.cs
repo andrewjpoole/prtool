@@ -112,17 +112,17 @@ internal static class StoryEditCommand
     /// (one line, no story content), <see cref="ExitCode"/> and, for a validation refusal, the validator's
     /// <see cref="Violations"/> (positions and codes only).
     /// </summary>
-    internal sealed record Outcome(string? Target, string? Note, string? Error, int ExitCode, IReadOnlyList<string> Violations)
+    internal sealed record Outcome(string? Target, string? Note, string? Error, int ExitCode, IReadOnlyList<string> Violations, byte[]? Bytes = null)
     {
         public static Outcome Refused(string error, int exitCode = InvalidExitCode, IReadOnlyList<string>? violations = null) => new(null, null, error, exitCode, violations ?? []);
     }
 
     /// <summary>
     /// Shared by the command and the viewer server: validates the input story, applies the operations, validates the result against
-    /// the snapshot, and writes a new owner-only file (never an overwrite). Paths are absolute.
+    /// the snapshot, and writes a new owner-only file (never an overwrite). Paths are absolute. With <c>dryRun</c> nothing is written and the validated bytes are returned.
     /// </summary>
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-    internal static Outcome Execute(CliHost host, string storyPath, string snapshotPath, JsonNode? operations, string? outPath)
+    internal static Outcome Execute(CliHost host, string storyPath, string snapshotPath, JsonNode? operations, string? outPath, bool dryRun = false)
     {
         FileInfo storyInfo = new(storyPath);
         if (!storyInfo.Exists || storyInfo.Length > ValidateCommand.MaxDocumentBytes)
@@ -152,6 +152,14 @@ internal static class StoryEditCommand
             return Refused(after, "the edited story is not valid, so nothing was written.");
         }
 
+        (int moved, int reworded) = Summarise(current, edited.Story);
+        string note = $"note: {edited.Story.Groups.Count} group(s), {edited.Story.Changes.Count} change(s) ({moved} moved to another group, {reworded} with a new class, reason or tags); all hunks still covered. The input story was not changed.";
+        if (dryRun)
+        {
+            // Nothing is written; the validated bytes go back to the caller (the viewer's preview).
+            return new Outcome(null, note, null, 0, [], bytes);
+        }
+
         string? refusal = null;
         string? target = ChooseTarget(storyPath, outPath, m => refusal = m);
         if (target is null)
@@ -160,13 +168,7 @@ internal static class StoryEditCommand
         }
 
         Write(target, bytes);
-        (int moved, int reworded) = Summarise(current, edited.Story);
-        return new Outcome(
-            target,
-            $"note: {edited.Story.Groups.Count} group(s), {edited.Story.Changes.Count} change(s) ({moved} moved to another group, {reworded} with a new class, reason or tags); all hunks still covered. The input story was not changed.",
-            null,
-            0,
-            []);
+        return new Outcome(target, note, null, 0, [], bytes);
     }
 
     private static Outcome Refused(ValidationResult result, string message) =>

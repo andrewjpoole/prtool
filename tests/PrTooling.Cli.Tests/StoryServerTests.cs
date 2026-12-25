@@ -663,4 +663,41 @@ public sealed class StoryServerTests : IDisposable
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.Empty(EditedFiles());
     }
+
+    private const string PreviewApiUrl = "/api/edit-preview/example-org/example-repo/42/story.json";
+
+    [Fact]
+    public async Task A_preview_answers_the_edited_story_without_writing_anything_and_keeps_review_progress()
+    {
+        string cookie = await LoginAsync();
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(cookie, Mark("hunk", "h1-4f018df856fca1c3"))).StatusCode);
+
+        HttpResponseMessage response = await PostAsync(cookie, """{"ops":[{"op":"updateGroup","id":"g0","title":"Previewed title"},{"op":"createGroup","title":"Fresh","changeIds":["c6"]}]}""", PreviewApiUrl);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        JsonNode story = await JsonAsync(response);
+        Assert.Contains(story["groups"]!.AsArray(), g => g!["title"]!.GetValue<string>() == "Previewed title");
+        JsonNode fresh = Assert.Single(story["groups"]!.AsArray(), g => g!["title"]!.GetValue<string>() == "Fresh")!;
+        Assert.Equal("c6", Assert.Single(fresh["changeIds"]!.AsArray())!.GetValue<string>());
+        Assert.Equal(1, Reviewed(story));
+        Assert.Empty(EditedFiles());
+
+        // The same ops applied for real give the same generated group id as the preview showed.
+        HttpResponseMessage applied = await PostAsync(cookie, """{"ops":[{"op":"updateGroup","id":"g0","title":"Previewed title"},{"op":"createGroup","title":"Fresh","changeIds":["c6"]}]}""", EditApiUrl);
+        JsonNode real = await JsonAsync(await GetAsync("/api/story/example-org/example-repo/42/" + (await JsonAsync(applied))["file"]!.GetValue<string>(), cookie));
+        Assert.Equal(fresh["id"]!.GetValue<string>(), Assert.Single(real["groups"]!.AsArray(), g => g!["title"]!.GetValue<string>() == "Fresh")!["id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_refused_preview_answers_422_and_the_preview_has_the_same_guards()
+    {
+        string cookie = await LoginAsync();
+        const string Good = """{"ops":[{"op":"reclassify","changeIds":["c1"],"class":"trivial"}]}""";
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostAsync(cookie, """{"ops":[{"op":"deleteGroup","id":"nope"}]}""", PreviewApiUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, Good, PreviewApiUrl, origin: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync("prtool=wrong", Good, PreviewApiUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await PostAsync(cookie, Good, PreviewApiUrl, contentType: "text/plain")).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await PostAsync(cookie, Good + new string(' ', 70000), PreviewApiUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(cookie, Good, "/api/edit-preview/example-org/example-repo/42/missing.json")).StatusCode);
+        Assert.Empty(EditedFiles());
+    }
 }
