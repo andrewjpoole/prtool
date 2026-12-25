@@ -190,7 +190,7 @@ public sealed class StoryServerTests : IDisposable
     }
 
     [Fact]
-    public async Task Only_get_and_head_are_allowed_except_the_one_review_post()
+    public async Task Only_get_and_head_are_allowed_except_the_review_and_edit_posts()
     {
         string cookie = await LoginAsync();
 
@@ -575,5 +575,92 @@ public sealed class StoryServerTests : IDisposable
         Assert.Equal(0, await ServeCommand.RunAsync(empty.Host(new FakeProcessRunner()), 0, _tree.SolutionRoot, running, stderr, cancel.Token));
         Assert.Contains("http://127.0.0.1:", running.ToString(), StringComparison.Ordinal);
         Assert.Contains("saved locally", running.ToString(), StringComparison.Ordinal);
+    }
+
+    // ---- group editing ----
+
+    private const string EditApiUrl = "/api/edit/example-org/example-repo/42/story.json";
+
+    private string[] EditedFiles() => [.. Directory.GetFiles(Path.Combine(_stories, "example-org", "example-repo", "42"), "story.edit-*.json").Select(Path.GetFileName).Order(StringComparer.Ordinal)!];
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task An_edit_writes_a_new_story_that_is_listed_and_served_and_leaves_the_input_unchanged()
+    {
+        string cookie = await LoginAsync();
+        string before = File.ReadAllText(Path.Combine(_stories, "example-org", "example-repo", "42", "story.json"));
+        HttpResponseMessage response = await PostAsync(cookie, """{"ops":[{"op":"updateGroup","id":"g0","title":"Renamed from the UI"}]}""", EditApiUrl);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        JsonNode result = await JsonAsync(response);
+        Assert.Equal("story.edit-1.json", result["file"]!.GetValue<string>());
+        Assert.Equal(before, File.ReadAllText(Path.Combine(_stories, "example-org", "example-repo", "42", "story.json")));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(_stories, "example-org", "example-repo", "42", "story.edit-1.json")));
+
+        JsonNode listing = await JsonAsync(await GetAsync("/api/stories", cookie));
+        Assert.Contains(listing["stories"]!.AsArray(), s => s!["file"]!.GetValue<string>() == "story.edit-1.json");
+        JsonNode served = await JsonAsync(await GetAsync("/api/story/example-org/example-repo/42/story.edit-1.json", cookie));
+        Assert.Contains(served["groups"]!.AsArray(), g => g!["title"]!.GetValue<string>() == "Renamed from the UI");
+
+        // Editing the edit continues the numbering.
+        HttpResponseMessage again = await PostAsync(cookie, """{"ops":[{"op":"reclassify","changeIds":["c1"],"class":"trivial"}]}""", "/api/edit/example-org/example-repo/42/story.edit-1.json");
+        Assert.Equal("story.edit-2.json", (await JsonAsync(again))["file"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_refused_edit_answers_422_with_the_reason_and_writes_nothing()
+    {
+        string cookie = await LoginAsync();
+        HttpResponseMessage refused = await PostAsync(cookie, """{"ops":[{"op":"moveChanges","changeIds":["nope"],"to":"g1"}]}""", EditApiUrl);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        JsonNode body = await JsonAsync(refused);
+        Assert.Equal("refused", body["error"]!.GetValue<string>());
+        Assert.Contains("does not exist", body["message"]!.GetValue<string>());
+        Assert.Empty(EditedFiles());
+    }
+
+    [Theory]
+    [InlineData("""{"ops":[]}""")]
+    [InlineData("""{"ops":{"op":"x"}}""")]
+    [InlineData("""{"ops":[1]}""")]
+    [InlineData("""{"ops":[{"op":"reclassify","changeIds":["c1"],"class":"trivial"}],"out":"/tmp/x.json"}""")]
+    [InlineData("""[{"op":"reclassify"}]""")]
+    [InlineData("not json")]
+    public async Task Malformed_edit_bodies_are_refused_and_write_nothing(string body)
+    {
+        string cookie = await LoginAsync();
+        HttpResponseMessage response = await PostAsync(cookie, body, EditApiUrl);
+        Assert.True(response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity, response.StatusCode.ToString());
+        Assert.Empty(EditedFiles());
+    }
+
+    [Fact]
+    public async Task The_edit_post_has_the_same_guards_as_the_review_post()
+    {
+        string cookie = await LoginAsync();
+        const string Good = """{"ops":[{"op":"reclassify","changeIds":["c1"],"class":"trivial"}]}""";
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync("prtool=wrong", Good, EditApiUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, Good, EditApiUrl, origin: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, Good, EditApiUrl, origin: "https://evil.example")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, Good, EditApiUrl, origin: "null")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, Good, EditApiUrl, site: "cross-site")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await PostAsync(cookie, Good, EditApiUrl, contentType: "text/plain")).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await PostAsync(cookie, Good + new string(' ', 70000), EditApiUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(cookie, Good, "/api/edit/example-org/example-repo/42/missing.json")).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await GetAsync(EditApiUrl, cookie, method: HttpMethod.Put)).StatusCode);
+        Assert.Empty(EditedFiles());
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(cookie, Good, EditApiUrl)).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_edit_that_would_leave_the_story_invalid_is_refused_by_the_validator()
+    {
+        // The example's tour points at group g0; deleting it with no target is refused by the editor, and a
+        // comment link to a deleted group is caught only by the validator.
+        string cookie = await LoginAsync();
+        HttpResponseMessage response = await PostAsync(cookie, """{"ops":[{"op":"deleteGroup","id":"g0"}]}""", EditApiUrl);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Empty(EditedFiles());
     }
 }

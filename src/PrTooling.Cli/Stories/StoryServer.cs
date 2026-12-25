@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using PrTooling.Cli.Authoring;
+using PrTooling.Store;
 
 namespace PrTooling.Cli.Stories;
 
@@ -36,6 +38,9 @@ internal sealed partial class StoryServer : IDisposable
     private const string FramePolicy = "; frame-ancestors 'none'";
     private const string CookieName = "prtool";
     private const int MaxBodyBytes = 8192;
+    private const int MaxEditBodyBytes = 64 * 1024;
+    private const int MaxEditableNameLength = 100;
+    private const int MaxEditFiles = 200;
     private const long MaxAssetBytes = 16L * 1024 * 1024;
     private const string Json = "application/json; charset=utf-8";
     private const string Text = "text/plain; charset=utf-8";
@@ -157,8 +162,9 @@ internal sealed partial class StoryServer : IDisposable
 
         string path = request.Url?.AbsolutePath ?? "/";
         Match reviewRoute = ApiReviewPath().Match(path);
+        Match editRoute = ApiEditPath().Match(path);
         bool isPost = request.HttpMethod == "POST";
-        if (!(request.HttpMethod is "GET" or "HEAD") && !(isPost && reviewRoute.Success))
+        if (!(request.HttpMethod is "GET" or "HEAD") && !(isPost && (reviewRoute.Success || editRoute.Success)))
         {
             context.Response.AddHeader("Allow", "GET, HEAD");
             Respond(context, 405, Text, "method not allowed");
@@ -192,7 +198,22 @@ internal sealed partial class StoryServer : IDisposable
         bool head = request.HttpMethod == "HEAD";
         if (isPost)
         {
-            HandleReview(context, reviewRoute);
+            if (editRoute.Success)
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    Respond(context, 501, Json, StoryApi.ErrorJson("unsupported"));
+                }
+                else
+                {
+                    HandleEdit(context, editRoute);
+                }
+            }
+            else
+            {
+                HandleReview(context, reviewRoute);
+            }
+
             return;
         }
 
@@ -281,30 +302,9 @@ internal sealed partial class StoryServer : IDisposable
     /// </summary>
     private void HandleReview(HttpListenerContext context, Match match)
     {
-        HttpListenerRequest request = context.Request;
-        string? site = request.Headers["Sec-Fetch-Site"];
-        if (request.Headers["Origin"] is null || (site is not null && site != "same-origin"))
+        if (!TryReadPostBody(context, MaxBodyBytes, out string body))
         {
-            Respond(context, 403, Text, "forbidden");
             return;
-        }
-
-        if (!(request.ContentType ?? string.Empty).StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
-        {
-            Respond(context, 415, Text, "unsupported media type");
-            return;
-        }
-
-        if (request.ContentLength64 is < 0 or > MaxBodyBytes)
-        {
-            Respond(context, 413, Text, "bad request size");
-            return;
-        }
-
-        string body;
-        using (var reader = new StreamReader(request.InputStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 1024, leaveOpen: true))
-        {
-            body = reader.ReadToEnd();
         }
 
         string scope = string.Empty;
@@ -370,6 +370,104 @@ internal sealed partial class StoryServer : IDisposable
 
         _progress.Save(owner, repo, number, prepared.Story["prRef"]!, prepared.Fingerprint, reviewed, _host.Clock.GetUtcNow());
         Respond(context, 200, Json, StoryApi.ReviewedJson(reviewed, scopes.All.Count));
+    }
+
+    /// <summary>
+    /// The checks every POST passes: our Origin must be present (never "null"; the Origin value itself was checked in Handle),
+    /// same-origin fetch metadata, JSON content type and a bounded body. Answers the refusal itself and returns false.
+    /// </summary>
+    private static bool TryReadPostBody(HttpListenerContext context, int maxBytes, out string body)
+    {
+        body = string.Empty;
+        HttpListenerRequest request = context.Request;
+        string? site = request.Headers["Sec-Fetch-Site"];
+        if (request.Headers["Origin"] is null || (site is not null && site != "same-origin"))
+        {
+            Respond(context, 403, Text, "forbidden");
+            return false;
+        }
+
+        if (!(request.ContentType ?? string.Empty).StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
+        {
+            Respond(context, 415, Text, "unsupported media type");
+            return false;
+        }
+
+        if (request.ContentLength64 is < 0 or > int.MaxValue || request.ContentLength64 > maxBytes)
+        {
+            Respond(context, 413, Text, "bad request size");
+            return false;
+        }
+
+        using var reader = new StreamReader(request.InputStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 1024, leaveOpen: true);
+        body = reader.ReadToEnd();
+        return true;
+    }
+
+    /// <summary>
+    /// POST /api/edit/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;/&lt;file&gt;, body <c>{"ops":[...]}</c> (see <see cref="PrTooling.Core.Editing.StoryEditor"/>): applies group
+    /// edits to a copy, validates the result against the snapshot and writes a NEW story file next to the input
+    /// (<c>&lt;name&gt;.edit-N.json</c>); the input is never changed. Answers <c>{"file":"&lt;new name&gt;"}</c>, or 422 with the reason.
+    /// </summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private void HandleEdit(HttpListenerContext context, Match match)
+    {
+        if (!TryReadPostBody(context, MaxEditBodyBytes, out string body))
+        {
+            return;
+        }
+
+        JsonNode? operations;
+        try
+        {
+            if (JsonNode.Parse(body) is not JsonObject fields || fields.Count != 1 || fields["ops"] is not JsonArray array)
+            {
+                throw new System.Text.Json.JsonException("shape");
+            }
+
+            operations = array;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            Respond(context, 400, Json, StoryApi.ErrorJson("bad-request"));
+            return;
+        }
+
+        string owner = match.Groups["o"].Value;
+        string repo = match.Groups["r"].Value;
+        string number = match.Groups["n"].Value;
+        string file = match.Groups["f"].Value;
+        if (!TryPaths(owner, repo, number, file, out string storyFile, out string snapshot))
+        {
+            Respond(context, 404, Json, StoryApi.ErrorJson("not-found"));
+            return;
+        }
+
+        string directory = Path.GetDirectoryName(storyFile)!;
+        if (file.Length > MaxEditableNameLength || Directory.EnumerateFiles(directory, "*.edit-*.json").Count() >= MaxEditFiles)
+        {
+            Respond(context, 422, Json, StoryApi.ErrorJson("refused", message: "this story's name is too long to edit, or it already has too many edited copies"));
+            return;
+        }
+
+        StoryEditCommand.Outcome outcome;
+        try
+        {
+            outcome = StoryEditCommand.Execute(_host, storyFile, snapshot, operations, outPath: null);
+        }
+        catch (Exception ex) when (ex is AuthoringInputException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SnapshotException)
+        {
+            Respond(context, 422, Json, StoryApi.ErrorJson("refused", message: "the story could not be edited"));
+            return;
+        }
+
+        if (outcome.Target is null)
+        {
+            Respond(context, 422, Json, StoryApi.ErrorJson("refused", outcome.Violations, outcome.Error));
+            return;
+        }
+
+        Respond(context, 200, Json, new JsonObject { ["file"] = Path.GetFileName(outcome.Target), ["note"] = outcome.Note }.ToJsonString());
     }
 
     private bool TryPaths(string owner, string repo, string number, string file, out string storyFile, out string snapshot)
@@ -514,6 +612,9 @@ internal sealed partial class StoryServer : IDisposable
 
     [GeneratedRegex(@"^/api/story/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
     private static partial Regex ApiStoryPath();
+
+    [GeneratedRegex(@"^/api/edit/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
+    private static partial Regex ApiEditPath();
 
     [GeneratedRegex(@"^/api/review/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
     private static partial Regex ApiReviewPath();

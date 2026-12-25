@@ -66,29 +66,17 @@ internal static class StoryEditCommand
         try
         {
             string storyPath = Absolute(host, storyArgument);
-            string opsPath = Absolute(host, opsArgument);
-            FileInfo storyInfo = new(storyPath);
-            FileInfo opsInfo = new(opsPath);
-            if (!storyInfo.Exists || storyInfo.Length > ValidateCommand.MaxDocumentBytes || !opsInfo.Exists || opsInfo.Length > MaxOpsBytes)
+            FileInfo opsInfo = new(Absolute(host, opsArgument));
+            if (!opsInfo.Exists || opsInfo.Length > MaxOpsBytes)
             {
-                error.WriteLine("error: the story or the operations file is not a readable file within the size cap.");
+                error.WriteLine("error: the operations file is not a readable file within the size cap.");
                 return UsageExitCode;
-            }
-
-            byte[] storyBytes = File.ReadAllBytes(storyPath);
-            AuthoringInput input = AuthoringInput.Open(host, Absolute(host, snapshotArgument));
-            Func<Side, string, ReadOnlyMemory<byte>?> files = (side, path) => input.Reader.TryReadFile(side, path);
-
-            ValidationResult before = StoryValidator.Instance.Validate(storyBytes, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));
-            if (!before.IsValid)
-            {
-                return Refuse(output, error, before, "the input story is not valid; fix it before editing.");
             }
 
             JsonNode? operations;
             try
             {
-                operations = JsonNode.Parse(File.ReadAllBytes(opsPath));
+                operations = JsonNode.Parse(File.ReadAllBytes(opsInfo.FullName));
             }
             catch (JsonException)
             {
@@ -96,32 +84,20 @@ internal static class StoryEditCommand
                 return UsageExitCode;
             }
 
-            PrStory current = PrToolJson.ReadPrStory(storyBytes);
-            StoryEditor.Result edited = StoryEditor.Apply(current, operations);
-            if (edited.Story is null)
+            Outcome outcome = Execute(host, storyPath, Absolute(host, snapshotArgument), operations, outArgument is null ? null : Absolute(host, outArgument));
+            foreach (string violation in outcome.Violations)
             {
-                error.WriteLine(edited.Error);
-                error.WriteLine("nothing was written.");
-                return InvalidExitCode;
+                output.WriteLine(violation);
             }
 
-            byte[] bytes = PrToolJson.WriteCanonical(edited.Story);
-            ValidationResult after = StoryValidator.Instance.Validate(bytes, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));
-            if (!after.IsValid)
+            if (outcome.Error is not null)
             {
-                return Refuse(output, error, after, "the edited story is not valid, so nothing was written.");
+                error.WriteLine(outcome.Error);
+                return outcome.ExitCode;
             }
 
-            string? target = ChooseTarget(host, storyPath, outArgument, error);
-            if (target is null)
-            {
-                return UsageExitCode;
-            }
-
-            Write(target, bytes);
-            output.WriteLine(target);
-            (int moved, int reworded) = Summarise(current, edited.Story);
-            error.WriteLine($"note: {edited.Story.Groups.Count} group(s), {edited.Story.Changes.Count} change(s) ({moved} moved to another group, {reworded} with a new class, reason or tags); all hunks still covered. The input story was not changed.");
+            output.WriteLine(outcome.Target);
+            error.WriteLine(outcome.Note);
             return 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or SnapshotException or AuthoringInputException)
@@ -130,6 +106,71 @@ internal static class StoryEditCommand
             return UsageExitCode;
         }
     }
+
+    /// <summary>
+    /// The result of <see cref="Execute"/>: <see cref="Target"/> and <see cref="Note"/> on success, otherwise <see cref="Error"/>
+    /// (one line, no story content), <see cref="ExitCode"/> and, for a validation refusal, the validator's
+    /// <see cref="Violations"/> (positions and codes only).
+    /// </summary>
+    internal sealed record Outcome(string? Target, string? Note, string? Error, int ExitCode, IReadOnlyList<string> Violations)
+    {
+        public static Outcome Refused(string error, int exitCode = InvalidExitCode, IReadOnlyList<string>? violations = null) => new(null, null, error, exitCode, violations ?? []);
+    }
+
+    /// <summary>
+    /// Shared by the command and the viewer server: validates the input story, applies the operations, validates the result against
+    /// the snapshot, and writes a new owner-only file (never an overwrite). Paths are absolute.
+    /// </summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    internal static Outcome Execute(CliHost host, string storyPath, string snapshotPath, JsonNode? operations, string? outPath)
+    {
+        FileInfo storyInfo = new(storyPath);
+        if (!storyInfo.Exists || storyInfo.Length > ValidateCommand.MaxDocumentBytes)
+        {
+            return Outcome.Refused("error: the story is not a readable file within the size cap.", UsageExitCode);
+        }
+
+        byte[] storyBytes = File.ReadAllBytes(storyPath);
+        AuthoringInput input = AuthoringInput.Open(host, snapshotPath);
+        ValidationResult before = StoryValidator.Instance.Validate(storyBytes, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));
+        if (!before.IsValid)
+        {
+            return Refused(before, "the input story is not valid; fix it before editing.");
+        }
+
+        PrStory current = PrToolJson.ReadPrStory(storyBytes);
+        StoryEditor.Result edited = StoryEditor.Apply(current, operations);
+        if (edited.Story is null)
+        {
+            return Outcome.Refused(edited.Error + " (nothing was written)");
+        }
+
+        byte[] bytes = PrToolJson.WriteCanonical(edited.Story);
+        ValidationResult after = StoryValidator.Instance.Validate(bytes, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));
+        if (!after.IsValid)
+        {
+            return Refused(after, "the edited story is not valid, so nothing was written.");
+        }
+
+        string? refusal = null;
+        string? target = ChooseTarget(storyPath, outPath, m => refusal = m);
+        if (target is null)
+        {
+            return Outcome.Refused(refusal!, UsageExitCode);
+        }
+
+        Write(target, bytes);
+        (int moved, int reworded) = Summarise(current, edited.Story);
+        return new Outcome(
+            target,
+            $"note: {edited.Story.Groups.Count} group(s), {edited.Story.Changes.Count} change(s) ({moved} moved to another group, {reworded} with a new class, reason or tags); all hunks still covered. The input story was not changed.",
+            null,
+            0,
+            []);
+    }
+
+    private static Outcome Refused(ValidationResult result, string message) =>
+        Outcome.Refused($"{result.Violations.Count} violation(s): {message}", InvalidExitCode, [.. result.Violations.Select(v => v.ToString())]);
 
     private static (int Moved, int Reworded) Summarise(PrStory before, PrStory after)
     {
@@ -160,23 +201,12 @@ internal static class StoryEditCommand
         return (moved, reworded);
     }
 
-    private static int Refuse(TextWriter output, TextWriter error, ValidationResult result, string message)
-    {
-        foreach (Violation v in result.Violations)
-        {
-            output.WriteLine(v.ToString());
-        }
-
-        error.WriteLine($"{result.Violations.Count} violation(s): {message}");
-        return InvalidExitCode;
-    }
-
-    private static string? ChooseTarget(CliHost host, string storyPath, string? outArgument, TextWriter error)
+    private static string? ChooseTarget(string storyPath, string? outPath, Action<string> refuse)
     {
         string target;
-        if (outArgument is not null)
+        if (outPath is not null)
         {
-            target = Absolute(host, outArgument);
+            target = outPath;
         }
         else
         {
@@ -193,7 +223,7 @@ internal static class StoryEditCommand
 
         if (string.Equals(target, storyPath, StringComparison.Ordinal) || File.Exists(target) || new FileInfo(target).LinkTarget is not null)
         {
-            error.WriteLine("error: refused: the output already exists (or is the input); an edit never overwrites a file. Give a new --out.");
+            refuse("error: refused: the output already exists (or is the input); an edit never overwrites a file. Give a new --out.");
             return null;
         }
 
