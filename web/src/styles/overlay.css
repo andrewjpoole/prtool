@@ -1,0 +1,50 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(0 0 0 / 0.4);
+  display: grid;
+  place-items: center;
+}
+
+.dialog {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 20px 16px;
+  width: min(520px, 92vw);
+}
+
+.dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.dialog h2 {
+  font-size: 16px;
+  margin: 0;
+}
+
+.keys > div {
+  display: flex;
+  gap: 12px;
+  padding: 3px 0;
+}
+
+.keys dt {
+  flex: 0 0 90px;
+}
+
+.keys dd {
+  margin: 0;
+}
+
+kbd {
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 5px;
+  background: var(--rail);
+}

@@ -1,0 +1,56 @@
+.rail {
+  position: sticky;
+  top: var(--header-h);
+  height: calc(100vh - var(--header-h));
+  overflow: auto;
+  background: var(--rail);
+  border-right: 1px solid var(--line);
+  padding: 8px 12px;
+  overflow-anchor: none;
+}
+
+.rail ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 12px;
+}
+
+.rail > ul {
+  padding-left: 0;
+}
+
+.rail li {
+  margin: 3px 0;
+}
+
+.rail details > ul {
+  margin-left: 4px;
+  border-left: 1px solid var(--line);
+}
+
+.rail summary {
+  cursor: pointer;
+}
+
+.rail .dir {
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.rail .badge {
+  margin-left: 2px;
+}
+
+.rail-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.rail-link:hover {
+  color: var(--acc);
+  text-decoration: underline;
+}

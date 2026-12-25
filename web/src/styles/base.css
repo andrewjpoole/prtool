@@ -1,0 +1,219 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fff;
+  --fg: #1f2328;
+  --mut: #59636e;
+  --line: #d1d9e0;
+  --rail: #f6f8fa;
+  --add: #e6ffec;
+  --del: #ffebe9;
+  --hunk: #ddf4ff;
+  --acc: #0969da;
+  --acc-fg: #fff;
+  --ok: #1a7f37;
+  --bad: #cf222e;
+  --warn-bg: #fff8c5;
+  --warn-line: #d4a72c;
+  --err-bg: #ffebe9;
+  --err-line: #ff8182;
+  --trivial-bg: #eaeef2;
+  --trivial-fg: #424a53;
+  --supporting-bg: #ddf4ff;
+  --supporting-fg: #0550ae;
+  --significant-bg: #fff1e5;
+  --significant-fg: #953800;
+  --header-h: 96px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --fg: #e6edf3;
+    --mut: #9198a1;
+    --line: #30363d;
+    --rail: #151b23;
+    --add: #12261e;
+    --del: #2d1517;
+    --hunk: #102a43;
+    --acc: #4493f8;
+    --acc-fg: #0d1117;
+    --ok: #3fb950;
+    --bad: #ff7b72;
+    --warn-bg: #3b2e00;
+    --warn-line: #9e6a03;
+    --err-bg: #3d1214;
+    --err-line: #a5282e;
+    --trivial-bg: #30363d;
+    --trivial-fg: #c9d1d9;
+    --supporting-bg: #102a43;
+    --supporting-fg: #79c0ff;
+    --significant-bg: #3d2300;
+    --significant-fg: #ffa657;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* The app keeps the reader's place itself when cards collapse (see Review.tsx). */
+  overflow-anchor: none;
+  scroll-padding-top: calc(var(--header-h) + 8px);
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  line-height: 1.25;
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--mono);
+}
+
+a {
+  color: var(--acc);
+}
+
+button {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--acc);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button[aria-pressed='true'].toggle-btn,
+.seg button[aria-pressed='true'] {
+  background: var(--acc);
+  color: var(--acc-fg);
+  border-color: var(--acc);
+}
+
+:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+}
+
+.muted {
+  color: var(--mut);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.page-message {
+  max-width: 760px;
+  margin: 32px auto;
+  padding: 0 16px;
+}
+
+.story-list {
+  padding-left: 18px;
+}
+
+.notice {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 14px 10px;
+}
+
+.notice-error {
+  background: var(--err-bg);
+  border-color: var(--err-line);
+}
+
+.banner {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.banner-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-line);
+}
+
+.banner-error {
+  background: var(--err-bg);
+  border-color: var(--err-line);
+}
+
+.badge,
+.tag {
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 7px;
+  color: var(--mut);
+  white-space: nowrap;
+}
+
+.n {
+  color: var(--mut);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.n-done {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.cls {
+  font-size: 11px;
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.cls.trivial {
+  background: var(--trivial-bg);
+  color: var(--trivial-fg);
+}
+
+.cls.supporting {
+  background: var(--supporting-bg);
+  color: var(--supporting-fg);
+}
+
+.cls.significant {
+  background: var(--significant-bg);
+  color: var(--significant-fg);
+}

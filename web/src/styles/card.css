@@ -1,0 +1,128 @@
+.card {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line);
+  border-radius: 6px;
+  margin: 6px 0;
+  background: var(--bg);
+  scroll-margin-top: calc(var(--header-h) + 8px);
+  /* Skip rendering work for cards far from the viewport on big PRs. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+  outline: none;
+}
+
+.card.open {
+  contain-intrinsic-size: auto 260px;
+}
+
+.card.reviewed {
+  border-left-color: var(--ok);
+}
+
+.card.reviewed .card-head {
+  opacity: 0.8;
+}
+
+.card.focused {
+  border-color: var(--acc);
+  border-left-color: var(--acc);
+  box-shadow: inset 0 0 0 1px var(--acc);
+}
+
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  background: var(--rail);
+  border-radius: 5px;
+}
+
+.card .path,
+.file .path,
+.cat-file-head.path {
+  font: 12px var(--mono);
+  word-break: break-all;
+}
+
+.chev {
+  transition: transform 0.1s;
+}
+
+.chev.open {
+  transform: rotate(90deg);
+}
+
+.icon-btn[aria-expanded] {
+  border-color: transparent;
+  background: transparent;
+}
+
+.rng {
+  font: 11px var(--mono);
+  color: var(--mut);
+}
+
+.cnt b {
+  font: 11px var(--mono);
+}
+
+.p {
+  color: var(--ok);
+}
+
+.m {
+  color: var(--bad);
+}
+
+.mark-on {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.card-body {
+  padding: 2px 0 4px;
+}
+
+.card-body .reason,
+.selection {
+  margin: 4px 10px;
+  color: var(--mut);
+}
+
+.selection {
+  font-size: 12px;
+}
+
+.diff {
+  margin: 0;
+  padding: 4px 0;
+  overflow-x: auto;
+  font: 12px/1.4 var(--mono);
+}
+
+.l {
+  display: block;
+  min-height: 1.4em;
+  padding: 0 10px;
+  white-space: pre;
+  min-width: max-content;
+}
+
+.l-add {
+  background: var(--add);
+}
+
+.l-del {
+  background: var(--del);
+}
+
+.l-hunk {
+  background: var(--hunk);
+  color: var(--mut);
+}
+
+.l-meta {
+  color: var(--mut);
+}

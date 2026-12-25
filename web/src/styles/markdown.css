@@ -1,0 +1,44 @@
+.md p {
+  margin: 4px 0;
+}
+
+.md ul,
+.md ol {
+  margin: 4px 0;
+  padding-left: 22px;
+}
+
+.md code {
+  font-size: 12px;
+  background: var(--rail);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.md pre.code {
+  font: 12px/1.4 var(--mono);
+  background: var(--rail);
+  padding: 8px;
+  border-radius: 6px;
+  overflow: auto;
+  white-space: pre;
+}
+
+.md blockquote {
+  margin: 4px 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--line);
+  color: var(--mut);
+}
+
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: 8px 0 2px;
+  font-size: 14px;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
