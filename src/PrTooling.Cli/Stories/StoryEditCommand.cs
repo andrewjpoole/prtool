@@ -1,0 +1,182 @@
+using System.CommandLine;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using PrTooling.Cli.Authoring;
+using PrTooling.Core.Editing;
+using PrTooling.Core.Json;
+using PrTooling.Core.Model;
+using PrTooling.Core.Validation;
+using PrTooling.Store;
+
+namespace PrTooling.Cli.Stories;
+
+/// <summary>
+/// <c>prtool story edit --story &lt;file&gt; --snapshot &lt;dir&gt; --ops &lt;file&gt; [--out &lt;file&gt;]</c>: applies a list of
+/// group and metadata edit operations (<see cref="StoryEditor"/>) to a valid story and writes a NEW story file. The input
+/// is never changed and an existing file is never overwritten; the default output is the next free
+/// <c>&lt;story&gt;.edit-N.json</c> next to the input. The result is validated against the snapshot (which includes full
+/// hunk coverage) before anything is written, so an edit can never produce an invalid or less-covering story.
+/// Exit codes: 0 written, 1 the input or the edited story is not valid or an operation was refused, 2 usage or I/O error.
+/// </summary>
+internal static class StoryEditCommand
+{
+    public const string Name = "edit";
+    public const int InvalidExitCode = 1;
+    public const int UsageExitCode = 2;
+    private const long MaxOpsBytes = 1024 * 1024;
+    private const UnixFileMode OwnerReadWrite = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+    public static Command Create(CliHost host)
+    {
+        var story = new Option<string?>("--story") { Description = "PrStory JSON file to edit (not modified)." };
+        var snapshot = new Option<string?>("--snapshot") { Description = "Snapshot directory (fixtures/raw/<owner>/<repo>/<n>). Only the author-visible partition is read." };
+        var ops = new Option<string?>("--ops") { Description = "JSON file holding an array of edit operations." };
+        var outFile = new Option<string?>("--out") { Description = "New story file to write; must not exist. Default: <story>.edit-N.json." };
+        var command = new Command(Name, "Apply group/metadata edit operations to a valid story and write a new, validated story. Exit 0 written, 1 refused or not valid, 2 usage or I/O error.");
+        command.Options.Add(story);
+        command.Options.Add(snapshot);
+        command.Options.Add(ops);
+        command.Options.Add(outFile);
+        command.SetAction(parseResult => Run(
+            host,
+            parseResult.GetValue(story),
+            parseResult.GetValue(snapshot),
+            parseResult.GetValue(ops),
+            parseResult.GetValue(outFile),
+            parseResult.InvocationConfiguration.Output,
+            parseResult.InvocationConfiguration.Error));
+        return command;
+    }
+
+    internal static int Run(CliHost host, string? storyArgument, string? snapshotArgument, string? opsArgument, string? outArgument, TextWriter output, TextWriter error)
+    {
+        if (string.IsNullOrEmpty(storyArgument) || string.IsNullOrEmpty(snapshotArgument) || string.IsNullOrEmpty(opsArgument))
+        {
+            error.WriteLine("error: --story <file>, --snapshot <dir> and --ops <file> are required.");
+            error.WriteLine("usage: prtool story edit --story <file> --snapshot <dir> --ops <file> [--out <file>]");
+            return UsageExitCode;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            error.WriteLine("error: story edit supports macOS and Linux only (owner-only file modes).");
+            return UsageExitCode;
+        }
+
+        try
+        {
+            string storyPath = Absolute(host, storyArgument);
+            string opsPath = Absolute(host, opsArgument);
+            FileInfo storyInfo = new(storyPath);
+            FileInfo opsInfo = new(opsPath);
+            if (!storyInfo.Exists || storyInfo.Length > ValidateCommand.MaxDocumentBytes || !opsInfo.Exists || opsInfo.Length > MaxOpsBytes)
+            {
+                error.WriteLine("error: the story or the operations file is not a readable file within the size cap.");
+                return UsageExitCode;
+            }
+
+            byte[] storyBytes = File.ReadAllBytes(storyPath);
+            AuthoringInput input = AuthoringInput.Open(host, Absolute(host, snapshotArgument));
+            Func<Side, string, ReadOnlyMemory<byte>?> files = (side, path) => input.Reader.TryReadFile(side, path);
+
+            ValidationResult before = StoryValidator.Instance.Validate(storyBytes, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));
+            if (!before.IsValid)
+            {
+                return Refuse(output, error, before, "the input story is not valid; fix it before editing.");
+            }
+
+            JsonNode? operations;
+            try
+            {
+                operations = JsonNode.Parse(File.ReadAllBytes(opsPath));
+            }
+            catch (JsonException)
+            {
+                error.WriteLine("error: the operations file is not valid JSON.");
+                return UsageExitCode;
+            }
+
+            PrStory current = PrToolJson.ReadPrStory(storyBytes);
+            StoryEditor.Result edited = StoryEditor.Apply(current, operations);
+            if (edited.Story is null)
+            {
+                error.WriteLine(edited.Error);
+                error.WriteLine("nothing was written.");
+                return InvalidExitCode;
+            }
+
+            byte[] bytes = PrToolJson.WriteCanonical(edited.Story);
+            ValidationResult after = StoryValidator.Instance.Validate(bytes, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));
+            if (!after.IsValid)
+            {
+                return Refuse(output, error, after, "the edited story is not valid, so nothing was written.");
+            }
+
+            string? target = ChooseTarget(host, storyPath, outArgument, error);
+            if (target is null)
+            {
+                return UsageExitCode;
+            }
+
+            Write(target, bytes);
+            output.WriteLine(target);
+            error.WriteLine($"note: {edited.Story.Groups.Count} group(s), {edited.Story.Changes.Count} change(s); all hunks still covered. The input story was not changed.");
+            return 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or SnapshotException or AuthoringInputException)
+        {
+            error.WriteLine($"error: {ex.GetType().Name} editing the story.");
+            return UsageExitCode;
+        }
+    }
+
+    private static int Refuse(TextWriter output, TextWriter error, ValidationResult result, string message)
+    {
+        foreach (Violation v in result.Violations)
+        {
+            output.WriteLine(v.ToString());
+        }
+
+        error.WriteLine($"{result.Violations.Count} violation(s): {message}");
+        return InvalidExitCode;
+    }
+
+    private static string? ChooseTarget(CliHost host, string storyPath, string? outArgument, TextWriter error)
+    {
+        string target;
+        if (outArgument is not null)
+        {
+            target = Absolute(host, outArgument);
+        }
+        else
+        {
+            string stem = Path.Combine(Path.GetDirectoryName(storyPath)!, Path.GetFileNameWithoutExtension(storyPath));
+            int n = 1;
+            do
+            {
+                target = $"{stem}.edit-{n++}.json";
+            }
+            while (File.Exists(target) || new FileInfo(target).LinkTarget is not null);
+        }
+
+        if (string.Equals(target, storyPath, StringComparison.Ordinal) || File.Exists(target) || new FileInfo(target).LinkTarget is not null)
+        {
+            error.WriteLine("error: refused: the output already exists (or is the input); an edit never overwrites a file. Give a new --out.");
+            return null;
+        }
+
+        return target;
+    }
+
+    private static string Absolute(CliHost host, string path) =>
+        Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(path, host.CurrentDirectory());
+
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static void Write(string target, byte[] bytes)
+    {
+        // CreateNew: fails if the file appeared meanwhile; owner-only at creation.
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, UnixCreateMode = OwnerReadWrite };
+        using var stream = new FileStream(target, options);
+        stream.Write(bytes);
+    }
+}
