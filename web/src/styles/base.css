@@ -5,8 +5,8 @@
   --mut: #59636e;
   --line: #d1d9e0;
   --rail: #f6f8fa;
-  --add: #e6ffec;
-  --del: #ffebe9;
+  --add: #f2fbf4;
+  --del: #fff3f2;
   --hunk: #ddf4ff;
   --acc: #0969da;
   --acc-fg: #fff;
@@ -33,8 +33,8 @@
     --mut: #9198a1;
     --line: #30363d;
     --rail: #151b23;
-    --add: #12261e;
-    --del: #2d1517;
+    --add: #0f1d17;
+    --del: #241315;
     --hunk: #102a43;
     --acc: #4493f8;
     --acc-fg: #0d1117;

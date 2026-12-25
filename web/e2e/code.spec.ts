@@ -1,13 +1,11 @@
 import { expect, openStory, STORY, test } from './fixtures';
 import { makeStory, routeStory } from './synthetic';
 
-test('a C# card is highlighted with classes, and copying excludes the gutters', async ({ app: page }) => {
+test('a C# card is highlighted, and copying excludes the gutters', async ({ app: page }) => {
   await openStory(page);
   const diff = page.locator('.diff[data-highlighted="true"]').first();
   await expect(diff).toBeVisible();
-  await expect(diff.locator('.hljs-keyword').first()).toBeVisible();
-  const color = await diff.locator('.hljs-keyword').first().evaluate((el) => getComputedStyle(el).color);
-  expect(color).not.toBe(await diff.evaluate((el) => getComputedStyle(el).color));
+  await expect(diff.locator('.tok').first()).toBeVisible();
 
   const { copied, code } = await diff.evaluate((pre) => {
     const range = document.createRange();
@@ -26,6 +24,46 @@ test('a C# card is highlighted with classes, and copying excludes the gutters', 
   expect(copied).not.toMatch(/^\s*\d+\s*$/m);
   // markers are not selectable either
   expect(await diff.locator('.mk').first().evaluate((el) => getComputedStyle(el).userSelect)).toBe('none');
+});
+
+const colour = (loc: import('@playwright/test').Locator) => loc.evaluate((el) => getComputedStyle(el).color);
+
+async function csharpCard(page: import('@playwright/test').Page) {
+  await routeStory(page, makeStory(3));
+  await page.goto(STORY);
+  const diff = page.locator('.diff[data-highlighted="true"]').first();
+  await expect(diff).toBeVisible();
+  return diff;
+}
+
+test('C# doc comments are comment-coloured throughout; keywords and types differ', async ({ app: page }) => {
+  const diff = await csharpCard(page);
+  const doc = diff.locator('.l', { hasText: 'Finds an executable' }).first().locator('.code');
+  const slashes = doc.locator('.tok', { hasText: '///' }).first();
+  const sentence = doc.locator('.tok', { hasText: 'Finds an executable on PATH.' }).first();
+  const comment = await colour(slashes);
+  expect(await colour(sentence)).toBe(comment);
+  const sig = diff.locator('.l', { hasText: 'RunAsync' }).first().locator('.code');
+  const keyword = await colour(sig.locator('.tok', { hasText: /^public$/ }).first());
+  expect(keyword).not.toBe(comment);
+  const plain = await diff.evaluate((el) => getComputedStyle(el).color);
+  const list = await colour(sig.locator('.tok', { hasText: /^List$/ }).first());
+  expect(list).not.toBe(plain);
+  expect(list).not.toBe(keyword);
+  // the colours come from custom properties, not inline colour declarations
+  expect(await slashes.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--l'))).toMatch(/^#[0-9a-f]{3,8}$/i);
+  expect(await slashes.evaluate((el) => (el as HTMLElement).style.color)).toBe('');
+});
+
+test('dark mode switches the token colours', async ({ app: page }) => {
+  const diff = await csharpCard(page);
+  const kw = diff.locator('.tok', { hasText: /^public$/ }).first();
+  const light = await colour(kw);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const dark = await colour(kw);
+  expect(dark).not.toBe(light);
+  await page.emulateMedia({ colorScheme: 'light' });
+  expect(await colour(kw)).toBe(light);
 });
 
 test('gutters show old and new numbers from the hunk header', async ({ app: page }) => {

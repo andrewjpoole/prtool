@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { highlightHunk } from './highlight';
 import { canHighlight, MAX_HIGHLIGHT_LINE_LENGTH, MAX_HIGHLIGHT_LINES, parseHunk, splitStreams } from './hunk';
 import { languageFor, languageForUnit } from './language';
-import { parseHighlighted } from './tokens';
 
 describe('language', () => {
   it.each([
-    ['a/b/C.cs', 'csharp'], ['x.ts', 'typescript'], ['x.TSX', 'typescript'], ['x.mts', 'typescript'], ['x.jsx', 'javascript'], ['x.cjs', 'javascript'],
-    ['a.jsonc', 'json'], ['a.yml', 'yaml'], ['A.csproj', 'xml'], ['Directory.Build.props', 'xml'], ['x.slnx', 'xml'], ['a.svg', 'xml'], ['web.config', 'xml'],
-    ['README.md', 'markdown'], ['run.zsh', 'bash'], ['x.ps1', 'powershell'], ['q.sql', 'sql'], ['s.css', 'css'], ['a.py', 'python'], ['m.go', 'go'],
-    ['A.java', 'java'], ['lib.rs', 'rust'], ['a.toml', 'ini'], ['.editorconfig', 'ini'], ['Dockerfile', 'dockerfile'], ['sub/dockerfile', 'dockerfile'], ['x.patch', 'diff'],
+    ['a/b/C.cs', 'csharp'], ['x.razor', 'razor'], ['x.cshtml', 'razor'], ['x.ts', 'typescript'], ['x.MTS', 'typescript'], ['x.tsx', 'tsx'],
+    ['x.jsx', 'jsx'], ['x.cjs', 'javascript'], ['a.json', 'json'], ['a.jsonc', 'jsonc'], ['a.yml', 'yaml'], ['A.csproj', 'xml'],
+    ['Directory.Build.props', 'xml'], ['x.slnx', 'xml'], ['a.svg', 'xml'], ['web.config', 'xml'], ['a.html', 'html'], ['a.htm', 'html'],
+    ['README.md', 'markdown'], ['run.zsh', 'shellscript'], ['x.ps1', 'powershell'], ['q.sql', 'sql'], ['s.css', 'css'], ['s.scss', 'scss'],
+    ['a.py', 'python'], ['m.go', 'go'], ['A.java', 'java'], ['lib.rs', 'rust'], ['a.toml', 'toml'], ['a.ini', 'ini'], ['.editorconfig', 'ini'],
+    ['Dockerfile', 'docker'], ['sub/dockerfile', 'docker'], ['main.tf', 'terraform'], ['x.bicep', 'bicep'], ['x.patch', 'diff'],
+    ['a.gql', 'graphql'], ['a.graphql', 'graphql'], ['a.kt', 'kotlin'], ['a.cc', 'cpp'], ['a.h', 'cpp'], ['a.hpp', 'cpp'], ['a.c', 'c'],
+    ['a.rb', 'ruby'], ['a.php', 'php'], ['a.swift', 'swift'], ['a.lua', 'lua'], ['a.proto', 'proto'],
   ])('%s -> %s', (path, lang) => expect(languageFor(path)).toBe(lang));
 
   it('is null for unknown, extensionless and prototype-ish names', () => {
@@ -80,69 +83,13 @@ describe('streams', () => {
   });
 
   it('maps tokens from the right stream', () => {
-    // A fake highlighter that marks the first character class by stream content.
-    const run = (code: string) => code.split('\n').map((l) => `<span class="hljs-keyword">${l}</span>`).join('\n');
+    const run = (code: string) => code.split('\n').map((l) => [{ content: l, variants: { light: { color: '#cf222e' }, dark: { color: '#ff7b72' } } }]);
     const out = highlightHunk(lines, 'csharp', run)!;
     expect(out[0]).toBeNull();
     expect(out.slice(1).map((t) => t![0]!.text)).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('falls back to plain text when the highlighter changes the line count', () => {
-    expect(highlightHunk(lines, 'csharp', () => 'one line')).toBeNull();
-  });
-});
-
-describe('highlight html parser', () => {
-  const texts = (html: string) => parseHighlighted(html).map((l) => l.map((s) => s.text).join(''));
-
-  it('reads spans and decodes only the known entities', () => {
-    const l = parseHighlighted('<span class="hljs-keyword">if</span> (a &lt; b &amp;&amp; &quot;x&quot; &#x27;y&#x27; &gt; &bogus; &amp;lt;)');
-    expect(l[0]![0]).toEqual({ text: 'if', cls: 'hljs-keyword' });
-    expect(texts('x &lt;b&gt; &bogus; &amp;lt;')).toEqual(['x <b> &bogus; &lt;']);
-  });
-
-  it('keeps a span that crosses lines open on every line', () => {
-    const l = parseHighlighted('a <span class="hljs-comment">/* one\ntwo\n</span>three <span class="hljs-string">"x"</span>');
-    expect(l).toHaveLength(3);
-    expect(l[0]).toEqual([{ text: 'a ', cls: '' }, { text: '/* one', cls: 'hljs-comment' }]);
-    expect(l[1]).toEqual([{ text: 'two', cls: 'hljs-comment' }]);
-    expect(l[2]).toEqual([{ text: 'three ', cls: '' }, { text: '"x"', cls: 'hljs-string' }]);
-  });
-
-  it('handles nested spans: the innermost class wins and the outer resumes', () => {
-    const l = parseHighlighted('<span class="hljs-string">"a<span class="hljs-subst">${b}</span>c"</span>');
-    expect(l[0]!.map((s) => s.cls)).toEqual(['hljs-string', 'hljs-subst', 'hljs-string']);
-  });
-
-  it('accepts hljs sub-scope classes', () => {
-    expect(parseHighlighted('<span class="hljs-title function_">f</span>')[0]![0]!.cls).toBe('hljs-title function_');
-  });
-
-  it.each([
-    '<img src=x onerror=alert(1)>',
-    '<script>alert(1)</script>',
-    '<span class="x" onclick="alert(1)">t</span>',
-    '<span class="hljs-keyword" style="x">t</span>',
-    '<span class="evil">t</span>',
-    '<span class="hljs-keyword evil onclick">t</span>',
-    '<span class=hljs-keyword>t</span>',
-    '<a href="javascript:alert(1)">t</a>',
-    '</span></span>unmatched',
-    '<span class="hljs-keyword',
-    '<<span class="hljs-keyword">x</span>',
-  ])('shows hostile or unknown markup as literal text: %s', (html) => {
-    const lines = parseHighlighted(html);
-    const all = lines.flat();
-    // Only valid hljs classes can ever appear, and the markup characters survive as text.
-    for (const s of all) expect(s.cls === '' || /^hljs-[a-z_-]+( [a-z_]+)*$/.test(s.cls)).toBe(true);
-    const text = lines.map((l) => l.map((s) => s.text).join('')).join('\n');
-    if (html.startsWith('<img') || html.startsWith('<script') || html.startsWith('<a ')) expect(text).toContain('<');
-    expect(text).not.toContain('&lt;img');
-    if (html.includes('onclick="alert')) expect(text).toContain('onclick="alert(1)"');
-  });
-
-  it('never treats an entity-encoded tag as a tag', () => {
-    const l = parseHighlighted('&lt;span class=&quot;hljs-keyword&quot;&gt;x&lt;/span&gt;');
-    expect(l[0]).toEqual([{ text: '<span class="hljs-keyword">x</span>', cls: '' }]);
+    expect(highlightHunk(lines, 'csharp', () => [[{ content: 'x', variants: {} }]])).toBeNull();
   });
 });

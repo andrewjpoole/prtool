@@ -6,7 +6,7 @@ import './styles/layout.css';
 import './styles/rail.css';
 import './styles/card.css';
 import './styles/markdown.css';
-import './styles/highlight.css';
+import './styles/tokens.css';
 import './styles/overlay.css';
 
 const root = document.getElementById('root');

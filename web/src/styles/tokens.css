@@ -1,0 +1,23 @@
+/* Token colours come from Shiki's github-light / github-dark themes as per-token custom properties (--l, --d),
+   set through the style prop (CSSOM, allowed under style-src 'self'). */
+.tok {
+  color: var(--l);
+}
+
+@media (prefers-color-scheme: dark) {
+  .tok {
+    color: var(--d, var(--l));
+  }
+}
+
+.tok-i {
+  font-style: italic;
+}
+
+.tok-b {
+  font-weight: 600;
+}
+
+.tok-u {
+  text-decoration: underline;
+}

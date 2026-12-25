@@ -1,85 +1,67 @@
 /**
- * Turns highlight.js HTML into per-line token segments without touching the DOM or innerHTML.
- * Only `<span class="hljs-...">`, `</span>` and text (with a few entities) are understood; every other
- * piece of markup is kept as literal text, so hostile or unexpected input can only ever show as text.
+ * Shiki tokens -> render-ready segments. Token text is only ever data for a React text child (never HTML), and colours
+ * are checked against a strict hex pattern before they reach a style custom property.
  */
+
+export const FS_ITALIC = 1;
+export const FS_BOLD = 2;
+export const FS_UNDERLINE = 4;
 
 export interface Segment {
   text: string;
-  /** The innermost highlight class list (e.g. "hljs-keyword"), or '' for plain text. */
-  cls: string;
+  /** Colour for the light and dark themes (#rgb, #rgba, #rrggbb, #rrggbbaa), when the theme sets one. */
+  light?: string;
+  dark?: string;
+  /** Bit flags: 1 italic, 2 bold, 4 underline. */
+  fs: number;
 }
 
 export type TokenLine = Segment[];
 
-const OPEN = /^<span class="([^"<>&]*)">/;
-const CLASS_OK = /^(hljs-[a-z_-]+|language-[A-Za-z0-9_-]+)$/;
-const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'", '&#39;': "'" };
-
-function decode(text: string): string {
-  return text.replace(/&(?:amp|lt|gt|quot|#x27|#39);/g, (m) => ENTITIES[m] ?? m);
+/** The part of Shiki's ThemedToken (from codeToTokensWithThemes) that we use. */
+export interface ThemedLike {
+  content: string;
+  variants: Record<string, { color?: string; fontStyle?: number } | undefined>;
 }
 
-function validClasses(value: string): string | null {
-  const parts = value.split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return null;
-  // hljs may add sub-scope classes like "title function_"; accept those next to a valid hljs- class.
-  const ok = parts.every((p) => CLASS_OK.test(p) || /^[a-z_]+_{1,2}$/.test(p) || /^[a-z]+_?$/.test(p));
-  return ok && parts.some((p) => CLASS_OK.test(p)) ? parts.join(' ') : null;
+const HEX = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+export function safeColor(c: unknown): string | undefined {
+  return typeof c === 'string' && HEX.test(c) ? c : undefined;
 }
 
-export function parseHighlighted(html: string): TokenLine[] {
-  const lines: TokenLine[] = [[]];
-  const stack: string[] = [];
-  const emit = (text: string) => {
-    if (!text) return;
-    const cls = stack.length ? (stack[stack.length - 1] ?? '') : '';
-    const parts = text.split('\n');
-    parts.forEach((part, i) => {
-      if (i > 0) lines.push([]);
-      if (!part) return;
-      const line = lines[lines.length - 1]!;
-      const last = line[line.length - 1];
-      if (last && last.cls === cls) last.text += part;
-      else line.push({ text: part, cls });
-    });
-  };
-
-  let i = 0;
-  let literal = '';
-  const flush = () => {
-    if (literal) emit(decode(literal));
-    literal = '';
-  };
-  while (i < html.length) {
-    const ch = html[i];
-    if (ch === '<') {
-      const rest = html.slice(i);
-      const open = OPEN.exec(rest);
-      const cls = open ? validClasses(open[1] ?? '') : null;
-      if (open && cls) {
-        flush();
-        stack.push(cls);
-        i += open[0].length;
-        continue;
-      }
-      if (rest.startsWith('</span>') && stack.length > 0) {
-        flush();
-        stack.pop();
-        i += '</span>'.length;
-        continue;
-      }
-      // Any other tag-like text is shown as it is: literal text, not decoded or interpreted.
-      flush();
-      emit('<');
-      i += 1;
-      continue;
-    }
-    literal += ch;
-    i += 1;
+export function toSegments(line: readonly ThemedLike[]): TokenLine {
+  const out: TokenLine = [];
+  for (const t of line) {
+    if (!t.content) continue;
+    const light = t.variants['light'];
+    const dark = t.variants['dark'];
+    const fsRaw = light?.fontStyle ?? dark?.fontStyle ?? 0;
+    const seg: Segment = { text: t.content, fs: Number.isInteger(fsRaw) && fsRaw > 0 ? fsRaw & 7 : 0 };
+    const l = safeColor(light?.color);
+    const d = safeColor(dark?.color);
+    if (l) seg.light = l;
+    if (d) seg.dark = d;
+    out.push(seg);
   }
-  flush();
-  return lines;
+  return out;
 }
 
-export const plainLine = (code: string): TokenLine => (code ? [{ text: code, cls: '' }] : []);
+export const plainLine = (code: string): TokenLine => (code ? [{ text: code, fs: 0 }] : []);
+
+export function segmentClass(s: Segment): string {
+  let c = s.light || s.dark ? 'tok' : '';
+  if (s.fs & FS_ITALIC) c += ' tok-i';
+  if (s.fs & FS_BOLD) c += ' tok-b';
+  if (s.fs & FS_UNDERLINE) c += ' tok-u';
+  return c.trim();
+}
+
+/** CSS custom properties for a segment; only validated colours get in. */
+export function segmentVars(s: Segment): Record<string, string> | undefined {
+  if (!s.light && !s.dark) return undefined;
+  const v: Record<string, string> = {};
+  if (s.light) v['--l'] = s.light;
+  if (s.dark) v['--d'] = s.dark;
+  return v;
+}

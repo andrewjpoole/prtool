@@ -27,12 +27,14 @@ export function makeStory(n: number, opts: { longPaths?: boolean; groups?: numbe
       removed: 1,
       text: [
         `@@ -${start},4 +${start},5 @@ class Service${file}`,
-        '     public async Task<int> RunAsync(string name)',
-        '     {',
+        '     /// <summary>',
+        '     /// Finds an executable on PATH.',
+        '     /// </summary>',
+        '     public async Task<List<Widget>> RunAsync(string name)',
         '-        var x = "old";',
         '+        var x = "new";',
         '+        if (name == null) throw new ArgumentNullException(nameof(name)); // guard',
-        '         return await Task.FromResult(1);',
+        '         return await Task.FromResult(new List<Widget>());',
       ].join('\n') + '\n',
     });
     changes.push({ id: `c${i}`, hunkRef: `u${i}`, kind: 'modify', class: classes[i % 3], tags: [], reason: `Reason for change ${i}.` });

@@ -181,6 +181,14 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
     if (!el) return;
     el.scrollIntoView({ block: 'start' });
     el.focus({ preventScroll: true });
+    // Cards skipped by content-visibility get their real height as they are passed; align again so the target stays put.
+    let frames = 0;
+    const settle = () => {
+      if (!el.isConnected) return;
+      el.scrollIntoView({ block: 'start' });
+      if (++frames < 3) requestAnimationFrame(settle);
+    };
+    requestAnimationFrame(settle);
   }, []);
 
   const focusIn = useCallback((key: string) => setFocusKey(key), []);
