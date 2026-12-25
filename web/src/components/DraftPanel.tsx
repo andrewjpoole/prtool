@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { describeOp, type EditOp } from '../lib/edit';
-import type { Model } from '../lib/model';
+import type { DraftEntry, PreviewFailure } from '../lib/preview';
 
 export interface EditFailure {
   message: string;
@@ -8,16 +7,21 @@ export interface EditFailure {
 }
 
 interface Props {
-  model: Model;
-  draft: readonly EditOp[];
+  draft: readonly DraftEntry[];
   posting: boolean;
+  loading: boolean;
+  canApply: boolean;
+  /** The preview was refused or could not be fetched. */
+  previewFailure: PreviewFailure | null;
+  /** Applying was refused. */
   failure: EditFailure | null;
+  onRetry: () => void;
   onUndo: () => void;
   onDiscard: () => void;
   onApply: () => void;
 }
 
-export function DraftPanel({ model, draft, posting, failure, onUndo, onDiscard, onApply }: Props) {
+export function DraftPanel({ draft, posting, loading, canApply, previewFailure, failure, onRetry, onUndo, onDiscard, onApply }: Props) {
   const [open, setOpen] = useState(true);
   const n = draft.length;
   return (
@@ -29,14 +33,21 @@ export function DraftPanel({ model, draft, posting, failure, onUndo, onDiscard, 
       </button>
       {open && (
         <div className="draft-body">
-          <p className="muted draft-note">Edits apply when you press Apply; the result opens as a new story file.</p>
+          <p className="muted draft-note">
+            The page shows a preview of these edits. Edits apply when you press Apply; the result opens as a new story file.
+          </p>
+          {loading && (
+            <p className="muted draft-note" role="status">
+              Updating preview…
+            </p>
+          )}
           {n === 0 ? (
             <p className="muted">No edits queued. Use the ⋯ menus on groups, or select cards.</p>
           ) : (
             <ol className="draft-list">
               {draft.map((op, i) => (
                 <li key={i}>
-                  <span>{describeOp(op, model)}</span>
+                  <span>{op.text}</span>
                   {i === n - 1 && (
                     <button type="button" className="link-btn" aria-label="Remove last edit" onClick={onUndo} disabled={posting}>
                       Remove
@@ -45,6 +56,28 @@ export function DraftPanel({ model, draft, posting, failure, onUndo, onDiscard, 
                 </li>
               ))}
             </ol>
+          )}
+          {previewFailure && (
+            <div role="alert" className="notice notice-error draft-error">
+              <p>{previewFailure.message}</p>
+              {previewFailure.violations.length > 0 && (
+                <ul>
+                  {previewFailure.violations.map((v, i) => (
+                    <li key={i}>{v}</li>
+                  ))}
+                </ul>
+              )}
+              <p className="muted">
+                {previewFailure.kind === 'refused'
+                  ? 'The preview still shows your last good edits. Undo or discard the edit that broke it to apply.'
+                  : 'The preview could not be updated.'}
+              </p>
+              {previewFailure.kind === 'network' && (
+                <button type="button" onClick={onRetry}>
+                  Retry preview
+                </button>
+              )}
+            </div>
           )}
           {failure && (
             <div role="alert" className="notice notice-error draft-error">
@@ -67,7 +100,7 @@ export function DraftPanel({ model, draft, posting, failure, onUndo, onDiscard, 
               Discard all
             </button>
             <span className="spacer" />
-            <button type="button" className="primary" onClick={onApply} disabled={n === 0 || posting}>
+            <button type="button" className="primary" onClick={onApply} disabled={!canApply || posting}>
               {posting ? 'Applying…' : `Apply ${n} edit${n === 1 ? '' : 's'}`}
             </button>
           </div>

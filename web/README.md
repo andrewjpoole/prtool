@@ -41,9 +41,15 @@ Dev server with hot reload: `PRTOOL_ORIGIN=http://127.0.0.1:<port> npm run dev`,
 
 ## Editing groups
 
-Press `e` or use "Edit groups" in the header. Edit mode shows a "⋯" menu on every group (rename, move up/down, merge into, delete into, add child group), a checkbox and a class select on every card, an "Edit reason / tags" form, and a selection bar (move to group, new group from selection, reclassify, split from its group). Nothing is changed locally: each action queues one operation in the **Draft** panel (readable lines, "Undo last", "Discard all"). "Apply N edits" sends them in one `POST /api/edit/...` (`src/lib/edit.ts` builds the operations from fixed templates; ids come from the loaded story, free text only becomes titles, rationales and reasons). The server validates everything, writes a new story file (`story.edit-1.json`, the original is never changed) and the app opens it with a "Saved as ..." notice; review progress carries over. A refused edit shows the server's message and violations and keeps the draft. The draft is a list, not a preview: the tree changes only after Apply. Closing the page discards an unapplied draft.
+Press `e` or use "Edit groups" in the header. Edit mode shows a "⋯" menu on every group (rename, move up/down, merge into, delete into, add child group), a checkbox and a class select on every card, an "Edit reason / tags" form, and a selection bar (move to group, new group from selection, reclassify, split from its group).
 
-E2E tests copy the fixture tree to a temporary directory and serve that copy, so edits never touch `fixtures/synthetic/viewer`.
+Each action queues one operation in the **Draft** panel (readable lines, "Undo last", "Discard all"). The page shows a **preview** of the draft: after each change to the queue (debounced 150 ms) the app asks `POST /api/edit-preview/...` for the edited story and displays it, so the tree, headings and cards already reflect the edits. Only a response for the current queue is shown (a version number drops stale ones); while one loads the last good preview stays on screen with "Updating preview…". If the server refuses the queue, the message and violations show in the panel, the last good preview stays, and Apply is disabled until you undo or discard the op that broke it (a network error offers "Retry preview"). All controls work against the previewed story, so ops chain naturally. A banner says "Previewing N edits — not saved" with Apply / Discard shortcuts.
+
+While a draft exists, marking reviewed is off (marks go to the saved story): "Apply or discard your edits first". "Apply N edits" sends the ops to `POST /api/edit/...`, which writes a new story file (`story.edit-1.json`; the original is never changed), and the app opens it with a "Saved as ..." notice; review progress carries over. Operations are built from fixed templates in `src/lib/edit.ts`. Closing the page discards an unapplied draft.
+
+## Hide reviewed and scroll position
+
+Marking can remove or collapse cards above the viewport (Hide reviewed, group/class/all marks). Before each mark the app records the first visible card and its distance from the header (`src/lib/anchor.ts`). After React commits it scrolls so that card, or the one that took its place, is at the same distance again. It does not rely on CSS `overflow-anchor`.
 
 ## Keys
 

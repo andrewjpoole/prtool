@@ -1,4 +1,4 @@
-import { apiEditPath, apiReviewPath, apiStoryPath } from './route';
+import { apiEditPath, apiEditPreviewPath, apiReviewPath, apiStoryPath } from './route';
 import type { ReviewResponse, Scope, StoryPayload, StoryRef } from './types';
 
 export type ApiError =
@@ -85,6 +85,15 @@ export function postEdit(ref: StoryRef, ops: readonly unknown[]): Promise<ApiRes
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ops }),
+  });
+}
+
+export function postEditPreview(ref: StoryRef, ops: readonly unknown[], signal?: AbortSignal): Promise<ApiResult<StoryPayload>> {
+  return request(apiEditPreviewPath(ref), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ops }),
+    ...(signal ? { signal } : {}),
   });
 }
 

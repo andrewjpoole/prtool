@@ -62,14 +62,48 @@ export function makeStory(n: number, opts: { longPaths?: boolean; groups?: numbe
   };
 }
 
+type Story = ReturnType<typeof makeStory>;
+
+/** The unit ids a review POST touches, resolved like the server does (group scope includes child groups). */
+function unitsFor(story: Story, scope: string, key: string): string[] {
+  const units = story.units as { id: string; fileId: string }[];
+  const changes = story.changes as { id: string; hunkRef: string; class?: string }[];
+  const groups = story.groups as { id: string; parentId?: string; changeIds: string[] }[];
+  const rank = (c?: string) => (c === 'trivial' ? 0 : c === 'supporting' ? 1 : 2);
+  switch (scope) {
+    case 'hunk':
+      return [key];
+    case 'all':
+      return units.map((u) => u.id);
+    case 'file':
+      return units.filter((u) => u.fileId === key).map((u) => u.id);
+    case 'class': {
+      const want = ['trivial', 'supporting', 'significant'].indexOf(key);
+      return units.filter((u) => Math.max(...changes.filter((c) => c.hunkRef === u.id).map((c) => rank(c.class))) === want).map((u) => u.id);
+    }
+    case 'group': {
+      const ids = new Set<string>();
+      const walk = (id: string) => {
+        const g = groups.find((x) => x.id === id);
+        if (!g) return;
+        for (const cid of g.changeIds) ids.add(changes.find((c) => c.id === cid)!.hunkRef);
+        groups.filter((x) => x.parentId === id).forEach((x) => walk(x.id));
+      };
+      walk(key);
+      return [...ids];
+    }
+    default:
+      return [];
+  }
+}
+
 /** Serve a generated story for the story API; review POSTs are answered locally and nothing is saved. */
-export async function routeStory(page: Page, story: ReturnType<typeof makeStory>): Promise<void> {
+export async function routeStory(page: Page, story: Story): Promise<void> {
   const reviewed = new Set<string>();
   await page.route('**/api/story/**', (r) => r.fulfill({ json: { ...story, reviewed: [...reviewed] } }));
   await page.route('**/api/review/**', async (r) => {
     const body = r.request().postDataJSON() as { scope: string; key: string; to: boolean };
-    const ids = body.scope === 'hunk' ? [body.key] : body.scope === 'all' ? story.units.map((u) => (u as { id: string }).id) : [];
-    for (const id of ids) body.to ? reviewed.add(id) : reviewed.delete(id);
+    for (const id of unitsFor(story, body.scope, body.key)) body.to ? reviewed.add(id) : reviewed.delete(id);
     await r.fulfill({ json: { reviewed: [...reviewed], total: story.units.length } });
   });
 }

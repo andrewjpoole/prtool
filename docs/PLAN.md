@@ -58,7 +58,7 @@ Each gets a line in `docs/experiments/README.md`. Time-box each. Record failures
 - `prtool hunks --snapshot <dir> [--json] [--hunk <id>]`: the diff as units with stable ids, the agent's input.
 - `prtool coverage --story <file> --snapshot <dir> [--json]`: uncovered and double-covered hunks, from the validator.
 - `prtool story edit`: group and change-metadata edit operations (create, update, move, reorder, merge, split, delete, reclassify) over a valid story; writes a new validated file, never in place. See `docs/design/story-editing.md`.
-- `web/`: the viewer app (React, TypeScript, Vite; Playwright and Vitest tests). `prtool serve` serves its build from `web/dist` and a JSON API (`/api/stories`, `/api/story/...`, `POST /api/review/...`). Build with `cd web && npm ci && npm run build`. The app marks hunks, files, groups, categories or everything as reviewed with no reload, with keyboard review; the CSP is `script-src 'self'`. Code is syntax-highlighted with Shiki (JavaScript regex engine, no wasm; one lazy chunk per language and theme; colours via CSS custom properties, no inline styles), with line-number gutters and a wrap toggle; the left tree can be hidden (`b`) and resized. Edit mode (`e`) queues group edits (rename, reorder, merge, delete, move or split changes, reclassify) as a draft and applies them through `POST /api/edit`, which writes a new story file.
+- `web/`: the viewer app (React, TypeScript, Vite; Playwright and Vitest tests). `prtool serve` serves its build from `web/dist` and a JSON API (`/api/stories`, `/api/story/...`, `POST /api/review/...`). Build with `cd web && npm ci && npm run build`. The app marks hunks, files, groups, categories or everything as reviewed with no reload, with keyboard review; the CSP is `script-src 'self'`. Code is syntax-highlighted with Shiki (JavaScript regex engine, no wasm; one lazy chunk per language and theme; colours via CSS custom properties, no inline styles), with line-number gutters and a wrap toggle; the left tree can be hidden (`b`) and resized. Edit mode (`e`) queues group edits (rename, reorder, merge, delete, move or split changes, reclassify) as a draft and applies them through `POST /api/edit`, which writes a new story file. A draft is previewed live through `POST /api/edit-preview` (nothing is written until Apply). With Hide reviewed on, marking keeps the reading position.
 - `prtool serve [--port n] [--root dir]`: the viewer over HTTP on 127.0.0.1 only: a per-run login token (cookie), Host/Origin/fetch-metadata checks, and a CSP. Nothing leaves the machine. Review progress is local under `reviews/`; edits write new story files under `stories/`.
 - `prtool story render --story <file> --snapshot <dir>`: one self-contained HTML page of a valid story over the diff, with a story view and a files view. No script; local file only.
 - `prtool story path <owner/repo#n>`: creates and prints the owner-only `stories/` folder for the agent's `PrStory`.
@@ -67,9 +67,8 @@ Each gets a line in `docs/experiments/README.md`. Time-box each. Record failures
 ## Next, in order
 
 1. Exp 1 is recorded as passed (`docs/experiments/README.md`).
-2. Viewer polish: edit preview, hide-reviewed anchoring.
-3. Exp 2, change classification, scored against the human review comments in the evaluation-only partition.
-4. Shared story store (an Issue per PR) so a team reviews the same structure.
+2. Exp 2, change classification (plan: `docs/experiments/exp2-classification.md`).
+3. Shared story store (an Issue per PR) so a team reviews the same structure.
 
 ## Open questions
 

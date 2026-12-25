@@ -22,6 +22,7 @@ interface Props {
   editing: boolean;
   onEdit: () => void;
   draftCount: number;
+  locked: boolean;
 }
 
 const TABS: { view: ViewName; label: string }[] = [
@@ -30,7 +31,7 @@ const TABS: { view: ViewName; label: string }[] = [
   { view: 'cat', label: 'Category' },
 ];
 
-export const Header = forwardRef<HTMLElement, Props>(function Header({ story, done, total, view, hide, onView, onHide, onAll, onHelp, railCollapsed, onRail, wrap, onWrap, editing, onEdit, draftCount }, ref) {
+export const Header = forwardRef<HTMLElement, Props>(function Header({ story, done, total, view, hide, onView, onHide, onAll, onHelp, railCollapsed, onRail, wrap, onWrap, editing, onEdit, draftCount, locked }, ref) {
   const pct = percent(done, total);
   const complete = total > 0 && done === total;
   const { pr, producer } = story;
@@ -73,7 +74,7 @@ export const Header = forwardRef<HTMLElement, Props>(function Header({ story, do
         <button type="button" onClick={onRail} title="Hide or show the tree panel (b)">
           {railCollapsed ? 'Show tree' : 'Hide tree'}
         </button>
-        <button type="button" onClick={() => onAll(!complete)} disabled={total === 0}>
+        <button type="button" onClick={() => onAll(!complete)} disabled={total === 0 || locked} title={locked ? 'Apply or discard your edits first' : undefined}>
           {complete ? 'Unmark everything' : 'Mark everything reviewed'}
         </button>
         <button type="button" className="icon-btn" onClick={onHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">

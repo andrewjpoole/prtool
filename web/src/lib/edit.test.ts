@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkNewId, createGroup, deleteGroup, describeOp, draftReducer, mergeGroups, moveChanges, parseTags, reclassify, renameGroup, reorder,
-  requestBody, savedQuery, readSaved, siblingsOf, splitGroup, splitPrecondition, touchedChanges, updateChange, isStoryFileName, TITLE_MAX, TEXT_MAX, type EditOp,
+  requestBody, savedQuery, readSaved, siblingsOf, splitGroup, splitPrecondition, changedFromBase, updateChange, isStoryFileName, TITLE_MAX, TEXT_MAX, type EditOp,
 } from './edit';
 import { buildModel } from './model';
 import { change, group, unit } from './testdata';
@@ -91,17 +91,13 @@ describe('reorder and split', () => {
   it('computes the full sibling list from the loaded order, with the parent', () => {
     expect(siblingsOf(model, 'k')).toEqual({ parentId: 'p', ids: ['k', 'k2'] });
     expect(siblingsOf(model, 'q')).toEqual({ parentId: undefined, ids: ['p', 'q'] });
-    expect(ok(reorder(model, [], 'k', 1))).toEqual({ op: 'reorderGroups', ids: ['k2', 'k'], parentId: 'p' });
-    expect(ok(reorder(model, [], 'q', -1))).toEqual({ op: 'reorderGroups', ids: ['q', 'p'] });
+    expect(ok(reorder(model, 'k', 1))).toEqual({ op: 'reorderGroups', ids: ['k2', 'k'], parentId: 'p' });
+    expect(ok(reorder(model, 'q', -1))).toEqual({ op: 'reorderGroups', ids: ['q', 'p'] });
   });
 
-  it('refuses the edges and a second pending reorder of the same set', () => {
-    expect(reorder(model, [], 'k', -1).ok).toBe(false);
-    expect(reorder(model, [], 'k2', 1).ok).toBe(false);
-    const draft: EditOp[] = [{ op: 'reorderGroups', ids: ['k2', 'k'], parentId: 'p' }];
-    const again = reorder(model, draft, 'k', 1);
-    expect(again.ok).toBe(false);
-    expect(reorder(model, draft, 'q', -1).ok).toBe(true);
+  it('refuses the edges of the sibling list', () => {
+    expect(reorder(model, 'k', -1).ok).toBe(false);
+    expect(reorder(model, 'k2', 1).ok).toBe(false);
   });
 
   it('split needs direct members of one group and must not empty it', () => {
@@ -141,8 +137,14 @@ describe('draft', () => {
     expect(Object.keys(JSON.parse(requestBody([])))).toEqual(['ops']);
   });
 
-  it('marks touched changes', () => {
-    expect([...touchedChanges([b, { op: 'moveChanges', changeIds: ['c2'], to: 'q' }, { op: 'updateChange', id: 'c4', reason: null }, a])].sort()).toEqual(['c1', 'c2', 'c4']);
+  it('finds changes that differ from the base story', () => {
+    const moved = buildModel({
+      units,
+      changes: [{ ...changes[0]!, class: 'trivial' as const }, changes[1]!, { ...changes[2]!, reason: 'now' }, changes[3]!],
+      groups: [group('p', 0, ['c1']), { ...group('k', 0, ['c2'], 'p'), title: 'Kid' }, { ...group('k2', 1, ['c4', 'c3'], 'p'), title: 'Kid two' }, groups[3]!],
+    });
+    expect([...changedFromBase(model, moved)].sort()).toEqual(['c1', 'c3']);
+    expect(changedFromBase(model, model).size).toBe(0);
   });
 });
 

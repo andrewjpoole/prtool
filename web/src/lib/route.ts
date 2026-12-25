@@ -29,3 +29,7 @@ export function apiReviewPath(ref: StoryRef): string {
 export function apiEditPath(ref: StoryRef): string {
   return `/api/edit/${ref.owner}/${ref.repo}/${ref.number}/${ref.file}`;
 }
+
+export function apiEditPreviewPath(ref: StoryRef): string {
+  return `/api/edit-preview/${ref.owner}/${ref.repo}/${ref.number}/${ref.file}`;
+}

@@ -75,7 +75,7 @@ function GroupSection({ node, props }: { node: GroupNode; props: ViewProps }) {
         <Counts done={p.done} total={p.total} />
         <span className="spacer" />
         {props.editing && <GroupMenu groupId={g.id} title={g.title} />}
-        <MarkButton complete={p.complete} empty={p.total === 0} what="group" onToggle={(to) => actions.mark('group', g.id, to)} />
+        <MarkButton complete={p.complete} empty={p.total === 0} locked={actions.locked} what="group" onToggle={(to) => actions.mark('group', g.id, to)} />
       </div>
       {why && <Markdown source={why} className="why" />}
       {cardsFor(props, g.id, own)}
@@ -120,7 +120,7 @@ export function FilesView(props: ViewProps) {
               <span className="badge">{f.kind}</span>
               <Counts done={p.done} total={p.total} />
               <span className="spacer" />
-              <MarkButton complete={p.complete} what="file" onToggle={(to) => actions.mark('file', f.fileId, to)} />
+              <MarkButton complete={p.complete} locked={actions.locked} what="file" onToggle={(to) => actions.mark('file', f.fileId, to)} />
             </div>
             {cardsFor(props, 'f', changesOfUnits(model, f.unitIds))}
           </section>
@@ -151,7 +151,7 @@ export function CategoryView(props: ViewProps) {
               </h2>
               <Counts done={p.done} total={p.total} />
               <span className="spacer" />
-              <MarkButton complete={p.complete} empty={p.total === 0} what={CLASS_TITLES[cls]} onToggle={(to) => actions.mark('class', cls, to)} />
+              <MarkButton complete={p.complete} empty={p.total === 0} locked={actions.locked} what={CLASS_TITLES[cls]} onToggle={(to) => actions.mark('class', cls, to)} />
             </div>
             {hide && p.complete && <Empty hide />}
             {files.map((f) => {

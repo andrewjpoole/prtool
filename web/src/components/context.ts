@@ -6,6 +6,8 @@ export interface Actions {
   toggleExpand: (changeId: string, unitId: string) => void;
   focusIn: (cardKey: string) => void;
   scrollTo: (id: string) => void;
+  /** A draft is pending: marking is off. */
+  locked: boolean;
 }
 
 export const ActionsContext = createContext<Actions | null>(null);

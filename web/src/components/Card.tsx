@@ -110,7 +110,7 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
             Edit reason / tags
           </button>
         )}
-        <MarkButton complete={reviewed} onToggle={(to) => actions.mark('hunk', unit.id, to)} />
+        <MarkButton complete={reviewed} locked={actions.locked} onToggle={(to) => actions.mark('hunk', unit.id, to)} />
       </div>
       {expanded && (
         <div className="card-body">

@@ -140,15 +140,9 @@ export function siblingsOf(model: Model, groupId: string): { parentId: string | 
   return search(model.roots, undefined);
 }
 
-/** A group that already has a pending reorder of its sibling set cannot be reordered again until that draft is applied. */
-export function pendingReorder(draft: readonly EditOp[], parentId: string | undefined): boolean {
-  return draft.some((o) => o.op === 'reorderGroups' && o.parentId === parentId);
-}
-
-export function reorder(model: Model, draft: readonly EditOp[], groupId: string, dir: -1 | 1): Built {
+export function reorder(model: Model, groupId: string, dir: -1 | 1): Built {
   const s = siblingsOf(model, groupId);
   if (!s) return fail('Unknown group.');
-  if (pendingReorder(draft, s.parentId)) return fail('These groups already have a pending reorder. Apply the draft first, or undo it.');
   const at = s.ids.indexOf(groupId);
   const to = at + dir;
   if (to < 0 || to >= s.ids.length) return fail(dir < 0 ? 'Already first.' : 'Already last.');
@@ -201,14 +195,21 @@ export function requestBody(draft: readonly EditOp[]): string {
   return JSON.stringify({ ops: draft });
 }
 
-/** Change ids touched by pending ops, to mark their cards. */
-export function touchedChanges(draft: readonly EditOp[]): Set<string> {
+/** A change's visible edit state: its class, reason, tags and the group that holds it directly. */
+function signatures(model: Model): Map<string, string> {
+  const owner = new Map<string, string>();
+  for (const n of model.groupsInOrder) for (const id of n.group.changeIds) owner.set(id, n.group.id);
+  const out = new Map<string, string>();
+  for (const [id, c] of model.changeById) out.set(id, JSON.stringify([c.class ?? null, c.reason ?? null, c.tags ?? [], owner.get(id) ?? null]));
+  return out;
+}
+
+/** Change ids whose class, reason, tags or group differ between the base story and the previewed one. */
+export function changedFromBase(base: Model, now: Model): Set<string> {
+  const a = signatures(base);
+  const b = signatures(now);
   const out = new Set<string>();
-  for (const o of draft) {
-    if (o.op === 'moveChanges' || o.op === 'reclassify' || o.op === 'splitGroup') o.changeIds.forEach((c) => out.add(c));
-    else if (o.op === 'createGroup') (o.changeIds ?? []).forEach((c) => out.add(c));
-    else if (o.op === 'updateChange') out.add(o.id);
-  }
+  for (const [id, sig] of b) if (a.get(id) !== sig) out.add(id);
   return out;
 }
 
