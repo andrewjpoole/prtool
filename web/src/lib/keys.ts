@@ -36,6 +36,7 @@ export type Command =
   | 'view-files'
   | 'view-cat'
   | 'rail'
+  | 'edit'
   | 'help'
   | 'close';
 
@@ -57,6 +58,8 @@ export function commandFor(e: KeyLike): Command | null {
       return 'hide';
     case 'b':
       return 'rail';
+    case 'e':
+      return 'edit';
     case '1':
       return 'view-story';
     case '2':

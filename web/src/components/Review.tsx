@@ -1,12 +1,18 @@
 import type { CSSProperties } from 'react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { describeError, postReview } from '../lib/api';
+import { useCallback, useReducer, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { describeError, postEdit, postReview } from '../lib/api';
+import { draftReducer, isStoryFileName, readSaved, reclassify, reorder, savedQuery, touchedChanges, type EditOp, type Built } from '../lib/edit';
+import { navigate } from '../lib/nav';
 import { commandFor, type Command } from '../lib/keys';
 import { applyMark, buildModel, nextUnreviewed, progressOf, resolveScope, rollback } from '../lib/model';
 import { clampWidth, initialCollapsed, KEY_COLLAPSED, KEY_WIDTH, KEY_WRAP, parseFlag, parseWidth, readPref, writePref } from '../lib/prefs';
 import { buildQuery, parseQuery, type ViewName } from '../lib/query';
 import type { Scope, StoryPayload, StoryRef } from '../lib/types';
 import { ActionsContext, type Actions } from './context';
+import { DraftPanel, type EditFailure } from './DraftPanel';
+import { EditDialog } from './EditDialog';
+import { EditContext, type DialogSpec, type EditActions } from './editContext';
+import { SelectionBar } from './SelectionBar';
 import { Header } from './Header';
 import { Help } from './Help';
 import { RailResizer } from './RailResizer';
@@ -36,6 +42,17 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
 
   const [{ view, hide }, setViewState] = useState(() => parseQuery(window.location.search));
   const [helpOpen, setHelpOpen] = useState(false);
+
+  // Group editing: edits are queued as a draft and applied in one request that writes a new story file.
+  const [editing, setEditing] = useState(false);
+  const [draft, dispatchDraft] = useReducer(draftReducer, [] as EditOp[]);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  const [dialog, setDialog] = useState<DialogSpec | null>(null);
+  const [posting, setPosting] = useState(false);
+  const postingRef = useRef(false);
+  const [failure, setFailure] = useState<EditFailure | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const [savedNotice, setSavedNotice] = useState(() => (readSaved(window.location.search) ? storyRef.file : null));
 
   // Tree panel preferences (local to this browser; never anything from the story).
   const [railCollapsed, setRailCollapsed] = useState(() => initialCollapsed(readPref(KEY_COLLAPSED), window.innerWidth));
@@ -203,10 +220,81 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
     if (Math.abs(delta) > 0.5) window.scrollBy(0, delta);
   }, [reviewed, overrides]);
 
+  /* ---------- group editing ---------- */
+
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+
+  const queueEdit = useCallback(
+    (built: Built, clearSelection = false) => {
+      if (!built.ok) {
+        pushError(built.error);
+        return;
+      }
+      dispatchDraft({ type: 'add', op: built.op });
+      setFailure(null);
+      if (clearSelection) setSelected(new Set());
+    },
+    [pushError],
+  );
+
+  const editActions = useMemo<EditActions>(
+    () => ({
+      toggleSelect: (id) =>
+        setSelected((cur) => {
+          const next = new Set(cur);
+          if (next.has(id)) next.delete(id);
+          else next.add(id);
+          return next;
+        }),
+      reclassifyOne: (id, cls) => queueEdit(reclassify(model, [id], cls)),
+      openDialog: (d) => {
+        opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setDialog(d);
+      },
+      moveGroup: (id, dir) => queueEdit(reorder(model, draftRef.current, id, dir)),
+    }),
+    [model, queueEdit],
+  );
+
+  const closeDialog = useCallback(() => {
+    setDialog(null);
+    const el = opener.current;
+    opener.current = null;
+    if (el?.isConnected) el.focus({ preventScroll: true });
+  }, []);
+
+  const toggleEditing = useCallback(() => {
+    setEditing((e) => !e);
+    setSelected(new Set());
+  }, []);
+
+  const apply = useCallback(async () => {
+    if (postingRef.current || draftRef.current.length === 0) return;
+    postingRef.current = true;
+    setPosting(true);
+    setFailure(null);
+    const r = await postEdit(storyRef, draftRef.current);
+    if (r.ok && isStoryFileName(r.data.file)) {
+      const q = parseQuery(window.location.search);
+      // The new page remounts with edit mode off; this component goes away with the route.
+      navigate(`/s/${storyRef.owner}/${storyRef.repo}/${storyRef.number}/${r.data.file}${savedQuery(q.view, q.hide)}`);
+      return;
+    }
+    postingRef.current = false;
+    setPosting(false);
+    if (r.ok) setFailure({ message: 'The server answered with an unexpected file name.', violations: [] });
+    else if (r.error.kind === 'refused') setFailure({ message: r.error.message, violations: r.error.violations });
+    else setFailure({ message: describeError(r.error), violations: [] });
+  }, [storyRef]);
+
   /* ---------- keyboard ---------- */
 
   const run = useRef<(c: Command) => void>(() => undefined);
   run.current = (command) => {
+    if (document.querySelector('dialog[open]')) return;
     if (command === 'help') return setHelpOpen((o) => !o);
     if (command === 'close') return setHelpOpen(false);
     if (helpOpen) return;
@@ -228,6 +316,8 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
         return go(at >= 0 ? at - 1 : focusKey ? focusIndex.current - 1 : 0);
       case 'rail':
         return toggleRail();
+      case 'edit':
+        return toggleEditing();
       case 'hide':
         return setViewState((s) => ({ ...s, hide: !s.hide }));
       case 'view-story':
@@ -280,10 +370,12 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
   /* ---------- render ---------- */
 
   const done = useMemo(() => progressOf(model.allIds, reviewed).done, [model, reviewed]);
-  const viewProps: ViewProps = { model, reviewed, hide, expandedOf, focusKey };
+  const draftTouched = useMemo(() => touchedChanges(draft), [draft]);
+  const viewProps: ViewProps = { model, reviewed, hide, expandedOf, focusKey, editing, selected, pending: draftTouched };
 
   return (
     <ActionsContext.Provider value={actions}>
+      <EditContext.Provider value={editActions}>
       <Header
         ref={headerRef}
         story={story}
@@ -299,11 +391,22 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
         onRail={toggleRail}
         wrap={wrap}
         onWrap={toggleWrap}
+        editing={editing}
+        onEdit={toggleEditing}
+        draftCount={draft.length}
       />
       {stale && (
         <div className="banner banner-warn" role="status">
           Saved review progress is for a different version of this PR (or could not be read), so it was not applied. Marking something replaces it; the old
           file is kept aside.
+        </div>
+      )}
+      {savedNotice && (
+        <div className="banner banner-ok" role="status">
+          <span>Saved as {savedNotice}; your review progress carried over.</span>
+          <button type="button" onClick={() => setSavedNotice(null)}>
+            Dismiss
+          </button>
         </div>
       )}
       {errors.map((e) => (
@@ -334,12 +437,47 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
           </button>
         )}
         <main className="main" aria-label="Changes">
+          {editing && selected.size > 0 && (
+            <SelectionBar model={model} selected={selected} onClear={() => setSelected(new Set())} onReclassify={(c) => queueEdit(reclassify(model, [...selectedRef.current], c), true)} />
+          )}
           {view === 'story' && <StoryView {...viewProps} />}
           {view === 'files' && <FilesView {...viewProps} />}
           {view === 'cat' && <CategoryView {...viewProps} />}
         </main>
       </div>
+      {editing && (
+        <DraftPanel
+          model={model}
+          draft={draft}
+          posting={posting}
+          failure={failure}
+          onUndo={() => {
+            setFailure(null);
+            dispatchDraft({ type: 'undo' });
+          }}
+          onDiscard={() => {
+            setFailure(null);
+            dispatchDraft({ type: 'discard' });
+          }}
+          onApply={() => void apply()}
+        />
+      )}
+      {dialog && (
+        <EditDialog
+          key={JSON.stringify(dialog)}
+          spec={dialog}
+          model={model}
+          selected={selected}
+          onQueue={(op) => {
+            dispatchDraft({ type: 'add', op });
+            setFailure(null);
+            if (dialog.kind === 'move' || dialog.kind === 'newGroup' || dialog.kind === 'split') setSelected(new Set());
+          }}
+          onClose={closeDialog}
+        />
+      )}
       {helpOpen && <Help onClose={() => setHelpOpen(false)} />}
+      </EditContext.Provider>
     </ActionsContext.Provider>
   );
 }

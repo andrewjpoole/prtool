@@ -19,6 +19,9 @@ interface Props {
   onRail: () => void;
   wrap: boolean;
   onWrap: () => void;
+  editing: boolean;
+  onEdit: () => void;
+  draftCount: number;
 }
 
 const TABS: { view: ViewName; label: string }[] = [
@@ -27,7 +30,7 @@ const TABS: { view: ViewName; label: string }[] = [
   { view: 'cat', label: 'Category' },
 ];
 
-export const Header = forwardRef<HTMLElement, Props>(function Header({ story, done, total, view, hide, onView, onHide, onAll, onHelp, railCollapsed, onRail, wrap, onWrap }, ref) {
+export const Header = forwardRef<HTMLElement, Props>(function Header({ story, done, total, view, hide, onView, onHide, onAll, onHelp, railCollapsed, onRail, wrap, onWrap, editing, onEdit, draftCount }, ref) {
   const pct = percent(done, total);
   const complete = total > 0 && done === total;
   const { pr, producer } = story;
@@ -63,6 +66,9 @@ export const Header = forwardRef<HTMLElement, Props>(function Header({ story, do
         </button>
         <button type="button" className="toggle-btn" aria-pressed={wrap} onClick={onWrap}>
           Wrap lines
+        </button>
+        <button type="button" className="toggle-btn" aria-pressed={editing} onClick={onEdit} title="Edit groups (e)">
+          Edit groups{draftCount > 0 ? <span className="badge badge-draft"> {draftCount}</span> : null}
         </button>
         <button type="button" onClick={onRail} title="Hide or show the tree panel (b)">
           {railCollapsed ? 'Show tree' : 'Hide tree'}

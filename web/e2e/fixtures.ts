@@ -1,6 +1,5 @@
 import { expect, test as base, type Page } from '@playwright/test';
-import fs from 'node:fs';
-import { reviewsDir } from './global-setup';
+import { resetData } from './global-setup';
 
 export const STORY = '/s/example-org/example-repo/42/story.json';
 export const TOTAL = 26;
@@ -14,7 +13,7 @@ export const test = base.extend<Opts & { app: Page }>({
   baseURL: async ({}, use) => use(new URL(process.env['PRTOOL_LOGIN_URL']!).origin),
   tolerateResourceErrors: [false, { option: true }],
   app: async ({ page, tolerateResourceErrors }, use) => {
-    fs.rmSync(reviewsDir, { recursive: true, force: true });
+    resetData();
     const problems: string[] = [];
     const foreign: string[] = [];
     await page.addInitScript(() => {

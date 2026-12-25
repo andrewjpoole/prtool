@@ -4,6 +4,7 @@ import type { Change } from '../lib/types';
 import { Card } from './Card';
 import { useActions } from './context';
 import { Markdown } from './Markdown';
+import { GroupMenu } from './GroupMenu';
 import { Counts, MarkButton } from './MarkButton';
 
 export interface ViewProps {
@@ -12,10 +13,13 @@ export interface ViewProps {
   hide: boolean;
   expandedOf: (changeId: string, unitId: string) => boolean;
   focusKey: string | null;
+  editing: boolean;
+  selected: ReadonlySet<string>;
+  pending: ReadonlySet<string>;
 }
 
 function cardsFor(props: ViewProps, scope: string, changes: Iterable<Change>): ReactNode[] {
-  const { model, reviewed, hide, expandedOf, focusKey } = props;
+  const { model, reviewed, hide, expandedOf, focusKey, editing, selected, pending } = props;
   const out: ReactNode[] = [];
   for (const change of changes) {
     const unit = model.unitById.get(change.hunkRef);
@@ -32,6 +36,9 @@ function cardsFor(props: ViewProps, scope: string, changes: Iterable<Change>): R
         reviewed={isReviewed}
         expanded={expandedOf(change.id, unit.id)}
         focused={focusKey === cardKey}
+        editing={editing}
+        selected={selected.has(change.id)}
+        pending={pending.has(change.id)}
       />,
     );
   }
@@ -67,6 +74,7 @@ function GroupSection({ node, props }: { node: GroupNode; props: ViewProps }) {
         <Tag id={`g-${node.index}-h`}>{g.title}</Tag>
         <Counts done={p.done} total={p.total} />
         <span className="spacer" />
+        {props.editing && <GroupMenu groupId={g.id} title={g.title} />}
         <MarkButton complete={p.complete} empty={p.total === 0} what="group" onToggle={(to) => actions.mark('group', g.id, to)} />
       </div>
       {why && <Markdown source={why} className="why" />}

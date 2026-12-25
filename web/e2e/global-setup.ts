@@ -1,11 +1,25 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const reviewsDir = path.resolve(webDir, '../fixtures/synthetic/viewer/reviews');
+export const committedFixture = path.resolve(webDir, '../fixtures/synthetic/viewer');
+
+/** The throw-away copy of the fixture tree that the server serves. Edits and review progress are written there. */
+export function dataRoot(): string {
+  return process.env['PRTOOL_DATA_ROOT']!;
+}
+export const reviewsDir = () => path.join(dataRoot(), 'reviews');
+
+/** Back to a clean slate: no review progress and no edited story copies. */
+export function resetData(): void {
+  fs.rmSync(reviewsDir(), { recursive: true, force: true });
+  const stories = path.join(dataRoot(), 'stories');
+  for (const f of fs.globSync('**/*.edit-*.json', { cwd: stories })) fs.rmSync(path.join(stories, f), { force: true });
+}
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -23,13 +37,16 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     const r = spawnSync('npm', ['run', 'build'], { cwd: webDir, stdio: 'inherit' });
     if (r.status !== 0) throw new Error('npm run build failed');
   }
-  fs.rmSync(reviewsDir, { recursive: true, force: true });
+  // Serve a copy, so edits never touch the committed fixture. realpath: the server refuses a root reached through a link.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'prtool-e2e-')));
+  fs.cpSync(committedFixture, root, { recursive: true, filter: (src) => path.basename(src) !== 'reviews' });
+  process.env['PRTOOL_DATA_ROOT'] = root;
 
   const port = await freePort();
   // Own process group, so teardown can stop `dotnet run` and the app it starts, and nothing else.
   const child: ChildProcess = spawn(
     'dotnet',
-    ['run', '--no-build', '--project', '../src/PrTooling.Cli', '--', 'serve', '--root', '../fixtures/synthetic/viewer', '--port', String(port)],
+    ['run', '--no-build', '--project', '../src/PrTooling.Cli', '--', 'serve', '--root', root, '--port', String(port)],
     { cwd: webDir, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   const pid = child.pid;
@@ -41,7 +58,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     } catch {
       /* already gone */
     }
-    fs.rmSync(reviewsDir, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
   };
 
   const url = await new Promise<string>((resolve, reject) => {

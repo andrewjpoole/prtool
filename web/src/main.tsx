@@ -8,6 +8,7 @@ import './styles/card.css';
 import './styles/markdown.css';
 import './styles/tokens.css';
 import './styles/overlay.css';
+import './styles/edit.css';
 
 const root = document.getElementById('root');
 if (root) {

@@ -25,3 +25,7 @@ export function apiStoryPath(ref: StoryRef): string {
 export function apiReviewPath(ref: StoryRef): string {
   return `/api/review/${ref.owner}/${ref.repo}/${ref.number}/${ref.file}`;
 }
+
+export function apiEditPath(ref: StoryRef): string {
+  return `/api/edit/${ref.owner}/${ref.repo}/${ref.number}/${ref.file}`;
+}

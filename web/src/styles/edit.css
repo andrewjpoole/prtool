@@ -1,0 +1,199 @@
+.banner-ok {
+  background: var(--add);
+  border-color: var(--ok);
+}
+
+button.primary {
+  background: var(--acc);
+  color: var(--acc-fg);
+  border-color: var(--acc);
+  font-weight: 600;
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0 4px;
+  color: var(--acc);
+  text-decoration: underline;
+}
+
+.sel {
+  margin: 0;
+}
+
+.tag-pending {
+  color: var(--acc);
+  border-color: var(--acc);
+}
+
+.cls-select {
+  border: 1px solid var(--line);
+  text-transform: uppercase;
+}
+
+.badge-draft {
+  margin-left: 4px;
+  background: var(--acc);
+  color: var(--acc-fg);
+  border-color: var(--acc);
+}
+
+.menu-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.menu {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.2);
+}
+
+.menu button {
+  border: 0;
+  text-align: left;
+  border-radius: 4px;
+}
+
+.menu button:hover,
+.menu button:focus-visible {
+  background: var(--rail);
+}
+
+.selbar {
+  position: sticky;
+  top: calc(var(--header-h) + 4px);
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+  padding: 6px 10px;
+  background: var(--hunk);
+  border: 1px solid var(--acc);
+  border-radius: 6px;
+}
+
+.selbar-group {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.selbar-reason {
+  font-size: 12px;
+}
+
+.draft {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 30;
+  width: min(440px, calc(100vw - 24px));
+  max-height: 55vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--acc);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+}
+
+.draft-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: var(--rail);
+  font-weight: 600;
+  padding: 6px 10px;
+}
+
+.draft-body {
+  overflow: auto;
+  padding: 4px 10px 10px;
+}
+
+.draft-note {
+  margin: 4px 0;
+  font-size: 12px;
+}
+
+.draft-list {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.draft-list li {
+  margin: 3px 0;
+}
+
+.draft-error {
+  margin: 6px 0;
+}
+
+.draft-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.edit-dialog {
+  width: min(520px, 92vw);
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 18px 14px;
+}
+
+.edit-dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+.edit-dialog h2 {
+  font-size: 16px;
+  margin: 8px 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px 0;
+}
+
+.field input,
+.field textarea,
+.field select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+
+.form-error {
+  color: var(--bad);
+  margin: 6px 0;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}

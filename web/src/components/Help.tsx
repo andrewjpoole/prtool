@@ -6,6 +6,7 @@ const KEYS: [string, string][] = [
   ['Enter / o', 'Expand or collapse the focused card'],
   ['h', 'Hide or show reviewed cards'],
   ['b', 'Hide or show the tree panel'],
+  ['e', 'Turn group editing on or off'],
   ['1 / 2 / 3', 'Story / Files / Category view'],
   ['?', 'Show or hide this help'],
   ['Esc', 'Close this help'],

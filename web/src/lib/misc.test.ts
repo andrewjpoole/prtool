@@ -64,6 +64,8 @@ describe('keys', () => {
     expect(commandFor(k('r'))).toBe('review');
     expect(commandFor(k('h'))).toBe('hide');
     expect(commandFor(k('b'))).toBe('rail');
+    expect(commandFor(k('e'))).toBe('edit');
+    expect(commandFor(k('e', { tagName: 'TEXTAREA' }))).toBeNull();
     expect(commandFor(k('2'))).toBe('view-files');
     expect(commandFor(k('?'))).toBe('help');
     expect(commandFor(k('x'))).toBeNull();

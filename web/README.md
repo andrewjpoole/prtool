@@ -39,6 +39,12 @@ Dev server with hot reload: `PRTOOL_ORIGIN=http://127.0.0.1:<port> npm run dev`,
 - The tree panel hides with the header button or `b`, resizes by dragging its right edge (or arrow keys / Home / End when the handle is focused; double-click resets to 320px). Collapsed state and width are saved in `localStorage` (`prtool.rail.collapsed`, `prtool.rail.width`); below 900px wide it starts collapsed. Only these UI preferences are stored, never anything from a story.
 - Long tree labels truncate with an ellipsis and a tooltip; the done/total counts stay visible.
 
+## Editing groups
+
+Press `e` or use "Edit groups" in the header. Edit mode shows a "⋯" menu on every group (rename, move up/down, merge into, delete into, add child group), a checkbox and a class select on every card, an "Edit reason / tags" form, and a selection bar (move to group, new group from selection, reclassify, split from its group). Nothing is changed locally: each action queues one operation in the **Draft** panel (readable lines, "Undo last", "Discard all"). "Apply N edits" sends them in one `POST /api/edit/...` (`src/lib/edit.ts` builds the operations from fixed templates; ids come from the loaded story, free text only becomes titles, rationales and reasons). The server validates everything, writes a new story file (`story.edit-1.json`, the original is never changed) and the app opens it with a "Saved as ..." notice; review progress carries over. A refused edit shows the server's message and violations and keeps the draft. The draft is a list, not a preview: the tree changes only after Apply. Closing the page discards an unapplied draft.
+
+E2E tests copy the fixture tree to a temporary directory and serve that copy, so edits never touch `fixtures/synthetic/viewer`.
+
 ## Keys
 
-`j`/`k` next/previous card, `r` toggle reviewed (then next unreviewed), `Enter`/`o` expand, `h` hide reviewed, `b` hide/show the tree, `1 2 3` views, `?` help.
+`j`/`k` next/previous card, `r` toggle reviewed (then next unreviewed), `Enter`/`o` expand, `h` hide reviewed, `b` hide/show the tree, `e` edit groups, `1 2 3` views, `?` help.

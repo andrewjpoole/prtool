@@ -1,10 +1,11 @@
-import { apiReviewPath, apiStoryPath } from './route';
+import { apiEditPath, apiReviewPath, apiStoryPath } from './route';
 import type { ReviewResponse, Scope, StoryPayload, StoryRef } from './types';
 
 export type ApiError =
   | { kind: 'not-found' }
   | { kind: 'forbidden' }
   | { kind: 'invalid'; violations: string[] }
+  | { kind: 'refused'; message: string; violations: string[] }
   | { kind: 'server'; status: number; message: string }
   | { kind: 'network'; message: string };
 
@@ -25,6 +26,15 @@ function field(body: unknown, name: string): unknown {
 export function classify(status: number, body: unknown): ApiError {
   if (status === 404) return { kind: 'not-found' };
   if (status === 403) return { kind: 'forbidden' };
+  if (status === 422 && field(body, 'error') === 'refused') {
+    const v = field(body, 'violations');
+    const m = field(body, 'message');
+    return {
+      kind: 'refused',
+      message: typeof m === 'string' && m ? m : 'The edit was refused.',
+      violations: Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [],
+    };
+  }
   if (status === 422 && field(body, 'error') === 'invalid') {
     const v = field(body, 'violations');
     const violations = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
@@ -70,6 +80,14 @@ export function postReview(ref: StoryRef, scope: Scope, key: string, to: boolean
   });
 }
 
+export function postEdit(ref: StoryRef, ops: readonly unknown[]): Promise<ApiResult<{ file: string; note?: string }>> {
+  return request(apiEditPath(ref), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ops }),
+  });
+}
+
 export function describeError(error: ApiError): string {
   switch (error.kind) {
     case 'not-found':
@@ -78,6 +96,8 @@ export function describeError(error: ApiError): string {
       return 'Access refused. Open the login URL that `prtool serve` printed in this browser, then reload.';
     case 'invalid':
       return 'The story does not validate.';
+    case 'refused':
+      return error.message;
     case 'server':
       return `The server reported an error (${error.status}): ${error.message}`;
     case 'network':
