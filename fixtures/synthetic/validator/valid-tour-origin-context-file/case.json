@@ -1,0 +1,7 @@
+{
+  "description": "A tour origin anchors to a context file of the PR repository at the head SHA.",
+  "exercises": [
+    "INV-TOUR-4",
+    "INV-ANC-2"
+  ]
+}

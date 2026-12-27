@@ -1,6 +1,6 @@
 {
   "$schema": "../prstory.v1.schema.json",
-  "schemaVersion": "1.1",
+  "schemaVersion": "1.2",
   "prRef": {
     "owner": "example-org",
     "repo": "example-repo",
@@ -127,10 +127,14 @@
     {
       "id": "t1",
       "title": "Why widget creation changed",
+      "summary": "Follows the new name guard from the chapter down to the option it reads, then back up to the test.",
+      "groupId": "g0",
+      "origin": { "path": "src/Widgets/WidgetService.cs", "side": "head", "startLine": 12, "endLine": 12 },
       "steps": [
-        { "groupId": "g0" },
-        { "commentId": "cm1" },
-        { "anchor": { "path": "tests/Widgets.Tests/WidgetServiceTests.cs", "side": "head", "startLine": 22, "endLine": 28 } }
+        { "groupId": "g0", "depth": 0, "note": "Start at the chapter." },
+        { "commentId": "cm1", "depth": 1 },
+        { "anchor": { "path": "src/Widgets/WidgetOptions.cs", "side": "head", "startLine": 1, "endLine": 6 }, "depth": 2, "note": "The default colour the new code reads." },
+        { "anchor": { "path": "tests/Widgets.Tests/WidgetServiceTests.cs", "side": "head", "startLine": 22, "endLine": 28 }, "depth": 0, "note": "Back at the top: the test that proves it." }
       ]
     }
   ]

@@ -133,11 +133,32 @@
           "minLength": 1,
           "maxLength": 512,
           "description": "Advisory symbol name (e.g. fully qualified method). Not used for resolution and not part of the URI."
+        },
+        "source": {
+          "$ref": "#/$defs/anchorSource",
+          "description": "Added in 1.2. A file in another repository at a pinned commit. Allowed only on a tour origin or tour step anchor (README INV-ANC-4)."
         }
       },
       "dependentRequired": {
         "startLine": ["endLine"],
         "endLine": ["startLine"]
+      }
+    },
+    "anchorSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "repo", "sha"],
+      "description": "Added in 1.2. The repository and commit an anchor's path is read from, when it is not the PR's own repository at prRef.headSha.",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+        },
+        "repo": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,100}$"
+        },
+        "sha": { "$ref": "#/$defs/sha" }
       }
     },
     "lineRange": {
@@ -295,19 +316,61 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["commentId"],
-          "properties": { "commentId": { "$ref": "#/$defs/id" } }
+          "properties": {
+            "commentId": { "$ref": "#/$defs/id" },
+            "depth": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32,
+              "description": "Added in 1.2. Stack level of this stop; absent means 0 (README INV-TOUR-2)."
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "Added in 1.2. Markdown text for this stop."
+            }
+          }
         },
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["groupId"],
-          "properties": { "groupId": { "$ref": "#/$defs/id" } }
+          "properties": {
+            "groupId": { "$ref": "#/$defs/id" },
+            "depth": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32,
+              "description": "Added in 1.2. Stack level of this stop; absent means 0 (README INV-TOUR-2)."
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "Added in 1.2. Markdown text for this stop."
+            }
+          }
         },
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["anchor"],
-          "properties": { "anchor": { "$ref": "#/$defs/anchor" } }
+          "properties": {
+            "anchor": { "$ref": "#/$defs/anchor" },
+            "depth": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32,
+              "description": "Added in 1.2. Stack level of this stop; absent means 0 (README INV-TOUR-2)."
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "Added in 1.2. Markdown text for this stop."
+            }
+          }
         }
       ]
     },
@@ -318,6 +381,20 @@
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Added in 1.2. Markdown: what the trail shows."
+        },
+        "groupId": {
+          "$ref": "#/$defs/id",
+          "description": "Added in 1.2. The group this tour shows under in the tree. Must name a group (README INV-TOUR-3)."
+        },
+        "origin": {
+          "$ref": "#/$defs/anchor",
+          "description": "Added in 1.2. Where the reader starts and returns to. Resolves like a step anchor (README INV-TOUR-4)."
+        },
         "steps": {
           "type": "array",
           "minItems": 1,

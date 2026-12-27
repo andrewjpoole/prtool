@@ -16,6 +16,9 @@ namespace PrTooling.Core.Validation;
 /// an INV-GRP-3 cycle. A reference to an id that appears more than once counts as resolved: INV-ID-1
 /// reports that fault, and the rule following the reference does not. Nor is it followed: a group with a
 /// duplicated parentId leaves the parent graph, and a duplicated inReplyToId ends the reply chain.
+/// Schema 1.2 follows the same rule: INV-TOUR-2 compares each step with the previous step's declared
+/// depth, whether or not that step is itself reported; a tour origin or step anchor that fails
+/// resolution reports its INV-ANC-1/INV-ANC-2 finding plus the owning INV-TOUR-1 or INV-TOUR-4.
 /// </para>
 /// </summary>
 internal sealed class StoryInvariants
@@ -24,6 +27,8 @@ internal sealed class StoryInvariants
     private readonly ParsedDiff _diff;
     private readonly FileContentLookup? _files;
     private readonly List<Violation> _violations;
+    private readonly Func<string, string, string, string, byte[]?>? _contextFiles;
+    private readonly Dictionary<(string, string, string, string), long?> _contextLineCounts = [];
 
     private readonly IdIndex _changeIds;
     private readonly IdIndex _groupIds;
@@ -32,8 +37,9 @@ internal sealed class StoryInvariants
     private readonly HashSet<string> _headPaths = new(StringComparer.Ordinal);
     private readonly Dictionary<(Side, string), long?> _lineCounts = [];
 
-    public StoryInvariants(PrStory story, ParsedDiff diff, FileContentLookup? files, List<Violation> violations)
+    public StoryInvariants(PrStory story, ParsedDiff diff, FileContentLookup? files, List<Violation> violations, Func<string, string, string, string, byte[]?>? contextFiles = null)
     {
+        _contextFiles = contextFiles;
         _story = story;
         _diff = diff;
         _files = files;
@@ -101,6 +107,11 @@ internal sealed class StoryInvariants
             Change change = changes[i];
             string at = At("/changes", i);
             bool anchorInverted = IsInverted(change.Anchor);
+            if (change.Anchor.Source is not null)
+            {
+                Add(ViolationCodes.Anc4, at + "/anchor/source", "is only allowed on a tour origin or tour step anchor.");
+            }
+
             if (anchorInverted)
             {
                 Add(ViolationCodes.Anc1, at + "/anchor", "has startLine greater than endLine.");
@@ -541,6 +552,11 @@ internal sealed class StoryInvariants
         {
             Comment comment = comments[i];
             string at = At("/comments", i);
+            if (comment.Anchor?.Source is not null)
+            {
+                Add(ViolationCodes.Anc4, at + "/anchor/source", "is only allowed on a tour origin or tour step anchor.");
+            }
+
             if (comment.Anchor is not null && GeneralAnchorFails(comment.Anchor, at + "/anchor"))
             {
                 Add(ViolationCodes.Lnk4, at + "/anchor", "does not resolve (INV-ANC-1 or INV-ANC-2).");
@@ -606,11 +622,24 @@ internal sealed class StoryInvariants
     {
         for (int t = 0; t < _story.Tours.Count; t++)
         {
-            IReadOnlyList<TourStep> steps = _story.Tours[t].Steps;
+            Tour tour = _story.Tours[t];
+            string tourAt = At("/tours", t);
+            if (tour.GroupId is string tourGroupId && !_groupIds.Exists(tourGroupId))
+            {
+                Add(ViolationCodes.Tour3, tourAt + "/groupId", "names no group.");
+            }
+
+            if (tour.Origin is not null && TourAnchorFails(tour.Origin, tourAt + "/origin"))
+            {
+                Add(ViolationCodes.Tour4, tourAt + "/origin", "does not resolve (INV-ANC-1 or INV-ANC-2).");
+            }
+
+            IReadOnlyList<TourStep> steps = tour.Steps;
+            int previousDepth = 0;
             for (int s = 0; s < steps.Count; s++)
             {
                 TourStep step = steps[s];
-                string at = At(At("/tours", t) + "/steps", s);
+                string at = At(tourAt + "/steps", s);
                 if (step.CommentId is string commentId && !_commentIds.Exists(commentId))
                 {
                     Add(ViolationCodes.Tour1, at + "/commentId", "names no comment.");
@@ -621,12 +650,98 @@ internal sealed class StoryInvariants
                     Add(ViolationCodes.Tour1, at + "/groupId", "names no group.");
                 }
 
-                if (step.Anchor is not null && GeneralAnchorFails(step.Anchor, at + "/anchor"))
+                if (step.Anchor is not null && TourAnchorFails(step.Anchor, at + "/anchor"))
                 {
                     Add(ViolationCodes.Tour1, at + "/anchor", "does not resolve (INV-ANC-1 or INV-ANC-2).");
                 }
+
+                int depth = step.Depth ?? 0;
+                if (s == 0 && depth != 0)
+                {
+                    Add(ViolationCodes.Tour2, at + "/depth", "must be 0 or absent on the first step.");
+                }
+                else if (s > 0 && depth > previousDepth + 1)
+                {
+                    Add(ViolationCodes.Tour2, at + "/depth", string.Create(CultureInfo.InvariantCulture, $"is {depth}, more than one level deeper than the previous step ({previousDepth})."));
+                }
+
+                previousDepth = depth;
             }
         }
+    }
+
+    /// <summary>
+    /// Anchor resolution for a tour origin or step anchor (INV-ANC-1, INV-ANC-2 with context files).
+    /// Without <c>source</c>, a path in the diff on that side resolves as for any anchor; otherwise it
+    /// is a context file of the PR's repository at prRef.headSha. With <c>source</c> it resolves only
+    /// as a context file of that repository and commit. A context-file anchor must be on the head side
+    /// and must have startLine and endLine; the lines are checked against the cached text.
+    /// Reports at <paramref name="pointer"/>. Returns true on any failure.
+    /// </summary>
+    private bool TourAnchorFails(Anchor anchor, string pointer)
+    {
+        if (anchor.Source is null && (anchor.Side == Side.Base ? _basePaths : _headPaths).Contains(anchor.Path))
+        {
+            return GeneralAnchorFails(anchor, pointer);
+        }
+
+        bool failed = false;
+        if (IsInverted(anchor))
+        {
+            failed = true;
+            Add(ViolationCodes.Anc1, pointer, "has startLine greater than endLine.");
+        }
+
+        if (anchor.Side != Side.Head)
+        {
+            Add(ViolationCodes.Anc2, pointer, anchor.Source is null
+                ? "path is not the base-side path of any file entry in the diff, and a context-file anchor must have side head."
+                : "is a context-file anchor with a source, which must have side head.");
+            return true;
+        }
+
+        string owner = anchor.Source?.Owner ?? _story.PrRef.Owner;
+        string repo = anchor.Source?.Repo ?? _story.PrRef.Repo;
+        string sha = anchor.Source?.Sha ?? _story.PrRef.HeadSha;
+        if (ContextLineCount(owner, repo, sha, anchor.Path) is not long lines)
+        {
+            Add(ViolationCodes.Anc2, pointer, anchor.Source is null
+                ? "path is not a head-side file entry of the diff and is not a cached context file."
+                : "path is not a cached context file of its source repository and commit.");
+            return true;
+        }
+
+        if (anchor.StartLine is null)
+        {
+            Add(ViolationCodes.Anc2, pointer, "is a context-file anchor and must have startLine and endLine.");
+            return true;
+        }
+
+        if (!failed && anchor.EndLine is int endLine && endLine > lines)
+        {
+            Add(ViolationCodes.Anc2, pointer, string.Create(CultureInfo.InvariantCulture, $"ends at line {endLine}, after the last line ({lines}) of the context file."));
+            return true;
+        }
+
+        return failed;
+    }
+
+    private long? ContextLineCount(string owner, string repo, string sha, string path)
+    {
+        if (_contextFiles is null)
+        {
+            return null;
+        }
+
+        var key = (owner, repo, sha, path);
+        if (!_contextLineCounts.TryGetValue(key, out long? count))
+        {
+            byte[]? content = _contextFiles(owner, repo, sha, path);
+            count = content is null ? null : DocumentStages.LineCount(content);
+            _contextLineCounts[key] = count;
+        }
+
+        return count;
     }
 
     /// <summary>

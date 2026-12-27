@@ -17,8 +17,10 @@ internal static class CorpusRunner
         byte[]? diff = File.Exists(c.DiffPath) ? File.ReadAllBytes(c.DiffPath) : null;
         FileContentLookup? files = Directory.Exists(c.FilesDirectory) ? (side, path) => Lookup(c, side, path) : null;
 
+        Func<string, string, string, string, byte[]?>? contextFiles = Directory.Exists(c.ContextDirectory) ? (owner, repo, sha, path) => ContextLookup(c, owner, repo, sha, path) : null;
+
         return c.Kind == CaseDocumentKind.Story
-            ? StoryValidator.Instance.Validate(document, diff ?? throw new InvalidDataException($"{c.Name}: a story case needs a diff."), SnapshotPrRef(c), files)
+            ? StoryValidator.Instance.Validate(document, diff ?? throw new InvalidDataException($"{c.Name}: a story case needs a diff."), SnapshotPrRef(c), files, contextFiles)
             : ReviewStateValidator.Instance.Validate(document, diff is null ? (ReadOnlyMemory<byte>?)null : diff, files);
     }
 
@@ -26,6 +28,13 @@ internal static class CorpusRunner
     {
         Assert.True(RepoPath.IsValid(path), "The validator asked the lookup for a path that is not a valid repository path.");
         string file = Path.Combine([c.FilesDirectory, side == Side.Base ? "base" : "head", .. path.Split('/')]);
+        return File.Exists(file) ? File.ReadAllBytes(file) : null;
+    }
+
+    private static byte[]? ContextLookup(ValidatorCase c, string owner, string repo, string sha, string path)
+    {
+        Assert.True(RepoPath.IsValid(path), "The validator asked the context lookup for a path that is not a valid repository path.");
+        string file = Path.Combine([c.ContextDirectory, owner, repo, sha, .. path.Split('/')]);
         return File.Exists(file) ? File.ReadAllBytes(file) : null;
     }
 

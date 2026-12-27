@@ -18,6 +18,7 @@ public sealed class SchemaConformanceTests
         ("prstory.v1.schema.json", "", typeof(PrStory)),
         ("prstory.v1.schema.json", "/$defs/prRef", typeof(PrRef)),
         ("prstory.v1.schema.json", "/$defs/anchor", typeof(Anchor)),
+        ("prstory.v1.schema.json", "/$defs/anchorSource", typeof(AnchorSource)),
         ("prstory.v1.schema.json", "/$defs/lineRange", typeof(LineRange)),
         ("prstory.v1.schema.json", "/$defs/change", typeof(Change)),
         ("prstory.v1.schema.json", "/$defs/group", typeof(Group)),
@@ -74,11 +75,14 @@ public sealed class SchemaConformanceTests
     public void Tour_step_properties_match_the_three_schema_variants()
     {
         JsonArray variants = Definition("prstory.v1.schema.json", "/$defs/tourStep")["oneOf"]!.AsArray();
-        string[] schemaNames = variants.SelectMany(v => v!["properties"]!.AsObject().Select(p => p.Key)).ToArray();
+        string[][] schemaNames = variants.Select(v => v!["properties"]!.AsObject().Select(p => p.Key).ToArray()).ToArray();
 
+        // Each variant is its own property, then the shared 1.2 properties.
+        Assert.All(schemaNames, n => Assert.Equal(["depth", "note"], n[1..]));
+        string[] expected = [.. schemaNames.Select(n => n[0]), "depth", "note"];
         string[] names = PrToolJsonContext.Default.GetTypeInfo(typeof(TourStep))!.Properties.Select(p => p.Name).ToArray();
 
-        Assert.Equal(schemaNames, names);
+        Assert.Equal(expected, names);
     }
 
     [Theory]

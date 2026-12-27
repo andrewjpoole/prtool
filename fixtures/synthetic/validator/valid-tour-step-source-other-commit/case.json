@@ -1,0 +1,8 @@
+{
+  "description": "A tour step anchors to a file of another commit through source; the lookup returns its text.",
+  "exercises": [
+    "INV-TOUR-1",
+    "INV-ANC-2",
+    "INV-ANC-4"
+  ]
+}

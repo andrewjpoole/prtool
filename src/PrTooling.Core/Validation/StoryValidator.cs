@@ -10,7 +10,7 @@ public sealed class StoryValidator : IStoryValidator
 {
     public static StoryValidator Instance { get; } = new();
 
-    public ValidationResult Validate(ReadOnlyMemory<byte> story, ReadOnlyMemory<byte> diff, PrRef? snapshotPrRef = null, FileContentLookup? files = null)
+    public ValidationResult Validate(ReadOnlyMemory<byte> story, ReadOnlyMemory<byte> diff, PrRef? snapshotPrRef = null, FileContentLookup? files = null, Func<string, string, string, string, byte[]?>? contextFiles = null)
     {
         var violations = new List<Violation>();
 
@@ -49,7 +49,7 @@ public sealed class StoryValidator : IStoryValidator
         if (violations.Count == 0)
         {
             // Stage 4.
-            new StoryInvariants(document, parsed.Diff!, files, violations).Run();
+            new StoryInvariants(document, parsed.Diff!, files, violations, contextFiles).Run();
         }
 
         return new ValidationResult(violations, snapshotBindingChecked: snapshotPrRef is not null);

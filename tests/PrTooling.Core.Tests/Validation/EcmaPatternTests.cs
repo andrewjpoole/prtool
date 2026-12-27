@@ -45,7 +45,7 @@ public sealed class EcmaPatternTests
 
         // The recorded pattern must still be the schema's, so a schema edit without new vectors fails here.
         var covered = Vectors.Value.Select(v => (v.Schema, v.Location, v.Pattern)).ToHashSet();
-        Assert.Equal(14, expected.Count);
+        Assert.Equal(16, expected.Count);
         Assert.Subset(covered, expected);
         Assert.Subset(expected, covered);
     }

@@ -124,7 +124,7 @@ public sealed partial class ValidatorCorpusTests
         Assert.Empty(unexpectedFiles);
 
         string[] subdirectories = Directory.EnumerateDirectories(c.Directory).Select(Path.GetFileName).OfType<string>().ToArray();
-        Assert.All(subdirectories, d => Assert.Equal(ValidatorCorpus.FilesDirectoryName, d));
+        Assert.All(subdirectories, d => Assert.Contains(d, new[] { ValidatorCorpus.FilesDirectoryName, ValidatorCorpus.ContextDirectoryName }));
         if (Directory.Exists(c.FilesDirectory))
         {
             Assert.All(Directory.EnumerateDirectories(c.FilesDirectory).Select(Path.GetFileName), side => Assert.Contains(side, Sides));

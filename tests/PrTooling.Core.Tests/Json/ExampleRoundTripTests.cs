@@ -41,7 +41,7 @@ public sealed class ExampleRoundTripTests
     {
         PrStory story = PrToolJson.ReadPrStory(TestRepo.ReadSchemaBytes("examples/prstory.example.json"));
 
-        Assert.Equal("1.1", story.SchemaVersion);
+        Assert.Equal("1.2", story.SchemaVersion);
         Assert.Equal("example-org", story.PrRef.Owner);
         Assert.Equal(42, story.PrRef.Number);
         Assert.Equal(ProducerKind.RetroAuthor, story.Producer.Kind);
@@ -57,9 +57,15 @@ public sealed class ExampleRoundTripTests
         Assert.Equal(["c6"], story.UngroupedChangeIds);
         Assert.Equal("cm1", story.Comments[1].InReplyToId);
         Assert.Equal(ActorKind.Human, story.Comments[1].Author.Kind);
+        Assert.Equal("g0", story.Tours[0].GroupId);
+        Assert.Equal("src/Widgets/WidgetService.cs", story.Tours[0].Origin!.Path);
+        Assert.NotNull(story.Tours[0].Summary);
         Assert.Equal("g0", story.Tours[0].Steps[0].GroupId);
         Assert.Equal("cm1", story.Tours[0].Steps[1].CommentId);
-        Assert.Equal(22, story.Tours[0].Steps[2].Anchor!.StartLine);
+        Assert.Equal([0, 1, 2, 0], story.Tours[0].Steps.Select(s => s.Depth!.Value));
+        Assert.Null(story.Tours[0].Steps[1].Note);
+        Assert.Equal(1, story.Tours[0].Steps[2].Anchor!.StartLine);
+        Assert.Equal(22, story.Tours[0].Steps[3].Anchor!.StartLine);
     }
 
     [Fact]

@@ -13,7 +13,7 @@ internal readonly record struct SchemaError(string Pointer, string Message);
 /// <list type="bullet">
 /// <item>Assertions: <c>type</c>, <c>required</c>, <c>properties</c>, <c>additionalProperties</c>,
 /// <c>pattern</c>, <c>items</c>, <c>minLength</c>, <c>maxLength</c>, <c>enum</c>, <c>const</c>,
-/// <c>minimum</c>, <c>uniqueItems</c>, <c>minItems</c>, <c>dependentRequired</c>.</item>
+/// <c>minimum</c>, <c>maximum</c>, <c>uniqueItems</c>, <c>minItems</c>, <c>dependentRequired</c>.</item>
 /// <item>Applicators: <c>$ref</c> (with sibling keywords, as 2020-12 allows), <c>allOf</c>,
 /// <c>anyOf</c>, <c>oneOf</c>, <c>not</c>, <c>if</c>/<c>then</c>.</item>
 /// <item>Structure and annotations: <c>$schema</c> (root only, must be 2020-12), <c>$id</c> (root
@@ -34,7 +34,7 @@ internal sealed class SchemaSet
     {
         "$schema", "$id", "$defs", "$ref", "title", "description", "format",
         "type", "required", "properties", "additionalProperties", "pattern", "items",
-        "minLength", "maxLength", "enum", "const", "minimum", "uniqueItems", "minItems", "dependentRequired",
+        "minLength", "maxLength", "enum", "const", "minimum", "maximum", "uniqueItems", "minItems", "dependentRequired",
         "allOf", "anyOf", "oneOf", "not", "if", "then",
     };
 
@@ -284,6 +284,7 @@ internal sealed class SchemaSet
         private JsonElement[]? _enum;
         private JsonElement? _const;
         private JsonNumber? _minimum;
+        private JsonNumber? _maximum;
         private bool _uniqueItems;
         private Node? _if;
         private Node? _then;
@@ -398,6 +399,10 @@ internal sealed class SchemaSet
                     case "minimum":
                         RequireKind(value, JsonValueKind.Number, name);
                         _minimum = JsonNumber.From(value);
+                        break;
+                    case "maximum":
+                        RequireKind(value, JsonValueKind.Number, name);
+                        _maximum = JsonNumber.From(value);
                         break;
                     case "uniqueItems":
                         if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
@@ -533,6 +538,11 @@ internal sealed class SchemaSet
                     if (_minimum is JsonNumber minimum && JsonNumber.From(instance).CompareTo(minimum) < 0)
                     {
                         valid = Report(errors, at, $"must be at least {MinimumText(minimum)}") && valid;
+                    }
+
+                    if (_maximum is JsonNumber maximum && JsonNumber.From(instance).CompareTo(maximum) > 0)
+                    {
+                        valid = Report(errors, at, $"must be at most {MinimumText(maximum)}") && valid;
                     }
 
                     break;

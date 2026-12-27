@@ -44,6 +44,7 @@ public static class ViolationCodes
     public const string Anc1 = "INV-ANC-1";
     public const string Anc2 = "INV-ANC-2";
     public const string Anc3 = "INV-ANC-3";
+    public const string Anc4 = "INV-ANC-4";
     public const string Kind1 = "INV-KIND-1";
     public const string Kind2 = "INV-KIND-2";
     public const string Kind3 = "INV-KIND-3";
@@ -60,6 +61,9 @@ public static class ViolationCodes
     public const string Lnk3 = "INV-LNK-3";
     public const string Lnk4 = "INV-LNK-4";
     public const string Tour1 = "INV-TOUR-1";
+    public const string Tour2 = "INV-TOUR-2";
+    public const string Tour3 = "INV-TOUR-3";
+    public const string Tour4 = "INV-TOUR-4";
     public const string Rs1 = "INV-RS-1";
     public const string Rs2 = "INV-RS-2";
     public const string Rs3 = "INV-RS-3";

@@ -6,7 +6,8 @@ namespace PrTooling.Core.Validation;
 /// PrStory validation (README §9). Inputs (§9.1): the story bytes, the raw diff bytes as stored in the
 /// snapshot, optionally the snapshot manifest's prRef (INV-DIFF-3; null means bare diff input, and
 /// the result says INV-DIFF-3 was not checked), and optionally a file-content lookup (INV-ANC-2
-/// line counts). Stages (§9.2): INV-VER-1, then INV-SCHEMA, then INV-DIFF-*, then every other
+/// line counts), and optionally a context-file lookup <c>(owner, repo, sha, path) -> bytes or null</c>
+/// (schema 1.2: tour origin and step anchors outside the diff; null means no context files). Stages (§9.2): INV-VER-1, then INV-SCHEMA, then INV-DIFF-*, then every other
 /// invariant; the first stage that reports ends the run.
 /// <para>
 /// Never throws for any document or diff input: malformed input is one INV-SCHEMA at <c>""</c>.
@@ -16,7 +17,7 @@ namespace PrTooling.Core.Validation;
 /// </summary>
 public interface IStoryValidator
 {
-    ValidationResult Validate(ReadOnlyMemory<byte> story, ReadOnlyMemory<byte> diff, PrRef? snapshotPrRef = null, FileContentLookup? files = null);
+    ValidationResult Validate(ReadOnlyMemory<byte> story, ReadOnlyMemory<byte> diff, PrRef? snapshotPrRef = null, FileContentLookup? files = null, Func<string, string, string, string, byte[]?>? contextFiles = null);
 }
 
 /// <summary>

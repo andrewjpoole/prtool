@@ -35,7 +35,7 @@ public sealed class SchemaSetTests
         string[] expected =
         [
             "$defs", "$id", "$ref", "$schema", "additionalProperties", "allOf", "anyOf", "const", "dependentRequired",
-            "description", "enum", "format", "if", "items", "maxLength", "minItems", "minLength", "minimum", "not",
+            "description", "enum", "format", "if", "items", "maxLength", "maximum", "minItems", "minLength", "minimum", "not",
             "oneOf", "pattern", "properties", "required", "then", "title", "type", "uniqueItems",
         ];
 
@@ -44,7 +44,7 @@ public sealed class SchemaSetTests
 
     public static TheoryData<string> UnsupportedKeywords =>
     [
-        "maxItems", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "maxProperties", "minProperties",
+        "maxItems", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "maxProperties", "minProperties",
         "patternProperties", "propertyNames", "prefixItems", "contains", "else", "dependentSchemas", "unevaluatedProperties",
         "unevaluatedItems", "$anchor", "$dynamicRef", "$dynamicAnchor", "$comment", "$vocabulary", "examples", "default",
         "deprecated", "readOnly", "writeOnly", "contentEncoding", "definitions", "dependencies", "$recursiveRef", "x-custom",

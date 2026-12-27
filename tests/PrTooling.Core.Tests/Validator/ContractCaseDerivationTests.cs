@@ -10,7 +10,7 @@ namespace PrTooling.Core.Tests.Validator;
 /// </summary>
 public sealed class ContractCaseDerivationTests
 {
-    private const string Example = "valid-example";
+    private const string Example = "valid-example-1-1";
     private const string ReviewStateExample = "valid-reviewstate-example";
     private const string MiscFileUnits = "valid-misc-file-units";
     private const string V1 = "\"schemaVersion\": \"1.1\",";

@@ -34,6 +34,9 @@ internal sealed class ValidatorCase
 
     public string DiffPath => Path.Combine(Directory, ValidatorCorpus.DiffFile);
 
+    /// <summary>Optional <c>context/&lt;owner&gt;/&lt;repo&gt;/&lt;sha&gt;/&lt;path&gt;</c>: the context files the validator's lookup can return (schema 1.2).</summary>
+    public string ContextDirectory => Path.Combine(Directory, ValidatorCorpus.ContextDirectoryName);
+
     public string SnapshotPath => Path.Combine(Directory, ValidatorCorpus.SnapshotFile);
 
     public string FilesDirectory => Path.Combine(Directory, ValidatorCorpus.FilesDirectoryName);
@@ -51,6 +54,7 @@ internal static partial class ValidatorCorpus
     public const string CaseFile = "case.json";
     public const string SnapshotFile = "snapshot.json";
     public const string FilesDirectoryName = "files";
+    public const string ContextDirectoryName = "context";
 
     public static string RepoRoot { get; } = FindRoot();
 

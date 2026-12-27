@@ -77,6 +77,19 @@ public sealed record Anchor
     public int? EndLine { get; init; }
 
     public string? Symbol { get; init; }
+
+    /// <summary>Schema 1.2: a file in another repository at a pinned commit. Only a tour origin or step anchor may carry it (INV-ANC-4).</summary>
+    public AnchorSource? Source { get; init; }
+}
+
+/// <summary>Schema <c>$defs/anchorSource</c>: the repository and commit an anchor's path is read from.</summary>
+public sealed record AnchorSource
+{
+    public required string Owner { get; init; }
+
+    public required string Repo { get; init; }
+
+    public required string Sha { get; init; }
 }
 
 /// <summary>Schema <c>$defs/lineRange</c>: an inclusive line range on one side.</summary>
@@ -187,6 +200,12 @@ public sealed record TourStep : IJsonOnDeserialized
 
     public Anchor? Anchor { get; init; }
 
+    /// <summary>Schema 1.2: the stack level of this stop, 0 to 32; absent means 0 (INV-TOUR-2).</summary>
+    public int? Depth { get; init; }
+
+    /// <summary>Schema 1.2: markdown text for this stop.</summary>
+    public string? Note { get; init; }
+
     public static TourStep ForComment(string commentId) => new() { CommentId = commentId };
 
     public static TourStep ForGroup(string groupId) => new() { GroupId = groupId };
@@ -209,6 +228,15 @@ public sealed record Tour : IJsonOnDeserialized
     public required string Id { get; init; }
 
     public required string Title { get; init; }
+
+    /// <summary>Schema 1.2: what the trail shows (markdown).</summary>
+    public string? Summary { get; init; }
+
+    /// <summary>Schema 1.2: the story group this trail shows under (INV-TOUR-3).</summary>
+    public string? GroupId { get; init; }
+
+    /// <summary>Schema 1.2: where the reader starts and returns to (INV-TOUR-4).</summary>
+    public Anchor? Origin { get; init; }
 
     public required IReadOnlyList<TourStep> Steps { get; init; }
 

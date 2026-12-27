@@ -10,7 +10,8 @@ public sealed class SchemaVersionTests
     [Theory]
     [InlineData("1.0", true)]
     [InlineData("1.1", true)]
-    [InlineData("1.2", false)]
+    [InlineData("1.2", true)]
+    [InlineData("1.3", false)]
     [InlineData("1.10", false)]
     [InlineData("1.99999999999999999999", false)]
     [InlineData("2.0", false)]
@@ -39,7 +40,8 @@ public sealed class SchemaVersionTests
     [Theory]
     [InlineData("1.0", SchemaVersionStatus.Supported)]
     [InlineData("1.1", SchemaVersionStatus.Supported)]
-    [InlineData("1.2", SchemaVersionStatus.Unsupported)]
+    [InlineData("1.2", SchemaVersionStatus.Supported)]
+    [InlineData("1.3", SchemaVersionStatus.Unsupported)]
     [InlineData("1.10", SchemaVersionStatus.Unsupported)]
     [InlineData("1.99999999999999999999", SchemaVersionStatus.Unsupported)]
     [InlineData("2.0", SchemaVersionStatus.Unsupported)]
@@ -131,14 +133,14 @@ public sealed class SchemaVersionTests
     }
 
     [Fact]
-    public void Current_version_is_1_1()
+    public void Current_version_is_1_2()
     {
-        Assert.Equal("1.1", SchemaVersionPolicy.Current);
+        Assert.Equal("1.2", SchemaVersionPolicy.Current);
         Assert.Equal("INV-VER-1", SchemaVersionPolicy.Code);
     }
 
     [Theory]
-    [InlineData("1.2")]
+    [InlineData("1.3")]
     [InlineData("2.0")]
     public void Newer_version_error_tells_the_user_to_upgrade(string version)
     {
@@ -148,7 +150,7 @@ public sealed class SchemaVersionTests
     }
 
     [Theory]
-    [InlineData("1.2")]
+    [InlineData("1.3")]
     [InlineData("2.0")]
     [InlineData("0.0")]
     [InlineData("99999999999999999999.0")]
@@ -162,7 +164,7 @@ public sealed class SchemaVersionTests
     }
 
     [Theory]
-    [InlineData("1.2")]
+    [InlineData("1.3")]
     [InlineData("2.0")]
     [InlineData("99999999999999999999.0")]
     public void ReviewState_reader_rejects_unsupported_versions_with_the_inv_ver_1_code(string version)
@@ -177,10 +179,10 @@ public sealed class SchemaVersionTests
     [Fact]
     public void Version_is_checked_before_unknown_properties_so_a_newer_document_asks_for_an_upgrade()
     {
-        // A future 1.2 document may carry a property this reader does not know.
+        // A future 1.3 document may carry a property this reader does not know.
         JsonNode doc = StrictReadingTests.Example("prstory.example.json");
-        doc["fieldAddedIn12"] = true;
-        doc["schemaVersion"] = "1.2";
+        doc["fieldAddedIn13"] = true;
+        doc["schemaVersion"] = "1.3";
 
         SchemaVersionException ex = Assert.Throws<SchemaVersionException>(() => PrToolJson.ReadPrStory(doc.ToJsonString()));
         Assert.Contains("Upgrade prtool", ex.Message, StringComparison.Ordinal);
