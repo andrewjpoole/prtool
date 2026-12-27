@@ -10,7 +10,7 @@ async function width(page: import('@playwright/test').Page) {
 test('toggle button and b key hide and show the tree; main uses the full width', async ({ app: page }) => {
   await openStory(page);
   const mainBefore = (await page.locator('main.main').boundingBox())!.width;
-  await page.getByRole('button', { name: 'Hide tree' }).click();
+  await page.getByRole('toolbar', { name: 'Tree panel' }).getByRole('button', { name: 'Hide tree' }).click();
   await expect(rail(page)).toHaveCount(0);
   expect((await page.locator('main.main').boundingBox())!.width).toBeGreaterThan(mainBefore + 250);
   await page.getByRole('button', { name: 'Expand tree panel' }).click();
@@ -66,10 +66,10 @@ test('collapsed state and width persist across reload; garbage storage is ignore
   await openStory(page);
   await sep(page).focus();
   await page.keyboard.press('ArrowRight');
-  await page.getByRole('button', { name: 'Hide tree' }).click();
+  await page.getByRole('toolbar', { name: 'Tree panel' }).getByRole('button', { name: 'Hide tree' }).click();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Show tree' })).toBeVisible();
-  await page.getByRole('button', { name: 'Show tree' }).click();
+  await expect(page.getByRole('button', { name: 'Expand tree panel' })).toBeVisible();
+  await page.getByRole('button', { name: 'Expand tree panel' }).click();
   expect(await width(page)).toBe(336);
   await page.evaluate(() => {
     localStorage.setItem('prtool.rail.width', 'banana');
@@ -85,7 +85,7 @@ test('a narrow viewport starts collapsed', async ({ app: page }) => {
   await page.setViewportSize({ width: 800, height: 700 });
   await openStory(page);
   await expect(rail(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Show tree' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Expand tree panel' })).toBeVisible();
 });
 
 test('rail targets still land below the header in both states', async ({ app: page }) => {
@@ -98,14 +98,14 @@ test('rail targets still land below the header in both states', async ({ app: pa
   await rail(page).getByRole('button', { name: 'Guides' }).click();
   await expect(page.getByRole('heading', { name: 'Guides' })).toBeInViewport();
   await check();
-  await page.getByRole('button', { name: 'Hide tree' }).click();
+  await page.getByRole('toolbar', { name: 'Tree panel' }).getByRole('button', { name: 'Hide tree' }).click();
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.getByRole('button', { name: 'Show tree' }).click();
+  await page.getByRole('button', { name: 'Expand tree panel' }).click();
   await page.evaluate(() => window.scrollTo(0, 0));
   await rail(page).getByRole('button', { name: 'Guides' }).click();
   await check();
   // with the tree hidden, the main pane's own anchors still clear the header: j then scroll into view
-  await page.getByRole('button', { name: 'Hide tree' }).click();
+  await page.getByRole('toolbar', { name: 'Tree panel' }).getByRole('button', { name: 'Hide tree' }).click();
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.keyboard.press('j');
   await page.keyboard.press('j');

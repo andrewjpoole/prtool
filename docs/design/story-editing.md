@@ -1,6 +1,6 @@
 # Editing a story's groups
 
-Status: operations layer built (`prtool story edit`). The editor-agent prompt and the viewer UI are next.
+Status: built. `prtool story edit` and the editor-agent prompt (`prompts/story-editor.md`). Editing is CLI and agent only: the viewer has no editing UI and the server has no edit endpoints (they were built and removed on purpose: one fewer write path, and an agent plus the CLI covers the need).
 
 ## Rules
 
@@ -39,5 +39,3 @@ A group may be empty only while operations are running; at the end every group n
 ## Not yet
 
 - Splitting a single hunk by line selection (it changes coverage units, so it needs the hunk catalogue and its own coverage proof).
-- The editor-agent prompt (an agent turns "merge the config changes into one group and call it Setup" into an ops file).
-- Viewer UI forms, calling the same operations through a local API.

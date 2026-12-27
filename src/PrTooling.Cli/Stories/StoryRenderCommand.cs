@@ -136,19 +136,7 @@ internal static class StoryRenderCommand
                 return new Loaded(null, [], "error: the story is not a readable file within the size cap.");
             }
 
-            return LoadBytes(host, File.ReadAllBytes(storyPath), snapshotPath, snapshotLabel);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            return new Loaded(null, [], $"error: {ex.GetType().Name} rendering the story.");
-        }
-    }
-
-    /// <summary><see cref="Load"/> for a story already in memory (the editor's preview).</summary>
-    internal static Loaded LoadBytes(CliHost host, byte[] document, string snapshotPath, string snapshotLabel)
-    {
-        try
-        {
+            byte[] document = File.ReadAllBytes(storyPath);
             AuthoringInput input = AuthoringInput.Open(host, snapshotPath);
 
             ValidationResult result = StoryValidator.Instance.Validate(document, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));

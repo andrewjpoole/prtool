@@ -1,3 +1,7 @@
+:root {
+  --strip-w: 40px;
+}
+
 .top {
   position: sticky;
   top: 0;
@@ -30,13 +34,18 @@
 
 .seg {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .seg button {
   border-radius: 0;
   margin-left: -1px;
   font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .seg button:first-child {
@@ -122,21 +131,12 @@
 }
 
 .layout.rail-off {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: var(--strip-w) minmax(0, 1fr);
 }
 
 .layout.resizing {
   user-select: none;
   cursor: col-resize;
-}
-
-.rail-reopen {
-  position: fixed;
-  left: 0;
-  top: calc(var(--header-h) + 8px);
-  z-index: 5;
-  border-radius: 0 6px 6px 0;
-  padding: 2px 8px;
 }
 
 .main {

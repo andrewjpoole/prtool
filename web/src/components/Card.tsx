@@ -1,10 +1,8 @@
 import { memo } from 'react';
 import { formatRange } from '../lib/diff';
-import { CLASSES } from '../lib/edit';
-import { CLASS_ORDER, CLASS_TITLES, changeRank, shownPath } from '../lib/model';
+import { CLASS_ORDER, changeRank, shownPath } from '../lib/model';
 import type { Change, Unit } from '../lib/types';
 import { useActions } from './context';
-import { useEdit } from './editContext';
 import { DiffView } from './DiffView';
 import { Markdown } from './Markdown';
 import { MarkButton } from './MarkButton';
@@ -16,9 +14,6 @@ interface Props {
   reviewed: boolean;
   expanded: boolean;
   focused: boolean;
-  editing: boolean;
-  selected: boolean;
-  pending: boolean;
 }
 
 function Chevron({ open }: { open: boolean }) {
@@ -29,9 +24,8 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
-export const Card = memo(function Card({ cardKey, change, unit, reviewed, expanded, focused, editing, selected, pending }: Props) {
+export const Card = memo(function Card({ cardKey, change, unit, reviewed, expanded, focused }: Props) {
   const actions = useActions();
-  const edit = useEdit();
   const rank = changeRank(change);
   const cls = CLASS_ORDER[rank] ?? 'significant';
   const isHunk = unit.unit === 'hunk';
@@ -58,34 +52,10 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
         >
           <Chevron open={expanded} />
         </button>
-        {editing && (
-          <input
-            type="checkbox"
-            className="sel"
-            checked={selected}
-            aria-label={`Select the change in ${shown}`}
-            onChange={() => edit.toggleSelect(change.id)}
-          />
-        )}
-        {editing ? (
-          <select className={`cls cls-select ${cls}`} aria-label={`Class of the change in ${shown}`} value={change.class ?? ''} onChange={(e) => edit.reclassifyOne(change.id, e.target.value)}>
-            {!change.class && (
-              <option value="" disabled>
-                unclassified
-              </option>
-            )}
-            {CLASSES.map((c) => (
-              <option key={c} value={c}>
-                {CLASS_TITLES[c].toLowerCase()}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className={`cls ${cls}`}>
-            {cls}
-            {change.class ? '' : ' (unclassified)'}
-          </span>
-        )}
+        <span className={`cls ${cls}`}>
+          {cls}
+          {change.class ? '' : ' (unclassified)'}
+        </span>
         <span className="path">{shown}</span>
         <span className="badge">{unit.kind}</span>
         {isHunk && (
@@ -103,14 +73,8 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
             {t}
           </span>
         ))}
-        {pending && <span className="tag tag-pending">edited in draft</span>}
         <span className="spacer" />
-        {editing && (
-          <button type="button" onClick={() => edit.openDialog({ kind: 'change', changeId: change.id })}>
-            Edit reason / tags
-          </button>
-        )}
-        <MarkButton complete={reviewed} locked={actions.locked} onToggle={(to) => actions.mark('hunk', unit.id, to)} />
+        <MarkButton complete={reviewed} onToggle={(to) => actions.mark('hunk', unit.id, to)} />
       </div>
       {expanded && (
         <div className="card-body">

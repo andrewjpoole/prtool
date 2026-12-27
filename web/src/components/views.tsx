@@ -4,7 +4,6 @@ import type { Change } from '../lib/types';
 import { Card } from './Card';
 import { useActions } from './context';
 import { Markdown } from './Markdown';
-import { GroupMenu } from './GroupMenu';
 import { Counts, MarkButton } from './MarkButton';
 
 export interface ViewProps {
@@ -13,13 +12,10 @@ export interface ViewProps {
   hide: boolean;
   expandedOf: (changeId: string, unitId: string) => boolean;
   focusKey: string | null;
-  editing: boolean;
-  selected: ReadonlySet<string>;
-  pending: ReadonlySet<string>;
 }
 
 function cardsFor(props: ViewProps, scope: string, changes: Iterable<Change>): ReactNode[] {
-  const { model, reviewed, hide, expandedOf, focusKey, editing, selected, pending } = props;
+  const { model, reviewed, hide, expandedOf, focusKey } = props;
   const out: ReactNode[] = [];
   for (const change of changes) {
     const unit = model.unitById.get(change.hunkRef);
@@ -36,9 +32,6 @@ function cardsFor(props: ViewProps, scope: string, changes: Iterable<Change>): R
         reviewed={isReviewed}
         expanded={expandedOf(change.id, unit.id)}
         focused={focusKey === cardKey}
-        editing={editing}
-        selected={selected.has(change.id)}
-        pending={pending.has(change.id)}
       />,
     );
   }
@@ -74,8 +67,7 @@ function GroupSection({ node, props }: { node: GroupNode; props: ViewProps }) {
         <Tag id={`g-${node.index}-h`}>{g.title}</Tag>
         <Counts done={p.done} total={p.total} />
         <span className="spacer" />
-        {props.editing && <GroupMenu groupId={g.id} title={g.title} />}
-        <MarkButton complete={p.complete} empty={p.total === 0} locked={actions.locked} what="group" onToggle={(to) => actions.mark('group', g.id, to)} />
+        <MarkButton complete={p.complete} empty={p.total === 0} what="group" onToggle={(to) => actions.mark('group', g.id, to)} />
       </div>
       {why && <Markdown source={why} className="why" />}
       {cardsFor(props, g.id, own)}
@@ -120,7 +112,7 @@ export function FilesView(props: ViewProps) {
               <span className="badge">{f.kind}</span>
               <Counts done={p.done} total={p.total} />
               <span className="spacer" />
-              <MarkButton complete={p.complete} locked={actions.locked} what="file" onToggle={(to) => actions.mark('file', f.fileId, to)} />
+              <MarkButton complete={p.complete} what="file" onToggle={(to) => actions.mark('file', f.fileId, to)} />
             </div>
             {cardsFor(props, 'f', changesOfUnits(model, f.unitIds))}
           </section>
@@ -151,7 +143,7 @@ export function CategoryView(props: ViewProps) {
               </h2>
               <Counts done={p.done} total={p.total} />
               <span className="spacer" />
-              <MarkButton complete={p.complete} empty={p.total === 0} locked={actions.locked} what={CLASS_TITLES[cls]} onToggle={(to) => actions.mark('class', cls, to)} />
+              <MarkButton complete={p.complete} empty={p.total === 0} what={CLASS_TITLES[cls]} onToggle={(to) => actions.mark('class', cls, to)} />
             </div>
             {hide && p.complete && <Empty hide />}
             {files.map((f) => {

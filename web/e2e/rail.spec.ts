@@ -34,7 +34,7 @@ test.describe('rail stays usable', () => {
       await expectFirstItemVisible(page, `scroll ${y}`);
     }
     await page.getByText('PR description and commits').click();
-    await expect.poll(() => page.evaluate(() => Math.abs(document.querySelector('nav.rail')!.getBoundingClientRect().top - document.querySelector('header.top')!.getBoundingClientRect().bottom))).toBeLessThan(1);
+    await expect.poll(() => page.evaluate(() => Math.abs(document.querySelector('.rail-wrap')!.getBoundingClientRect().top - document.querySelector('header.top')!.getBoundingClientRect().bottom))).toBeLessThan(1);
     await expectFirstItemVisible(page, 'panel open');
     await page.evaluate(() => window.scrollTo(0, 3000));
     await expectFirstItemVisible(page, 'panel open + scroll');
@@ -44,7 +44,7 @@ test.describe('rail stays usable', () => {
     await expectFirstItemVisible(page, 'narrow');
     await page.setViewportSize({ width: 1280, height: 800 });
     for (const tab of ['Files', 'Category', 'Story']) {
-      await page.getByRole('button', { name: tab, exact: true }).click();
+      await page.getByRole('toolbar', { name: 'Tree panel' }).getByRole('button', { name: tab, exact: true }).click();
       await expectFirstItemVisible(page, `view ${tab}`);
       await page.evaluate(() => window.scrollTo(0, 4000));
       await expectFirstItemVisible(page, `view ${tab} scrolled`);
@@ -73,7 +73,7 @@ test('switching views shows the new rail from its first item (rail scroll is not
   });
   expect(await page.evaluate(() => document.querySelector('nav.rail')!.scrollTop)).toBeGreaterThan(100);
   for (const tab of ['Files', 'Category', 'Story']) {
-    await page.getByRole('button', { name: tab, exact: true }).click();
+    await page.getByRole('toolbar', { name: 'Tree panel' }).getByRole('button', { name: tab, exact: true }).click();
     expect(await page.evaluate(() => document.querySelector('nav.rail')!.scrollTop), `rail scroll after ${tab}`).toBe(0);
     await expectFirstItemVisible(page, `view ${tab}`);
     await page.evaluate(() => {

@@ -6,15 +6,79 @@
   min-width: 0;
 }
 
-.rail {
+.rail-col {
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
   background: var(--rail);
   border-right: 1px solid var(--line);
+}
+
+.rail-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--rail);
+  min-width: 0;
+}
+
+.rail-head .seg button {
+  padding: 2px 5px;
+  font-size: 11.5px;
+}
+
+.rail-head .rail-collapse {
+  flex: none;
+  padding: 2px 6px;
+}
+
+.rail {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
   padding: 8px 12px;
   overflow-anchor: none;
+}
+
+.rail-strip {
+  position: sticky;
+  top: var(--header-h);
+  height: calc(100vh - var(--header-h));
+  width: var(--strip-w);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  background: var(--rail);
+  border-right: 1px solid var(--line);
+}
+
+.strip-views {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.strip-views button {
+  width: 28px;
+  padding: 3px 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.strip-views button[aria-pressed='true'] {
+  background: var(--acc);
+  color: var(--acc-fg);
+  border-color: var(--acc);
 }
 
 .rail-resizer {

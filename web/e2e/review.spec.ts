@@ -38,7 +38,7 @@ test('group mark marks its units; file mark in Files view', async ({ app: page }
   await page.getByRole('button', { name: 'Mark group reviewed' }).nth(2).click();
   await expect.poll(async () => Number((await page.getByText(/^Reviewed \d+ of/).textContent())?.match(/\d+/)?.[0])).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Unmark everything' }).or(page.getByRole('button', { name: 'Mark everything reviewed' })).first().waitFor();
-  await page.getByRole('button', { name: 'Files' }).click();
+  await page.getByRole('toolbar', { name: 'Tree panel' }).getByRole('button', { name: 'Files', exact: true }).click();
   await expect(page).toHaveURL(/view=files/);
   const before = Number((await page.getByText(/^Reviewed \d+ of/).textContent())?.match(/\d+/)?.[0]);
   await page.getByRole('button', { name: 'Mark file reviewed' }).first().click();
@@ -63,10 +63,10 @@ test('hide reviewed keeps ?hide=1 after reload and progress persists', async ({ 
 test('rails per view and click scrolls below the header', async ({ app: page }) => {
   await openStory(page);
   for (const [tab, rail] of [['Story', 'Groups'], ['Files', 'Files'], ['Category', 'Categories']] as const) {
-    await page.getByRole('button', { name: tab, exact: true }).click();
+    await page.getByRole('toolbar', { name: 'Tree panel' }).getByRole('button', { name: tab, exact: true }).click();
     await expect(page.getByRole('navigation', { name: rail })).toBeVisible();
   }
-  await page.getByRole('button', { name: 'Story', exact: true }).click();
+  await page.getByRole('toolbar', { name: 'Tree panel' }).getByRole('button', { name: 'Story', exact: true }).click();
   await page.getByRole('navigation', { name: 'Groups' }).getByRole('button', { name: 'Guides' }).click();
   const target = page.getByRole('heading', { name: 'Guides' });
   await expect(target).toBeInViewport();
