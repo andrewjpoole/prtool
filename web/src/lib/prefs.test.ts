@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { clampWidth, initialCollapsed, parseFlag, parseWidth, railMax, RAIL_DEFAULT } from './prefs';
 
 describe('rail width', () => {
-  it('caps at 60% of the viewport or 700px, never below 200', () => {
+  it('caps at 60% of the viewport or 700px, never below 240', () => {
     expect(railMax(1280)).toBe(700);
     expect(railMax(1000)).toBe(600);
-    expect(railMax(300)).toBe(200);
+    expect(railMax(300)).toBe(240);
     expect(railMax(Number.NaN)).toBe(700);
   });
 
   it('clamps', () => {
-    expect(clampWidth(50, 1280)).toBe(200);
+    expect(clampWidth(50, 1280)).toBe(240);
     expect(clampWidth(5000, 1280)).toBe(700);
     expect(clampWidth(5000, 1000)).toBe(600);
     expect(clampWidth(333.4, 1280)).toBe(333);
@@ -20,7 +20,7 @@ describe('rail width', () => {
 
   it('parses stored values defensively', () => {
     expect(parseWidth('400', 1280)).toBe(400);
-    expect(parseWidth('100', 1280)).toBe(200);
+    expect(parseWidth('100', 1280)).toBe(240);
     expect(parseWidth('99999', 1280)).toBe(700);
     for (const bad of [null, undefined, '', 'abc', '-5', '1e3', '12px', '{"a":1}', '0x40', '3.5', '999999']) {
       expect(parseWidth(bad, 1280), String(bad)).toBe(RAIL_DEFAULT);

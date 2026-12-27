@@ -83,13 +83,21 @@ test('hidden tree leaves a strip with Expand and the three views, which still sw
   await expect(nav(page, 'Categories')).toBeVisible();
 });
 
-test('at the narrowest width (200px) both controls stay visible inside the panel', async ({ app: page }) => {
+test('at the narrowest width both controls stay visible inside the panel, even with a larger font', async ({ app: page }) => {
   await openStory(page);
   const sep = page.getByRole('separator', { name: 'Resize tree panel' });
   await sep.focus();
   await page.keyboard.press('Home');
   const rail = (await page.locator('.rail-wrap').boundingBox())!;
-  expect(Math.round(rail.width)).toBe(200);
+  expect(Math.round(rail.width)).toBe(240);
+  // Simulate a wider font than the machine's default (CI fonts are wider than macOS ones): the header must wrap, not clip.
+  // Through the DOM (CSSOM), not a <style> tag: our CSP rightly refuses inline stylesheets.
+  await page.evaluate(() => {
+    for (const b of document.querySelectorAll<HTMLElement>('.rail-head button')) {
+      b.style.fontSize = '14px';
+      b.style.letterSpacing = '0.4px';
+    }
+  });
   const bar = toolbar(page);
   const barBox = (await bar.boundingBox())!;
   expect(inside(barBox, rail)).toBe(true);
@@ -98,9 +106,6 @@ test('at the narrowest width (200px) both controls stay visible inside the panel
     expect(inside(b, rail), name).toBe(true);
     expect(inside(b, barBox), name).toBe(true);
   }
-  // one row: all four share a line
-  const ys = await Promise.all(['Story', 'Files', 'Category', 'Hide tree'].map(async (n) => Math.round((await bar.getByRole('button', { name: n, exact: true }).boundingBox())!.y)));
-  expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(2);
   // labels are not cut off
   const clipped = await bar.getByRole('group', { name: 'View' }).getByRole('button').evaluateAll((bs) => bs.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent));
   expect(clipped).toEqual([]);

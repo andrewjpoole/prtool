@@ -5,7 +5,7 @@ export const KEY_WIDTH = 'prtool.rail.width';
 export const KEY_WRAP = 'prtool.wrap';
 
 export const RAIL_DEFAULT = 320;
-export const RAIL_MIN = 200;
+export const RAIL_MIN = 240;
 export const RAIL_ABS_MAX = 700;
 export const RAIL_STEP = 16;
 export const NARROW_VIEWPORT = 900;

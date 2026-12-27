@@ -39,7 +39,7 @@ test('drag resizes within limits, keyboard steps, double-click resets', async ({
   await page.mouse.down();
   await page.mouse.move(2, y, { steps: 4 });
   await page.mouse.up();
-  expect(await width(page)).toBe(200);
+  expect(await width(page)).toBe(240);
   const b2 = (await sep(page).boundingBox())!;
   await page.mouse.move(b2.x + 2, y);
   await page.mouse.down();
@@ -47,15 +47,15 @@ test('drag resizes within limits, keyboard steps, double-click resets', async ({
   await page.mouse.up();
   expect(await width(page)).toBe(700);
   await expect(sep(page)).toHaveAttribute('aria-valuemax', '700');
-  await expect(sep(page)).toHaveAttribute('aria-valuemin', '200');
+  await expect(sep(page)).toHaveAttribute('aria-valuemin', '240');
   // keyboard
   await sep(page).focus();
   await page.keyboard.press('ArrowLeft');
   expect(await width(page)).toBe(684);
   await page.keyboard.press('Home');
-  expect(await width(page)).toBe(200);
+  expect(await width(page)).toBe(240);
   await page.keyboard.press('ArrowRight');
-  expect(await width(page)).toBe(216);
+  expect(await width(page)).toBe(256);
   await page.keyboard.press('End');
   expect(await width(page)).toBe(700);
   await sep(page).dblclick();
