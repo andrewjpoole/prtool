@@ -33,6 +33,10 @@ Exit 0 written, 1 refused or invalid (violations on stdout), 2 usage or I/O erro
 | `deleteGroup` | `id`, `into?` | Changes and children go to `into`, else to the parent (ungrouped at top level). |
 | `reclassify` | `changeIds`, `class` | `significant`, `supporting` or `trivial`. |
 | `updateChange` | `id`, `reason?`, `tags?` | `null` clears the reason. Tags must be schema tags or `x-<kebab>`. |
+| `addTour` | `tour` | Adds one rabbit hole (a schema 1.2 `tour`: `id`, `title`, `summary?`, `groupId?`, `origin?`, `steps[]`). Unknown keys are refused, at the op and inside the tour, as the story reader does; a step is exactly one of `commentId`, `groupId` or `anchor`, with `depth` and `note` allowed. The `id` must match the id pattern and be unused. `source.owner` and `source.repo` are lower-cased (the context cache key). The story's `schemaVersion` becomes `1.2` (never lowered). A stop in a file the PR did not change must be cached first (`prtool files fetch`); the validator, not the editor, decides that. |
+| `removeTour` | `id` | Removes a tour. Refused if there is none with that id. |
+
+`prtool rabbit-hole add` and `remove` build exactly these two ops and go through the same edit path (see `docs/design/rabbit-holes.md`). A refusal on a stop that is not cached (INV-TOUR-1 or INV-ANC-2 under `/tours/`) adds a hint line: fetch the file first.
 
 A group may be empty only while operations are running; at the end every group needs a direct change or a child.
 

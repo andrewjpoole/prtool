@@ -66,17 +66,17 @@ internal static class StoryEditCommand
         try
         {
             string storyPath = Absolute(host, storyArgument);
-            FileInfo opsInfo = new(Absolute(host, opsArgument));
-            if (!opsInfo.Exists || opsInfo.Length > MaxOpsBytes)
+            byte[]? opsBytes = UserFile.TryRead(Absolute(host, opsArgument), MaxOpsBytes);
+            if (opsBytes is null)
             {
-                error.WriteLine("error: the operations file is not a readable file within the size cap.");
+                error.WriteLine("error: the operations file is not a readable regular file within the size cap.");
                 return UsageExitCode;
             }
 
             JsonNode? operations;
             try
             {
-                operations = JsonNode.Parse(File.ReadAllBytes(opsInfo.FullName));
+                operations = JsonNode.Parse(opsBytes);
             }
             catch (JsonException)
             {
@@ -124,13 +124,12 @@ internal static class StoryEditCommand
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     internal static Outcome Execute(CliHost host, string storyPath, string snapshotPath, JsonNode? operations, string? outPath)
     {
-        FileInfo storyInfo = new(storyPath);
-        if (!storyInfo.Exists || storyInfo.Length > ValidateCommand.MaxDocumentBytes)
+        byte[]? storyBytes = UserFile.TryRead(storyPath, ValidateCommand.MaxDocumentBytes);
+        if (storyBytes is null)
         {
-            return Outcome.Refused("error: the story is not a readable file within the size cap.", UsageExitCode);
+            return Outcome.Refused("error: the story is not a readable regular file within the size cap.", UsageExitCode);
         }
 
-        byte[] storyBytes = File.ReadAllBytes(storyPath);
         AuthoringInput input = AuthoringInput.Open(host, snapshotPath);
         ValidationResult before = StoryValidator.Instance.Validate(storyBytes, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path), input.ContextLookup);
         if (!before.IsValid)
@@ -165,8 +164,21 @@ internal static class StoryEditCommand
         return new Outcome(target, note, null, 0, []);
     }
 
-    private static Outcome Refused(ValidationResult result, string message) =>
-        Outcome.Refused($"{result.Violations.Count} violation(s): {message}", InvalidExitCode, [.. result.Violations.Select(v => v.ToString())]);
+    private static Outcome Refused(ValidationResult result, string message)
+    {
+        // A trail stop in a file that is not cached is the one refusal an agent can fix by itself: say how.
+        // Only a stop whose ANCHOR (the origin or a step's anchor) points at a context file the cache lacks: fetching cannot help
+        // an unknown commentId or groupId step, or a stop inside the diff.
+        bool contextFile = result.Violations.Any(v =>
+            v.Code == ViolationCodes.Anc2
+            && v.Pointer.StartsWith("/tours/", StringComparison.Ordinal)
+            && v.Pointer.Split('/').Any(seg => seg is "anchor" or "origin")
+            && v.Message.Contains("context", StringComparison.Ordinal));
+        string hint = contextFile
+            ? "\nhint: a trail stop in a file the PR did not change needs the file cached first: fetch the file first: prtool files fetch --snapshot <dir> [--repo owner/name --ref <sha>] <path> (then check the line numbers with prtool files show)."
+            : string.Empty;
+        return Outcome.Refused($"{result.Violations.Count} violation(s): {message}{hint}", InvalidExitCode, [.. result.Violations.Select(v => v.ToString())]);
+    }
 
     private static (int Moved, int Reworded) Summarise(PrStory before, PrStory after)
     {

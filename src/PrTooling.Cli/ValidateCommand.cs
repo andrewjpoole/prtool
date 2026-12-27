@@ -172,19 +172,7 @@ internal static class ValidateCommand
     private static byte[] ReadFile(CliHost host, string path, long maxBytes)
     {
         string full = Absolute(host, path);
-        using FileStream stream = new(full, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (!stream.CanSeek || stream.Length > maxBytes)
-        {
-            throw new IOException($"{full} is not a regular file of at most {maxBytes} bytes.");
-        }
-
-        byte[] bytes = new byte[stream.Length];
-        stream.ReadExactly(bytes);
-        if (stream.ReadByte() >= 0)
-        {
-            throw new IOException($"{full} is not a regular file of at most {maxBytes} bytes (it has more bytes than its length).");
-        }
-
-        return bytes;
+        return UserFile.TryRead(full, maxBytes)
+            ?? throw new IOException($"{full} is not a regular file of at most {maxBytes} bytes.");
     }
 }

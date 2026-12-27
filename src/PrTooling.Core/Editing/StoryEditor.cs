@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using PrTooling.Core.Json;
 using PrTooling.Core.Model;
 
 namespace PrTooling.Core.Editing;
@@ -134,6 +135,14 @@ public static partial class StoryEditor
                 Known(op, "id", "reason", "tags");
                 s.UpdateChange(Req(op, "id"), op, "reason", op["tags"] as JsonArray, op.ContainsKey("tags"));
                 break;
+            case "addTour":
+                Known(op, "tour");
+                s.AddTour(op["tour"]);
+                break;
+            case "removeTour":
+                Known(op, "id");
+                s.RemoveTour(Req(op, "id"));
+                break;
             default:
                 throw new EditException($"unknown op \"{Printable(name)}\".");
         }
@@ -244,6 +253,8 @@ public static partial class StoryEditor
         private readonly List<(string Tour, int Step, string Group)> _tourGroupRefs = [];
         private readonly Dictionary<string, string> _tourRemap = new(StringComparer.Ordinal);
         private readonly HashSet<string> _tourDeleted = new(StringComparer.Ordinal);
+        private readonly List<Tour> _tours;
+        private bool _tourAdded;
         private int _nextSequence;
 
         public State(PrStory story)
@@ -262,7 +273,62 @@ public static partial class StoryEditor
             _ungrouped = [.. story.UngroupedChangeIds];
             _changes = story.Changes.ToDictionary(c => c.Id, StringComparer.Ordinal);
             _changeOrder = [.. story.Changes.Select(c => c.Id)];
+            _tours = [.. story.Tours];
         }
+
+        public void AddTour(JsonNode? node)
+        {
+            if (node is not JsonObject)
+            {
+                throw new EditException("\"tour\" is required and must be a tour object.");
+            }
+
+            Tour tour;
+            try
+            {
+                tour = PrToolJson.ReadTour(node.ToJsonString());
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // The serializer's message can quote document text; give the rule instead.
+                throw new EditException("\"tour\" is not a valid tour object (unknown or missing property, wrong type, or a step that is not exactly one of commentId, groupId or anchor).");
+            }
+
+            if (!IdPattern().IsMatch(tour.Id))
+            {
+                throw new EditException($"tour id \"{Printable(tour.Id)}\" is not a valid id.");
+            }
+
+            if (_tours.Exists(t => string.Equals(t.Id, tour.Id, StringComparison.Ordinal)))
+            {
+                throw new EditException($"tour \"{tour.Id}\" already exists.");
+            }
+
+            _tours.Add(tour with
+            {
+                Origin = NormaliseSource(tour.Origin),
+                Steps = [.. tour.Steps.Select(st => st.Anchor is null ? st : st with { Anchor = NormaliseSource(st.Anchor) })],
+            });
+            _tourAdded = true;
+        }
+
+        public void RemoveTour(string id)
+        {
+            int index = _tours.FindIndex(t => string.Equals(t.Id, id, StringComparison.Ordinal));
+            if (index < 0)
+            {
+                throw new EditException($"tour \"{Printable(id)}\" does not exist.");
+            }
+
+            _tours.RemoveAt(index);
+        }
+
+        // The one place an anchor source is normalised: owner and repository are stored in lower case
+        // (GitHub ignores their case), which is also the context cache key.
+        private static Anchor? NormaliseSource(Anchor? anchor) =>
+            anchor?.Source is { } source
+                ? anchor with { Source = source with { Owner = source.Owner.ToLowerInvariant(), Repo = source.Repo.ToLowerInvariant() } }
+                : anchor;
 
         private G Group(string id) =>
             _groups.Find(g => string.Equals(g.Id, id, StringComparison.Ordinal)) ?? throw new EditException($"group \"{Printable(id)}\" does not exist.");
@@ -622,7 +688,7 @@ public static partial class StoryEditor
             }
 
             List<Tour> tours = [];
-            foreach (Tour tour in _story.Tours)
+            foreach (Tour tour in _tours)
             {
                 var steps = new List<TourStep>();
                 foreach (TourStep step in tour.Steps)
@@ -653,6 +719,7 @@ public static partial class StoryEditor
 
             return _story with
             {
+                SchemaVersion = _tourAdded ? SchemaVersionPolicy.Current : _story.SchemaVersion,
                 Changes = [.. _changeOrder.Select(id => _changes[id])],
                 Groups = [.. _groups.Select(g => new PrTooling.Core.Model.Group
                 {

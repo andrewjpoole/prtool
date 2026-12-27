@@ -62,14 +62,18 @@ Each stop can be marked **Seen**, stored locally with the other review progress 
 ## CLI and agent
 
 - `prtool files fetch`: above.
-- `prtool rabbit-hole add --story <f> --snapshot <dir> --spec <file>` and `remove --id <tour>`: write a NEW story version (validated, never in place), the `story edit` pattern, reusing its Execute path. The spec is a tour object; the command sets `schemaVersion` to 1.2.
+- `prtool files show --snapshot <dir> --path <p> [--side head|base] [--repo owner/name --sha <sha>] [--lines a-b] [--max-lines N] [--json]` (built): prints a file's text as `  12 | text` (right-aligned to at least 4 columns) so an agent, which cannot read the snapshot files (deny rule), can pick anchor lines. It reads a file the PR touched (author-visible partition, default side head) or a cached context file (the PR's own repository at `headSha` when the path is not a touched file but is cached; `--repo` with `--sha` for another one, or the same repository at another commit). It never fetches and never reads eval-only. Control (except tab), bidirectional and Unicode line-break characters become U+FFFD; line structure is kept (lines are split on LF only; one trailing CR is dropped). At most 400 lines per call by default (`--max-lines` 1 to 2000); a last line `[lines 401-1000 of 1000 not shown (...): use --lines 401-800]` says how to get the rest. Line counting is the validator's rule (`TextLines.Count`: LF count, plus 1 if non-empty and no final LF), so the numbers agree with anchor bounds. `--json`: `{path, side, repo, sha, totalLines, from, to, lines:[{n,text}]}`. A file that is not available exits 1 and names the `prtool files fetch ...` command that would make it available; usage errors exit 2.
+- `prtool rabbit-hole add --story <f> --snapshot <dir> --spec <tour.json> [--out <file>]` (built): the spec file holds ONE tour object (schema 1.2, at most 256 KB). It builds an `addTour` op and calls the `story edit` Execute path, so the story is validated before and after against the snapshot including the context lookup, `schemaVersion` becomes 1.2, and a NEW `<story>.edit-N.json` is written (never in place, never over an existing file, 0600). `add` never fetches: a stop in a file that is not cached is a refusal (exit 1, the INV-TOUR-1 and INV-ANC-2 lines on stdout) plus a hint line "fetch the file first: prtool files fetch ...". The author runs `files fetch`, checks lines with `files show`, then runs `add` again.
+- `prtool rabbit-hole remove --story <f> --snapshot <dir> --id <tour> [--out <file>]` (built): a `removeTour` op through the same path.
+- `prtool rabbit-hole list --story <f> [--json]` (built): id, title, group (`-` for none), step count, max depth and the context files the trail depends on (`-` for none; `contextFiles` in `--json`), tab separated. Read-only; needs no snapshot; the story must parse as a PrStory (exit 1 otherwise).
+- Exit codes for `rabbit-hole`: 0 ok, 1 refused or invalid (violations on stdout), 2 usage or I/O error.
 - `prompts/rabbit-hole-author.md`: an agent picks a changed method, follows the calls (fetching context files with `prtool files fetch` as needed), writes stops with short notes and depth, and runs the CLI.
 
 ## Build order
 
 1. Schema 1.2, C# model, validator rules and tests, docs and example. (Core)
 2. `prtool files fetch`, the context partition and its reader, and the validator's context lookup wiring. (gh policy, store, CLI)
-3. `prtool rabbit-hole add/remove` and the author prompt, with a dry run on the public PR.
+3. `prtool files show`, `prtool rabbit-hole add/remove/list` (built) and the author prompt, with a dry run on the public PR.
 4. Server file route and story JSON, then the app: breadcrumbs, trail routes, tree section under the story, Seen marks.
 
 ## Success (Exp 4, adapted)

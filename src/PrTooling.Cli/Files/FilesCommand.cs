@@ -12,7 +12,7 @@ namespace PrTooling.Cli.Files;
 
 /// <summary>
 /// <c>prtool files fetch --snapshot &lt;dir&gt; [--repo owner/name [--ref &lt;sha&gt;]] &lt;path&gt;...</c> and
-/// <c>prtool files list --snapshot &lt;dir&gt;</c>: context files, the files a rabbit-hole trail visits that the PR did
+/// <c>prtool files list --snapshot &lt;dir&gt;</c> (and <see cref="FilesShowCommand"/>): context files, the files a rabbit-hole trail visits that the PR did
 /// not change (docs/design/rabbit-holes.md "Context files").
 /// <list type="bullet">
 /// <item>Default repository: the PR's, at the manifest's <c>headSha</c>. Another repository with no <c>--ref</c>: its
@@ -66,6 +66,7 @@ internal static partial class FilesCommand
         var command = new Command(Name, "Context files: files the PR did not change, fetched on demand for rabbit-hole trails.");
         command.Subcommands.Add(fetch);
         command.Subcommands.Add(list);
+        command.Subcommands.Add(FilesShowCommand.Create(host));
         return command;
     }
 
@@ -237,6 +238,7 @@ internal static partial class FilesCommand
         if (!sameRepository)
         {
             output.WriteLine($"source: {{ \"owner\": \"{target.Owner}\", \"repo\": \"{target.Repo}\", \"sha\": \"{sha}\" }}");
+            error.WriteLine($"note: to repeat exactly: prtool files fetch --snapshot {Echo(Absolute(host, snapshot))} --repo {target} --ref {sha} {string.Join(' ', paths.Select(Echo))}");
         }
 
         activity?.SetTag("prtool.files.refused", refused);
@@ -313,9 +315,9 @@ internal static partial class FilesCommand
         return UsageExitCode;
     }
 
-    private static string Absolute(CliHost host, string path) =>
+    internal static string Absolute(CliHost host, string path) =>
         Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(path, host.CurrentDirectory());
 
     [GeneratedRegex(@"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z", RegexOptions.CultureInvariant)]
-    private static partial Regex FullShaPattern();
+    internal static partial Regex FullShaPattern();
 }

@@ -184,6 +184,21 @@ public sealed class FilesCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Another_repository_prints_a_re_runnable_command_with_the_pinned_ref_on_stderr_with_paths_sanitised()
+    {
+        FakeProcessRunner gh = Gh(new() { ["a.txt"] = FileJson("A"), ["b \u202E.txt"] = FileJson("B") });
+
+        (int code, _, string error) = await RunAsync(gh, Fetch(_snapshot, "--repo", "other-org/other-repo", "a.txt", "b \u202E.txt"));
+
+        Assert.Equal(1, code); // the bidi path is refused; the note is still printed, sanitised
+        Assert.Contains($"note: to repeat exactly: prtool files fetch --snapshot {_snapshot} --repo other-org/other-repo --ref {OtherSha} a.txt b \uFFFD.txt\n", error, StringComparison.Ordinal);
+        Assert.DoesNotContain('\u202E', error);
+
+        (_, _, string own) = await RunAsync(Gh(new() { ["a.txt"] = FileJson("A") }), Fetch(_snapshot, "a.txt"));
+        Assert.DoesNotContain("to repeat exactly", own, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Another_repository_without_a_ref_resolves_the_default_branch_head_once_and_prints_it()
     {
         FakeProcessRunner gh = Gh(new() { ["a.txt"] = FileJson("A"), ["b.txt"] = FileJson("B") });

@@ -27,4 +27,5 @@ namespace PrTooling.Core.Json;
     Converters = [typeof(Rfc3339DateTimeOffsetConverter)])]
 [JsonSerializable(typeof(PrStory))]
 [JsonSerializable(typeof(ReviewState))]
+[JsonSerializable(typeof(Tour))]
 public sealed partial class PrToolJsonContext : JsonSerializerContext;

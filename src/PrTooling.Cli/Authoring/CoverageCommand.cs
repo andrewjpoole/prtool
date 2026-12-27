@@ -187,15 +187,8 @@ internal static partial class CoverageCommand
     private static byte[] ReadStory(CliHost host, string path)
     {
         string full = Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(path, host.CurrentDirectory());
-        using FileStream stream = new(full, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (!stream.CanSeek || stream.Length > ValidateCommand.MaxDocumentBytes)
-        {
-            throw new IOException("not a regular file within the size cap");
-        }
-
-        byte[] bytes = new byte[stream.Length];
-        stream.ReadExactly(bytes);
-        return bytes;
+        return UserFile.TryRead(full, ValidateCommand.MaxDocumentBytes)
+            ?? throw new IOException("not a regular file within the size cap");
     }
 
     private static void WriteText(TextWriter output, Report r)

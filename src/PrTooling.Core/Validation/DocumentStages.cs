@@ -88,12 +88,7 @@ internal static class DocumentStages
     }
 
     /// <summary>Line count of README §2: the number of LF bytes, plus 1 if the content is non-empty and does not end with LF.</summary>
-    public static long LineCount(byte[] content)
-    {
-        ReadOnlySpan<byte> span = content;
-        long count = span.Count((byte)'\n');
-        return span.Length > 0 && span[^1] != (byte)'\n' ? count + 1 : count;
-    }
+    public static long LineCount(byte[] content) => TextLines.Count(content);
 
     /// <summary>
     /// Converts a System.Text.Json path (<c>$.changes[0].anchor['startLine']</c>) to an RFC 6901 pointer.

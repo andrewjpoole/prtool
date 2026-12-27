@@ -130,13 +130,12 @@ internal static class StoryRenderCommand
     {
         try
         {
-            FileInfo storyInfo = new(storyPath);
-            if (!storyInfo.Exists || storyInfo.Length > ValidateCommand.MaxDocumentBytes)
+            byte[]? document = UserFile.TryRead(storyPath, ValidateCommand.MaxDocumentBytes);
+            if (document is null)
             {
-                return new Loaded(null, [], "error: the story is not a readable file within the size cap.");
+                return new Loaded(null, [], "error: the story is not a readable regular file within the size cap.");
             }
 
-            byte[] document = File.ReadAllBytes(storyPath);
             AuthoringInput input = AuthoringInput.Open(host, snapshotPath);
 
             ValidationResult result = StoryValidator.Instance.Validate(document, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path), input.ContextLookup);

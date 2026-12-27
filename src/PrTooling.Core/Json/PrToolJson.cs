@@ -41,6 +41,14 @@ public static class PrToolJson
 
     public static PrStory ReadPrStory(string json) => ReadPrStory(Encoding.UTF8.GetBytes(json));
 
+    /// <summary>
+    /// Reads one <see cref="Tour"/> object with the same strictness as the story reader (no unknown or duplicate properties,
+    /// exactly one of commentId, groupId or anchor per step). Shape rules the schema owns are the validator's job.
+    /// </summary>
+    public static Tour ReadTour(string json) =>
+        JsonSerializer.Deserialize(json, PrToolJsonContext.Default.Tour)
+            ?? throw new JsonException("A tour must be a JSON object, not null.");
+
     public static ReviewState ReadReviewState(ReadOnlySpan<byte> utf8Json) =>
         Read(utf8Json, PrToolJsonContext.Default.ReviewState, s => s.SchemaVersion);
 
