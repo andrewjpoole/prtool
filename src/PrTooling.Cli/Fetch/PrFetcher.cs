@@ -151,8 +151,27 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
             Files = touched,
         };
 
+        int contextDropped = exists ? CachedContextFileCount(snapshotDirectory) : 0;
         SnapshotWriteResult written = SnapshotWriter.Write(roots.RawRoot, input, replaceExisting: exists);
+        if (contextDropped != 0)
+        {
+            error.WriteLine("warning: the context cache of the replaced snapshot was dropped; stories anchored into it must be fetched again with 'prtool files fetch'.");
+        }
+
         return new FetchOutcome(false, $"ok: wrote {written.SnapshotDirectory} (diff via git, {parsed.Diff.Files.Count} files, {excludedDiff.ExcludedFiles.Count} excluded entries, {touched.Count} touched files stored).");
+    }
+
+    /// <summary>The number of context files an existing snapshot caches; 1 when its index cannot be read (it is dropped too).</summary>
+    private static int CachedContextFileCount(string snapshotDirectory)
+    {
+        try
+        {
+            return ContextFiles.Open(snapshotDirectory).List().Count;
+        }
+        catch (SnapshotException)
+        {
+            return 1;
+        }
     }
 
     /// <summary>One content-free status line on stderr (counts and step names only), so a long fetch is visibly alive.</summary>

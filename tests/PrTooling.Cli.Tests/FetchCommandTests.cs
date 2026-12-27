@@ -276,6 +276,22 @@ public sealed class FetchCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Force_warns_when_it_drops_a_context_cache_and_stays_quiet_otherwise()
+    {
+        Assert.Equal(0, (await RunAsync(new Scenario())).ExitCode);
+        (_, _, string quiet, _) = await RunAsync(new Scenario(), force: true);
+        Assert.DoesNotContain("context cache", quiet, StringComparison.Ordinal);
+
+        ContextFiles.Open(SnapshotDirectory).Add("other-org", "other-repo", HeadSha, "a.txt", "x"u8, _now);
+        (int exit, _, string error, _) = await RunAsync(new Scenario(), force: true);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("warning: the context cache of the replaced snapshot was dropped", error, StringComparison.Ordinal);
+        Assert.Contains("prtool files fetch", error, StringComparison.Ordinal);
+        Assert.Empty(ContextFiles.Open(SnapshotDirectory).List());
+    }
+
+    [Fact]
     public async Task A_snapshot_of_an_older_head_is_not_replaced_without_force()
     {
         Assert.Equal(0, (await RunAsync(new Scenario())).ExitCode);

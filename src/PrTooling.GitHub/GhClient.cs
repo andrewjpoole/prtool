@@ -93,6 +93,29 @@ public sealed class GhClient
     }
 
     /// <summary>
+    /// The contents read of one path at a pinned commit, as GitHub's object JSON (<c>type</c>, <c>size</c>,
+    /// <c>encoding</c>, <c>content</c>). Any repository the signed-in gh user can read: this is one of the two
+    /// <see cref="GhContextRead"/> shapes that are exempt from the repository allowlist. Returns the response text.
+    /// </summary>
+    public async Task<string> ContentsObjectAsync(RepositoryName repository, string path, string sha, CancellationToken cancellationToken)
+    {
+        ProcessResult result = await RunCheckedAsync(GhContextRead.ContentsArguments(repository, path, sha), _options.Timeout, cancellationToken)
+            .ConfigureAwait(false);
+        return result.StandardOutput;
+    }
+
+    /// <summary>
+    /// The sha of a repository's default-branch head (<c>commits/HEAD</c> with the sha media type). Any repository the
+    /// signed-in gh user can read (the second <see cref="GhContextRead"/> shape). Returns the response text, untrimmed.
+    /// </summary>
+    public async Task<string> DefaultBranchHeadAsync(RepositoryName repository, CancellationToken cancellationToken)
+    {
+        ProcessResult result = await RunCheckedAsync(GhContextRead.DefaultBranchHeadArguments(repository), _options.Timeout, cancellationToken)
+            .ConfigureAwait(false);
+        return result.StandardOutput;
+    }
+
+    /// <summary>
     /// <c>gh api ... --method GET --paginate</c> for an endpoint that returns a JSON array.
     /// gh writes one array per page; this returns the elements of all pages in order.
     /// </summary>

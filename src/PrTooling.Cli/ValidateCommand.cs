@@ -95,9 +95,10 @@ internal static class ValidateCommand
                 diff = ReadFile(host, request.Diff, MaxDiffBytes);
             }
             FileContentLookup? files = reader is null ? null : (side, path) => reader.TryReadFile(side, path);
+            Func<string, string, string, string, byte[]?>? contextFiles = request.Snapshot is null ? null : ContextFiles.Open(Absolute(host, request.Snapshot)).TryRead;
 
             ValidationResult result = request.Story is not null
-                ? StoryValidator.Instance.Validate(document, diff!.Value, reader?.PrRef, files)
+                ? StoryValidator.Instance.Validate(document, diff!.Value, reader?.PrRef, files, contextFiles)
                 : ReviewStateValidator.Instance.Validate(document, diff, files);
 
             foreach (Violation violation in result.Violations)

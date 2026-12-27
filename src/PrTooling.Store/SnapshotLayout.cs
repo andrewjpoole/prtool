@@ -12,6 +12,12 @@ public static class SnapshotLayout
     public const string EvalOnly = "eval-only";
     public const string Diff = "author-visible/diff.patch";
 
+    /// <summary>
+    /// The context partition (files fetched on demand from GitHub, outside the diff). It is not listed in the
+    /// manifest and no manifest reader can reach it; only <see cref="ContextFiles"/> touches it.
+    /// </summary>
+    internal const string Context = "context";
+
     /// <summary>Largest manifest the readers accept.</summary>
     internal const long MaxManifestBytes = 16L * 1024 * 1024;
 

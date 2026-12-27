@@ -6,11 +6,16 @@ namespace PrTooling.Cli.Authoring;
 
 /// <summary>
 /// What the authoring commands (<c>hunks</c>, <c>coverage</c>) read: the author-visible diff of one
-/// snapshot, through <see cref="AuthorVisibleSnapshot"/> only. Nothing here can reach eval-only data.
+/// snapshot, through <see cref="AuthorVisibleSnapshot"/>, and the cached context files through
+/// <see cref="ContextFiles"/> (the validator's context lookup; <see cref="Context"/> is empty when nothing was
+/// fetched). Nothing here can reach eval-only data.
 /// A failure is an <see cref="AuthoringInputException"/> that carries the error class and the path only.
 /// </summary>
-internal sealed record AuthoringInput(IAuthorVisibleSnapshotReader Reader, byte[] DiffBytes, ParsedDiff Diff)
+internal sealed record AuthoringInput(IAuthorVisibleSnapshotReader Reader, byte[] DiffBytes, ParsedDiff Diff, IContextFileReader Context)
 {
+    /// <summary>The validator's context-file lookup <c>(owner, repo, sha, path) -&gt; bytes?</c>.</summary>
+    public Func<string, string, string, string, byte[]?> ContextLookup => Context.TryRead;
+
     public static AuthoringInput Open(CliHost host, string snapshotArgument)
     {
         IAuthorVisibleSnapshotReader reader = OpenReader(host, snapshotArgument);
@@ -24,7 +29,7 @@ internal sealed record AuthoringInput(IAuthorVisibleSnapshotReader Reader, byte[
                 throw new AuthoringInputException($"error: {first.Code} (diff line {first.DiffLineNumber}) at {snapshotArgument}");
             }
 
-            return new AuthoringInput(reader, bytes, parsed.Diff);
+            return new AuthoringInput(reader, bytes, parsed.Diff, ContextFiles.Open(Absolute(host, snapshotArgument)));
         }
         catch (Exception ex) when (ex is SnapshotException or IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -36,9 +41,7 @@ internal sealed record AuthoringInput(IAuthorVisibleSnapshotReader Reader, byte[
     /// <summary>Opens the snapshot's author-visible reader without reading the diff.</summary>
     public static IAuthorVisibleSnapshotReader OpenReader(CliHost host, string snapshotArgument)
     {
-        string path = Path.IsPathFullyQualified(snapshotArgument)
-            ? snapshotArgument
-            : Path.GetFullPath(snapshotArgument, host.CurrentDirectory());
+        string path = Absolute(host, snapshotArgument);
         try
         {
             return AuthorVisibleSnapshot.Open(path);
@@ -48,6 +51,11 @@ internal sealed record AuthoringInput(IAuthorVisibleSnapshotReader Reader, byte[
             throw new AuthoringInputException($"error: {ex.GetType().Name} at {snapshotArgument}{Hint}");
         }
     }
+
+    private static string Absolute(CliHost host, string snapshotArgument) =>
+        Path.IsPathFullyQualified(snapshotArgument)
+            ? snapshotArgument
+            : Path.GetFullPath(snapshotArgument, host.CurrentDirectory());
 
     /// <summary>Appended to a refused-snapshot line: the usual mistake is naming the author-visible folder.</summary>
     internal const string Hint = " (--snapshot takes the snapshot directory fixtures/raw/<owner>/<repo>/<n>, not a folder inside it)";

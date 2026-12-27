@@ -124,7 +124,7 @@ internal static class StoryRenderCommand
 
     /// <summary>
     /// Validates the story against the snapshot and reads what a page needs. Shared by <c>story render</c> and
-    /// <c>serve</c>. Paths are absolute. Reads the author-visible partition only.
+    /// <c>serve</c>. Paths are absolute. Reads the author-visible partition and, for tour anchors outside the diff, the cached context files (verified).
     /// </summary>
     internal static Loaded Load(CliHost host, string storyPath, string snapshotPath, string snapshotLabel)
     {
@@ -139,7 +139,7 @@ internal static class StoryRenderCommand
             byte[] document = File.ReadAllBytes(storyPath);
             AuthoringInput input = AuthoringInput.Open(host, snapshotPath);
 
-            ValidationResult result = StoryValidator.Instance.Validate(document, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));
+            ValidationResult result = StoryValidator.Instance.Validate(document, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path), input.ContextLookup);
             if (!result.IsValid)
             {
                 return new Loaded(null, [.. result.Violations.Select(v => v.ToString())], null);

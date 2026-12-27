@@ -17,6 +17,10 @@ The retro-author is told not to read review comments, review threads or commits 
 
 Enforcement is off for the PoC: the session is a normal one with `gh` available. Record in each Exp 1 result that the agent had `gh` access, so the possible leak is known. Technical enforcement comes back only if we reach Exp 2 scoring. The story is written to the `stories/` folder (`prtool story path`).
 
+## Context files (an accepted exception to the repository allowlist)
+
+`gh` is read-only and limited to the allowlisted repositories (T-CR-3), with one exception decided by the person responsible for this experiment (2026-12-27): `prtool files fetch` may read a file from ANY repository the signed-in `gh` user can access, so a rabbit-hole trail can follow code into other repositories. The exception covers exactly two `gh api` GET shapes (`GhContextRead`: a file at a pinned commit, and a repository's default-branch head). Every other `gh` call keeps the allowlist. The limits stay: validated paths, 1 MB per file, text only, 200 files and 20 MB per snapshot, cached locally with a SHA-256 index. Fetched code is private source that may reach the model through the author agent, like the PR's own code. `prtool serve` never calls `gh`.
+
 ## Redaction
 
 Dropped for the PoC, and the library is removed. If needed later it would be rebuilt as a filter inside `prtool fetch`. The earlier threat model, ADRs and redaction spec are in git history, for example `git log --diff-filter=D -- docs/security/threat-model.md`.

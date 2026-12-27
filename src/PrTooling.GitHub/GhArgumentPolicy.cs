@@ -15,8 +15,10 @@ namespace PrTooling.GitHub;
 /// <item><c>auth status [--hostname github.com]</c> (never <c>--show-token</c>, never <c>auth token</c>)</item>
 /// <item><c>pr view &lt;n&gt; --repo &lt;owner/repo&gt; [--json &lt;fields&gt;]</c></item>
 /// <item><c>api repos/&lt;owner&gt;/&lt;repo&gt;[/path][?query] --method GET [--paginate]</c></item>
+/// <item>The two <see cref="GhContextRead"/> shapes (a contents read at a pinned sha, and the default-branch head),
+/// which are exact argument lists and the ONLY calls exempt from the repository allowlist.</item>
 /// </list>
-/// The repository in <c>--repo</c> or in the api endpoint must be on <c>allowedRepositories</c>.
+/// The repository in <c>--repo</c> or in any other api endpoint must be on <c>allowedRepositories</c>.
 /// </remarks>
 public static partial class GhArgumentPolicy
 {
@@ -41,9 +43,11 @@ public static partial class GhArgumentPolicy
             return "too many gh arguments";
         }
 
+        bool contextShape = GhContextRead.HasShape(arguments);
+        int maxArgumentLength = contextShape ? GhContextRead.MaxArgumentLength : MaxArgumentLength;
         foreach (string argument in arguments)
         {
-            if (argument is null || argument.Length > MaxArgumentLength || argument.Any(char.IsControl))
+            if (argument is null || argument.Length > maxArgumentLength || argument.Any(char.IsControl))
             {
                 return "a gh argument is too long or contains control characters";
             }
@@ -54,6 +58,7 @@ public static partial class GhArgumentPolicy
             ("--version", _) => arguments.Count == 1 ? null : "'gh --version' takes no other arguments",
             ("auth", "status") => CheckAuthStatus(arguments),
             ("pr", "view") => CheckPr(arguments, allowedRepositories),
+            ("api", _) when contextShape => GhContextRead.Check(arguments),
             ("api", _) => CheckApi(arguments, allowedRepositories),
             _ => $"'{Describe(arguments)}' is not a read-only gh subcommand prtool allows",
         };

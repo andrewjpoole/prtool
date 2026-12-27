@@ -132,7 +132,7 @@ internal static class StoryEditCommand
 
         byte[] storyBytes = File.ReadAllBytes(storyPath);
         AuthoringInput input = AuthoringInput.Open(host, snapshotPath);
-        ValidationResult before = StoryValidator.Instance.Validate(storyBytes, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));
+        ValidationResult before = StoryValidator.Instance.Validate(storyBytes, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path), input.ContextLookup);
         if (!before.IsValid)
         {
             return Refused(before, "the input story is not valid; fix it before editing.");
@@ -146,7 +146,7 @@ internal static class StoryEditCommand
         }
 
         byte[] bytes = PrToolJson.WriteCanonical(edited.Story);
-        ValidationResult after = StoryValidator.Instance.Validate(bytes, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path));
+        ValidationResult after = StoryValidator.Instance.Validate(bytes, input.DiffBytes, input.Reader.PrRef, (side, path) => input.Reader.TryReadFile(side, path), input.ContextLookup);
         if (!after.IsValid)
         {
             return Refused(after, "the edited story is not valid, so nothing was written.");

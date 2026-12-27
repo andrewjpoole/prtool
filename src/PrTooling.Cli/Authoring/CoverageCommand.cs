@@ -78,7 +78,8 @@ internal static partial class CoverageCommand
                 story,
                 input.DiffBytes,
                 input.Reader.PrRef,
-                (side, path) => input.Reader.TryReadFile(side, path));
+                (side, path) => input.Reader.TryReadFile(side, path),
+                input.ContextLookup);
             Report report = Build(input.Diff, result);
 
             if (asJson)
@@ -97,7 +98,7 @@ internal static partial class CoverageCommand
             error.WriteLine(ex.Message);
             return UsageExitCode;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or Store.SnapshotException)
         {
             error.WriteLine($"error: {ex.GetType().Name} at {storyPath}");
             return UsageExitCode;
