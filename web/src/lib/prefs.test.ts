@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampWidth, initialCollapsed, parseFlag, parseWidth, railMax, RAIL_DEFAULT } from './prefs';
+import { clampWidth, initialCollapsed, parseFlag, parseHeaderMode, DEFAULT_HEADER, parseHl, parseOpenState, parseStopSet, DEFAULT_HL, parseWidth, railMax, RAIL_DEFAULT, serializeOpenState } from './prefs';
 
 describe('rail width', () => {
   it('caps at 60% of the viewport or 700px, never below 240', () => {
@@ -42,5 +42,40 @@ describe('collapsed flag', () => {
     expect(initialCollapsed('0', 500)).toBe(false);
     expect(initialCollapsed('1', 1600)).toBe(true);
     expect(initialCollapsed('junk', 500)).toBe(true);
+  });
+});
+
+describe('tree open state', () => {
+  it('round-trips explicit choices', () => {
+    const m = new Map([['gf:g1', false], ['gd:g1:src', true]]);
+    expect(parseOpenState(serializeOpenState(m))).toEqual(m);
+  });
+
+  it('ignores anything that is not an object of booleans', () => {
+    for (const bad of [null, undefined, '', 'x', '[]', '1', 'null', '{"a":1}x', '"s"']) expect(parseOpenState(bad as string).size, String(bad)).toBe(0);
+    expect([...parseOpenState('{"a":true,"b":"yes","c":1,"d":false,"":true}')]).toEqual([['a', true], ['d', false]]);
+  });
+
+  it('is bounded', () => {
+    const big = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`k${i}`, true]));
+    expect(parseOpenState(JSON.stringify(big)).size).toBe(500);
+    expect(parseOpenState('x'.repeat(200_000)).size).toBe(0);
+    expect(parseOpenState(JSON.stringify({ ['k'.repeat(401)]: true })).size).toBe(0);
+  });
+});
+
+describe('highlight style and whole-file stops', () => {
+  it('only A to D are accepted; anything else is the default', () => {
+    for (const v of ['A', 'B', 'C', 'D']) expect(parseHl(v)).toBe(v);
+    for (const v of ['full', 'slim', 'inline'] as const) expect(parseHeaderMode(v)).toBe(v);
+    expect(DEFAULT_HEADER).toBe('full');
+    for (const bad of [null, undefined, '', 'Full', 'band', '<b>']) expect(parseHeaderMode(bad as string)).toBe('full');
+    for (const bad of [null, undefined, '', 'a', 'E', 'AB', '<b>']) expect(parseHl(bad as string)).toBe(DEFAULT_HL);
+  });
+
+  it('stop sets keep only well-formed stop keys', () => {
+    expect([...parseStopSet('rh1/7,rh2/0,bad,1x/2,rh1/99999,../x/1,rh1/7')].sort()).toEqual(['rh1/7', 'rh2/0']);
+    expect(parseStopSet(null).size).toBe(0);
+    expect(parseStopSet('x'.repeat(30_000)).size).toBe(0);
   });
 });

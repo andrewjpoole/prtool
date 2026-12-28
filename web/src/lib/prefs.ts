@@ -54,3 +54,87 @@ export function writePref(key: string, value: string): void {
     /* storage unavailable: the preference lasts for this page only */
   }
 }
+
+export const KEY_OPEN = 'prtool.rail.open';
+export const KEY_TRAIL_NOTE = 'prtool.trail.note';
+const MAX_OPEN_ENTRIES = 500;
+
+/** Stored open/closed state of tree folders: a JSON object of key -> boolean. Anything else is ignored. */
+export function parseOpenState(raw: string | null | undefined): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  if (typeof raw !== 'string' || raw.length > 100_000) return out;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return out;
+  }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [k, open] of Object.entries(v)) {
+    if (out.size >= MAX_OPEN_ENTRIES) break;
+    if (typeof open === 'boolean' && k.length > 0 && k.length <= 400) out.set(k, open);
+  }
+  return out;
+}
+
+export function serializeOpenState(state: ReadonlyMap<string, boolean>): string {
+  const entries = [...state].slice(-MAX_OPEN_ENTRIES);
+  return JSON.stringify(Object.fromEntries(entries));
+}
+
+export const KEY_HL = 'prtool.trail.highlight';
+export const HL_STYLES = ['A', 'B', 'C', 'D'] as const;
+export type HlStyle = (typeof HL_STYLES)[number];
+export const DEFAULT_HL: HlStyle = 'B';
+export const HL_NAMES: Record<HlStyle, string> = {
+  A: 'A · gutter bar',
+  B: 'B · gutter bar + tint',
+  C: 'C · filled numbers',
+  D: 'D · outline box',
+};
+
+/** A stored highlight style; anything else is the default. */
+export function parseHl(raw: string | null | undefined): HlStyle {
+  return HL_STYLES.find((x) => x === raw) ?? DEFAULT_HL;
+}
+
+export const KEY_HEADER = 'prtool.trail.header';
+export const HEADER_MODES = ['full', 'slim', 'inline'] as const;
+export type HeaderMode = (typeof HEADER_MODES)[number];
+export const DEFAULT_HEADER: HeaderMode = 'full';
+export const HEADER_NAMES: Record<HeaderMode, string> = {
+  full: 'Full',
+  slim: 'Slim',
+  inline: 'Inline',
+};
+
+/** A stored header mode; anything else is the default. */
+export function parseHeaderMode(raw: string | null | undefined): HeaderMode {
+  return HEADER_MODES.find((x) => x === raw) ?? DEFAULT_HEADER;
+}
+
+const KEY_WHOLE = 'prtool.trail.whole';
+
+/** Stops switched to the whole-file view, for this browser session only (stop keys like "rh1/7"). */
+export function parseStopSet(raw: string | null | undefined): Set<string> {
+  const out = new Set<string>();
+  if (typeof raw !== 'string' || raw.length > 20_000) return out;
+  for (const part of raw.split(',')) if (/^[A-Za-z][A-Za-z0-9_-]{0,63}\/[0-9]{1,4}$/.test(part) && out.size < 500) out.add(part);
+  return out;
+}
+
+export function readWholeStops(): Set<string> {
+  try {
+    return parseStopSet(window.sessionStorage.getItem(KEY_WHOLE));
+  } catch {
+    return new Set();
+  }
+}
+
+export function writeWholeStops(set: ReadonlySet<string>): void {
+  try {
+    window.sessionStorage.setItem(KEY_WHOLE, [...set].join(','));
+  } catch {
+    /* storage unavailable: the choice lasts for this page only */
+  }
+}

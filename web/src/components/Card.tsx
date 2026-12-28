@@ -35,6 +35,7 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
   return (
     <article
       className={`card${reviewed ? ' reviewed' : ''}${focused ? ' focused' : ''}${expanded ? ' open' : ''}`}
+      id={`card-${cardKey}`}
       data-card={cardKey}
       data-change={change.id}
       data-unit={unit.id}
@@ -84,7 +85,7 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
               Part of this hunk: {selection.map((r) => `${r.side} ${r.startLine}-${r.endLine}`).join(', ')}
             </p>
           )}
-          <DiffView unit={unit} />
+          <DiffView unit={unit} scope={`card:${cardKey}`} />
         </div>
       )}
     </article>

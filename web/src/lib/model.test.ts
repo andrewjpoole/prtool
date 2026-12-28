@@ -4,6 +4,7 @@ import {
   buildFileTree,
   buildModel,
   changeRank,
+  groupOwnFiles,
   nextUnreviewed,
   percent,
   progressOf,
@@ -151,5 +152,25 @@ describe('a 400-unit story', () => {
     expect(m.units).toHaveLength(400);
     expect(m.classUnits.flat()).toHaveLength(400);
     expect(ms).toBeLessThan(1000);
+  });
+});
+
+describe('groupOwnFiles', () => {
+  it('lists the files of a group\'s own changes with its units only, and the first change of each', () => {
+    const units = [unit('u1', 'src/A.cs'), unit('u2', 'src/A.cs', { fileId: 'file-src/A.cs' }), unit('u3', 'src/B.cs'), unit('u4', 'src/C.cs')];
+    const story = {
+      units,
+      changes: [change('c1', 'u1'), change('c2', 'u2'), change('c3', 'u3'), change('c4', 'u4')],
+      groups: [group('g', 0, ['c1', 'c3', 'c2']), group('child', 1, ['c4'], 'g')],
+    };
+    const model = buildModel(story);
+    const node = model.groupById.get('g')!;
+    const { files, firstChange } = groupOwnFiles(model, node);
+    expect(files.map((f) => f.path)).toEqual(['src/A.cs', 'src/B.cs']);
+    expect(files[0]?.unitIds).toEqual(['u1', 'u2']);
+    expect(firstChange.get('file-src/A.cs')).toBe('c1');
+    // The original file info is not changed, and child group files are not included.
+    expect(model.files.find((f) => f.path === 'src/A.cs')?.unitIds).toEqual(['u1', 'u2']);
+    expect(files.some((f) => f.path === 'src/C.cs')).toBe(false);
   });
 });

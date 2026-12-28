@@ -286,3 +286,23 @@ export function nextUnreviewed(order: readonly { key: string; unitId: string }[]
   }
   return null;
 }
+
+/** The files a group's own changes touch (not its child groups'), with the group's units only, and the first change of each file. */
+export function groupOwnFiles(model: Model, node: GroupNode): { files: FileInfo[]; firstChange: Map<string, string> } {
+  const byFile = new Map<string, FileInfo>();
+  const firstChange = new Map<string, string>();
+  for (const cid of node.group.changeIds ?? []) {
+    const c = model.changeById.get(cid);
+    const u = c ? model.unitById.get(c.hunkRef) : undefined;
+    const f = u ? model.fileOfUnit.get(u.id) : undefined;
+    if (!c || !u || !f) continue;
+    let own = byFile.get(f.fileId);
+    if (!own) {
+      own = { ...f, unitIds: [] };
+      byFile.set(f.fileId, own);
+      firstChange.set(f.fileId, c.id);
+    }
+    if (!own.unitIds.includes(u.id)) own.unitIds.push(u.id);
+  }
+  return { files: [...byFile.values()], firstChange };
+}

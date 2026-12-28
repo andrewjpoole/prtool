@@ -1,10 +1,14 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cachedHighlight, highlightUnit } from '../lib/highlight';
 import { canHighlight, parseHunk } from '../lib/hunk';
 import { parseDiff } from '../lib/diff';
 import { languageForUnit } from '../lib/language';
 import { plainLine, segmentClass, segmentVars, type TokenLine } from '../lib/tokens';
 import type { Unit } from '../lib/types';
+import { BannerContext, HighlightContext } from './context';
+import { StopBanner } from './StopBanner';
+import { LineNo, RangeBar, useLineSelection } from './Ranges';
+import { covers, type CodeFile } from '../lib/ranges';
 
 export function Code({ tokens, code }: { tokens: TokenLine | null | undefined; code: string }) {
   const segs = tokens ?? plainLine(code);
@@ -38,10 +42,47 @@ function HeaderText({ text }: { text: string }) {
   );
 }
 
-const Hunk = memo(function Hunk({ unit }: { unit: Unit }) {
+function isMarked(l: { kind: string; oldNo: number | null; newNo: number | null }, hl: { side: string; from: number; to: number }): boolean {
+  const n = hl.side === 'base' ? (l.kind === 'add' ? null : l.oldNo) : l.kind === 'del' ? null : l.newNo;
+  return n !== null && n >= hl.from && n <= hl.to;
+}
+
+const Hunk = memo(function Hunk({ unit, scope }: { unit: Unit; scope: string }) {
   const lines = useMemo(() => parseHunk(unit.text), [unit.text]);
+  const hlAll = useContext(HighlightContext);
+  const hl = hlAll && hlAll.unitId === unit.id ? hlAll : null;
+  const bannerAll = useContext(BannerContext);
+  const wantBanner = hl && bannerAll && bannerAll.unitId === unit.id ? bannerAll : null;
+  // The same hunk can sit in several cards (one per change that uses it): only the first one carries the note.
+  const [firstCard, setFirstCard] = useState(false);
+  // Which lines are marked, and where the marked range starts and ends.
+  const marks = useMemo(() => {
+    const m = lines.map((l) => (hl ? isMarked(l, hl) : false));
+    return { m, first: m.indexOf(true), last: m.lastIndexOf(true) };
+  }, [lines, hl]);
+  // Lines can be marked Reviewed on either side: the new file (head) for context and added lines, the old file (base) for context and removed ones.
+  const headFile = useMemo<CodeFile>(() => ({ path: unit.newPath ?? unit.path, side: 'head', repo: null, sha: null }), [unit.newPath, unit.path]);
+  const baseFile = useMemo<CodeFile>(() => ({ path: unit.oldPath ?? unit.path, side: 'base', repo: null, sha: null }), [unit.oldPath, unit.path]);
+  const firstHead = useMemo(() => lines.find((l) => l.newNo !== null)?.newNo ?? null, [lines]);
+  const firstBase = useMemo(() => lines.find((l) => l.oldNo !== null)?.oldNo ?? null, [lines]);
+  const headSel = useLineSelection(headFile, scope, firstHead);
+  const baseSel = useLineSelection(baseFile, scope, firstBase);
+  const counts = useMemo(() => {
+    const total = (pick: (l: (typeof lines)[number]) => number | null) => lines.reduce((n, l) => n + (pick(l) !== null ? 1 : 0), 0);
+    const done = (spans: typeof headSel.spans, pick: (l: (typeof lines)[number]) => number | null) => lines.reduce((n, l) => n + (pick(l) !== null && covers(spans, pick(l) as number) ? 1 : 0), 0);
+    return {
+      head: [done(headSel.spans, (l) => l.newNo), total((l) => l.newNo)] as const,
+      base: [done(baseSel.spans, (l) => l.oldNo), total((l) => l.oldNo)] as const,
+    };
+  }, [lines, headSel.spans, baseSel.spans]);
   const language = useMemo(() => (canHighlight(lines) ? languageForUnit(unit) : null), [lines, unit]);
   const [tokens, setTokens] = useState<(TokenLine | null)[] | null | undefined>(() => (language ? cachedHighlight(unit.id, unit.text, language) : null));
+
+  useLayoutEffect(() => {
+    const card = ref.current?.closest('[data-card]');
+    setFirstCard(!!wantBanner && !!card && document.querySelector(`[data-card][data-unit="${CSS.escape(unit.id)}"]`) === card);
+  }, [wantBanner, unit.id]);
+  const banner = firstCard ? wantBanner : null;
 
   // Plain text first, so expanding is instant. The highlighted version replaces it when its grammar is loaded:
   // cards near the viewport are tokenised first, the rest in idle time.
@@ -79,20 +120,45 @@ const Hunk = memo(function Hunk({ unit }: { unit: Unit }) {
     };
   }, [language, unit.id, unit.text]);
 
+  const inSel = (sel: { span: readonly [number, number] | null }, n: number | null) => sel.span !== null && n !== null && n >= sel.span[0] && n <= sel.span[1];
   return (
-    <pre ref={ref} className="diff" tabIndex={0} aria-label="Diff" data-highlighted={tokens ? 'true' : 'false'}>
-      {lines.map((l, i) => (
-        <span key={i} className={`l l-${l.kind}`}>
-          <span className="gut" aria-hidden="true">{l.oldNo ?? ''}</span>
-          <span className="gut" aria-hidden="true">{l.newNo ?? ''}</span>
-          <span className="mk" aria-hidden="true">{l.marker}</span>
-          <Code tokens={tokens?.[i]} code={l.code} />
-        </span>
-      ))}
-    </pre>
+    <>
+      {(counts.head[0] > 0 || counts.base[0] > 0) && (
+        <p className="rv-count-line" title="Lines marked Reviewed in this hunk. This is separate from the Reviewed mark of the hunk.">
+          {counts.head[0] > 0 && <span className="badge rv-count">{counts.head[0]} of {counts.head[1]} new-side lines reviewed</span>}{' '}
+          {counts.base[0] > 0 && <span className="badge rv-count">{counts.base[0]} of {counts.base[1]} old-side lines reviewed</span>}
+        </p>
+      )}
+      <pre ref={ref} className="diff" tabIndex={0} aria-label="Diff" data-highlighted={tokens ? 'true' : 'false'}>
+        {lines.map((l, i) => {
+          const selected = inSel(headSel, l.newNo) || inSel(baseSel, l.oldNo);
+          return (
+            <Fragment key={i}>
+              {banner && i === marks.first && <StopBanner info={banner} />}
+              <span className={`l l-${l.kind}${marks.m[i] ? ` l-hl${i === marks.first ? ' l-hl-s' : ''}${i === marks.last ? ' l-hl-e' : ''}` : ''}${selected ? ' l-sel' : ''}`}>
+                {l.oldNo !== null ? (
+                  <LineNo n={l.oldNo} side="base" reviewed={covers(baseSel.spans, l.oldNo)} selected={inSel(baseSel, l.oldNo)} tab={baseSel.tabLine === l.oldNo} onDown={baseSel.onDown} onEnter={baseSel.onEnter} onKey={baseSel.onKey} />
+                ) : (
+                  <span className="gut" aria-hidden="true" />
+                )}
+                {l.newNo !== null ? (
+                  <LineNo n={l.newNo} side="head" reviewed={covers(headSel.spans, l.newNo)} selected={inSel(headSel, l.newNo)} tab={headSel.tabLine === l.newNo} onDown={headSel.onDown} onEnter={headSel.onEnter} onKey={headSel.onKey} />
+                ) : (
+                  <span className="gut" aria-hidden="true" />
+                )}
+                <span className="mk" aria-hidden="true">{l.marker}</span>
+                <Code tokens={tokens?.[i]} code={l.code} />
+              </span>
+            </Fragment>
+          );
+        })}
+      </pre>
+      <RangeBar file={headSel.span ? headFile : baseFile} scope={scope} />
+    </>
   );
 });
 
-export function DiffView({ unit }: { unit: Unit }) {
-  return unit.unit === 'hunk' ? <Hunk unit={unit} /> : <HeaderText text={unit.text} />;
+/** `scope` names the card, so a hunk that sits in two cards keeps one selection per card. */
+export function DiffView({ unit, scope }: { unit: Unit; scope: string }) {
+  return unit.unit === 'hunk' ? <Hunk unit={unit} scope={scope} /> : <HeaderText text={unit.text} />;
 }

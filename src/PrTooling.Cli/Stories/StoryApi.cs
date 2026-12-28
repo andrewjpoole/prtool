@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using PrTooling.Cli.Authoring;
+using PrTooling.Core.Intervals;
 
 namespace PrTooling.Cli.Stories;
 
@@ -12,7 +13,7 @@ namespace PrTooling.Cli.Stories;
 /// </summary>
 internal static class StoryApi
 {
-    public static string StoryJson(StoryRenderCommand.Prepared p, IEnumerable<string> reviewed, bool stale)
+    public static string StoryJson(StoryRenderCommand.Prepared p, IEnumerable<string> reviewed, ReviewedRanges ranges, bool stale)
     {
         JsonNode prRef = p.Story["prRef"]!;
         var units = new JsonArray();
@@ -59,6 +60,7 @@ internal static class StoryApi
             ["changes"] = Cleaned(p.Story["changes"]),
             ["tours"] = Cleaned(p.Story["tours"]),
             ["reviewed"] = new JsonArray([.. reviewed.Order(StringComparer.Ordinal).Select(id => (JsonNode)JsonValue.Create(id)!)]),
+            ["reviewedRanges"] = RangesJson(ranges),
             ["stale"] = stale,
         };
         return root.ToJsonString();
@@ -70,6 +72,25 @@ internal static class StoryApi
             ["reviewed"] = new JsonArray([.. reviewed.Order(StringComparer.Ordinal).Select(id => (JsonNode)JsonValue.Create(id)!)]),
             ["total"] = total,
         }.ToJsonString();
+
+    /// <summary>The <c>reviewedRanges</c> member: <c>[{path, side, repo, sha, ranges: [[from, to], ...]}, ...]</c>, paths cleaned like every other string.</summary>
+    public static JsonArray RangesJson(ReviewedRanges ranges)
+    {
+        var array = new JsonArray();
+        foreach (KeyValuePair<RangeKey, IReadOnlyList<LineSpan>> entry in ranges.Entries)
+        {
+            array.Add(new JsonObject
+            {
+                ["path"] = ShowCommand.Clean(entry.Key.Path),
+                ["side"] = entry.Key.Side,
+                ["repo"] = entry.Key.Repo,
+                ["sha"] = entry.Key.Sha,
+                ["ranges"] = ReviewedRanges.RangesJson(entry.Value),
+            });
+        }
+
+        return array;
+    }
 
     public static string ErrorJson(string error, IEnumerable<string>? violations = null, string? message = null)
     {

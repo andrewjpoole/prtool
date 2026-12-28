@@ -70,7 +70,7 @@ All routes need the login cookie, the exact Host, our Origin (or none) and no cr
 
 ## Review marks
 
-Each stop can be marked **Seen**, stored locally with the other review progress (ids only, never code). A stop whose range overlaps diff hunks also offers "Mark overlapping hunks reviewed". Line-level review tracking is Exp 3; until then marks are per stop and per unit.
+Each stop can be marked **Seen**, stored locally with the other review progress (ids only, never code). A stop whose range overlaps diff hunks also offers "Mark overlapping hunks reviewed". Marking a range of lines as reviewed is a separate, independent mark: see `range-review.md`. Re-mapping and a derived covered view are Exp 3.
 
 ## CLI and agent
 

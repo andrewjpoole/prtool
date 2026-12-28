@@ -140,6 +140,11 @@ export function apiReviewPath(ref: StoryRef): string {
   return `/api/review/${ref.owner}/${ref.repo}/${ref.number}/${ref.file}`;
 }
 
+/** POST /api/review/<o>/<r>/<n>/ranges: the reviewed line ranges of the whole PR (not per story file). */
+export function apiRangesPath(ref: StoryRef): string {
+  return `/api/review/${ref.owner}/${ref.repo}/${ref.number}/ranges`;
+}
+
 /** GET /api/file/<o>/<r>/<n>; a window (from/to) is optional, the whole file otherwise. */
 export function apiFileUrl(ref: StoryRef, target: Pick<FileTarget, 'path' | 'side' | 'repo' | 'sha'>, window?: { from: number; to: number } | null): string {
   const p = new URLSearchParams();

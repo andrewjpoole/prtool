@@ -76,7 +76,7 @@ internal static class StoryEditCommand
             JsonNode? operations;
             try
             {
-                operations = JsonNode.Parse(opsBytes);
+                operations = JsonNode.Parse(opsBytes, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false });
             }
             catch (JsonException)
             {

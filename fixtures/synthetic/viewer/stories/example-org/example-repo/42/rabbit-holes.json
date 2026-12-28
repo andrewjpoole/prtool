@@ -683,6 +683,16 @@
         {
           "depth": 0,
           "groupId": "g1"
+        },
+        {
+          "depth": 1,
+          "anchor": {
+            "path": "src/Widgets/WidgetService.cs",
+            "side": "head",
+            "startLine": 12,
+            "endLine": 14
+          },
+          "note": "The guard itself, shown in the diff."
         }
       ]
     },

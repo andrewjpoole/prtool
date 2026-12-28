@@ -1,11 +1,21 @@
 /* Rabbit holes: tree entries, the trail header, the stop list and the code snippet. */
 :root {
-  --hl: #fff8c5;
+  /* One accent for the whole rabbit-hole experience; distinct from the diff add/remove and review-state colours.
+     Light: white text on --trail is 7.1:1; --trail-mark on white is 7.1:1. Dark: white on --trail is 5.7:1; --trail-mark on the page is 7:1. */
+  --trail: #6d28d9;
+  --trail-fg: #fff;
+  --trail-mark: #6d28d9;
+  --on-mark: #fff;
+  --trail-btn: #fff;
+  --trail-btn-fg: #4c1d95;
+  --trail-btn-on: #1e1b4b;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --hl: #3b2e00;
+    --trail: #7c3aed;
+    --trail-mark: #a78bfa;
+    --on-mark: #0d1117;
   }
 }
 
@@ -28,38 +38,87 @@ a.rail-link:hover {
   text-decoration: underline;
 }
 
-.trail,
 .file-page {
   padding: 8px 16px 32px;
   max-width: 1100px;
 }
 
-.trail-head h2,
+.file-page.embedded {
+  padding-top: 4px;
+}
+
 .file-page h2 {
   margin: 8px 0 4px;
   font-size: 18px;
 }
 
-.trail-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin: 8px 0;
+/* The rabbit-hole header: sticky above the normal viewer. Fixed-height parts, so moving between stops never shifts the page. */
+.trail-bar {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 6;
+  background: var(--rail);
+  border-bottom: 2px solid var(--acc);
+  padding: 6px 16px 8px;
 }
 
-.trail-count {
-  margin-left: 4px;
+.trail-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  min-width: 0;
+}
+
+.trail-title {
+  margin: 0;
+  font-size: 14px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stop-heading {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  outline: none;
+}
+
+.stop-heading:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.trail-nav {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.crumbs {
+  height: 22px;
+  overflow-x: auto;
+  white-space: nowrap;
 }
 
 .crumbs ol {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 4px;
   list-style: none;
-  margin: 4px 0 8px;
+  margin: 0;
   padding: 0;
-  font-size: 12.5px;
+  font-size: 12px;
+}
+
+.crumbs li {
+  flex: none;
 }
 
 .crumbs li:not(:last-child)::after {
@@ -72,17 +131,58 @@ a.rail-link:hover {
   font-weight: 600;
 }
 
-.trail-body {
-  display: grid;
-  grid-template-columns: minmax(180px, 280px) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+.trail-note-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 24px;
+  font-size: 12px;
 }
 
-@media (max-width: 900px) {
-  .trail-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.trail-note-row .seg button {
+  padding: 1px 6px;
+  font-size: 11.5px;
+}
+
+.trail-note {
+  height: 84px;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 13px;
+}
+
+.trail-note p {
+  margin: 4px 0;
+}
+
+.stops-menu {
+  position: relative;
+  flex: none;
+  font-size: 12px;
+}
+
+.stops-menu summary {
+  cursor: pointer;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.stops-menu .stops {
+  position: absolute;
+  z-index: 8;
+  top: calc(100% + 4px);
+  left: 0;
+  width: min(420px, 80vw);
+  max-height: 60vh;
+  overflow: auto;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+  border-radius: 6px;
 }
 
 .stops ol {
@@ -91,7 +191,7 @@ a.rail-link:hover {
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--rail);
+  background: var(--bg);
 }
 
 .stop-item {
@@ -117,24 +217,8 @@ a.rail-link:hover {
   font-weight: 600;
 }
 
-.stop-no,
-.stop-seen {
+.stop-no {
   color: var(--mut);
-}
-
-.stop-item.seen .stop-seen {
-  color: var(--ok);
-}
-
-.stop h3 {
-  margin: 0 0 4px;
-  font-size: 15px;
-  outline: none;
-}
-
-.stop h3:focus-visible {
-  outline: 2px solid var(--acc);
-  outline-offset: 2px;
 }
 
 .stop-meta {
@@ -167,14 +251,7 @@ a.rail-link:hover {
   margin: 8px 0;
 }
 
-.snippet .diff {
-  max-height: 70vh;
-  overflow: auto;
-}
 
-.l-hl {
-  background: var(--hl);
-}
 
 .snippet .gut {
   width: 5ch;
@@ -214,4 +291,453 @@ pre.cmd {
 
 .trail-missing h2 {
   outline: none;
+}
+
+.rail-file-trails {
+  margin: 1px 0 2px 0;
+  font-size: 11.5px;
+}
+
+.rail-files > details > summary .dir,
+.rail-holes > details > summary .dir {
+  font-weight: 600;
+}
+
+/* ---------- the header band ---------- */
+.main.trailing {
+  box-shadow: inset 4px 0 0 var(--trail-mark);
+}
+
+.trailing .trail-bar {
+  margin: 0 -16px;
+  padding: 10px 20px 10px 22px;
+  background: var(--trail);
+  color: var(--trail-fg);
+  border-bottom: 0;
+  box-shadow: 0 3px 0 var(--trail-mark), 0 6px 14px rgb(0 0 0 / 0.25);
+}
+
+.trail-bar .trail-title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.trail-bar .stop-heading {
+  font-size: 14px;
+}
+
+.trail-bar .n,
+.trail-bar .crumbs [aria-current='step'],
+.trail-bar .spacer {
+  color: var(--trail-fg);
+}
+
+.trail-bar .crumbs a,
+.trail-bar button.linkish {
+  color: var(--trail-fg);
+  text-decoration: underline;
+}
+
+.trail-bar .crumbs li:not(:last-child)::after {
+  color: var(--trail-fg);
+}
+
+.trail-bar button,
+.trail-bar .stops-menu summary {
+  background: var(--trail-btn);
+  color: var(--trail-btn-fg);
+  border: 1px solid transparent;
+  font-weight: 600;
+}
+
+.trail-bar button.linkish {
+  background: none;
+  border: 0;
+  font-weight: 400;
+}
+
+.trail-bar button:hover:not(:disabled),
+.trail-bar .stops-menu summary:hover {
+  border-color: var(--trail-fg);
+  outline: 1px solid var(--trail-fg);
+}
+
+.trail-bar button[aria-pressed='true'].toggle-btn,
+.trail-bar .seg button[aria-pressed='true'] {
+  background: var(--trail-btn-on);
+  color: #fff;
+  border-color: #fff;
+}
+
+.trail-bar :focus-visible {
+  outline: 2px solid var(--trail-fg);
+  outline-offset: 2px;
+}
+
+.trail-bar .hl-select {
+  font-size: 12px;
+}
+
+.trail-bar .hl-select select {
+  font: inherit;
+  background: var(--trail-btn);
+  color: var(--trail-btn-fg);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 1px 4px;
+}
+
+.file-page .hl-select {
+  font-size: 12px;
+}
+
+.trail-bar .trail-note,
+.trail-bar .stops-menu .stops {
+  color: var(--fg);
+}
+
+.stop-item.current .stop-link {
+  border-left-color: var(--trail-mark);
+}
+
+.stop-no {
+  color: var(--trail-mark);
+}
+
+/* ---------- the tree ---------- */
+.rail a.rail-link[aria-current='page'] {
+  color: var(--trail-mark);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.trail-pip {
+  flex: none;
+  color: var(--trail-mark);
+  font-size: 9px;
+}
+
+/* ---------- the marked range (four styles; data-hl on the main area picks one) ---------- */
+.l-hl {
+  position: relative;
+}
+
+.l-hl .gut {
+  opacity: 1;
+}
+
+[data-hl='A'] .l-hl,
+[data-hl='B'] .l-hl,
+[data-hl='C'] .l-hl {
+  box-shadow: inset 5px 0 0 var(--trail-mark);
+}
+
+[data-hl='A'] .l-hl .gut,
+[data-hl='B'] .l-hl .gut {
+  color: var(--trail-mark);
+  font-weight: 800;
+}
+
+[data-hl='B'] .l-hl {
+  background-image: linear-gradient(color-mix(in srgb, var(--trail-mark) 12%, transparent), color-mix(in srgb, var(--trail-mark) 12%, transparent));
+}
+
+[data-hl='C'] .l-hl .gut {
+  background: var(--trail-mark);
+  color: var(--on-mark);
+  font-weight: 800;
+}
+
+[data-hl='D'] .l-hl {
+  --t: 0 0 0 0 transparent;
+  --b: 0 0 0 0 transparent;
+  box-shadow: inset 2px 0 0 var(--trail-mark), inset -2px 0 0 var(--trail-mark), var(--t), var(--b);
+}
+
+[data-hl='D'] .l-hl-s {
+  --t: inset 0 2px 0 var(--trail-mark);
+}
+
+[data-hl='D'] .l-hl-e {
+  --b: inset 0 -2px 0 var(--trail-mark);
+}
+
+[data-hl='D'] .l-hl-s::before,
+[data-hl='D'] .l-hl-e::after {
+  position: absolute;
+  left: 3px;
+  font-size: 8px;
+  line-height: 1;
+  color: var(--trail-mark);
+  pointer-events: none;
+}
+
+[data-hl='D'] .l-hl-s::before {
+  content: '▼';
+  top: 2px;
+}
+
+[data-hl='D'] .l-hl-e::after {
+  content: '▲';
+  bottom: 2px;
+}
+
+.l-hl {
+  scroll-margin-top: calc(var(--header-h) + var(--trail-h, 0px) + 60px);
+}
+
+/* Fixed line heights, so the band is exactly the same height on every stop. */
+.trail-bar .trail-title {
+  line-height: 26px;
+}
+
+.trail-bar .stop-heading {
+  line-height: 22px;
+}
+
+.trail-bar .trail-row {
+  height: 32px;
+}
+
+.trail-bar .trail-note-row {
+  height: 30px;
+}
+
+/* ---------- phase 1: summary in the band, the stop's note in its own block under it ---------- */
+.trail-sticky {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 6;
+  /* The main area pads its top by 4px; cancel it so the header sits where it sticks. */
+  margin: -4px -16px 0;
+}
+
+.trailing .trail-sticky .trail-bar {
+  position: static;
+  margin: 0;
+}
+
+.trail-summary-wrap {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.trail-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 54px;
+  overflow: hidden;
+}
+
+.trail-summary.open {
+  max-height: 30vh;
+  overflow: auto;
+}
+
+.trail-summary p {
+  margin: 0;
+}
+
+.trail-summary a {
+  color: var(--trail-fg);
+}
+
+.trail-bar .trail-summary-wrap button.linkish {
+  flex: none;
+}
+
+.trail-notebox {
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  border-left: 4px solid var(--trail-mark);
+  padding: 4px 16px 8px 18px;
+  box-shadow: 0 6px 12px rgb(0 0 0 / 0.12);
+}
+
+.trail-notebox .trail-note-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  font-size: 12px;
+}
+
+.trail-notebox .trail-note-label {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trail-notebox button.linkish {
+  color: var(--trail-mark);
+}
+
+.trail-notebox .hl-select select {
+  font: inherit;
+  padding: 1px 4px;
+}
+
+/* ---------- header modes: slim and inline are one line; the chevron opens a dropdown ---------- */
+.trail-sticky.mode-slim,
+.trail-sticky.mode-inline {
+  box-shadow: 0 3px 0 var(--trail-mark), 0 6px 14px rgb(0 0 0 / 0.25);
+}
+
+.trailing .trail-bar.trail-slim {
+  padding: 0 20px 0 22px;
+  box-shadow: none;
+}
+
+.trail-slim .slim-row {
+  height: 40px;
+  flex-wrap: nowrap;
+}
+
+.trail-slim .trail-title {
+  flex: 0 1 auto;
+  max-width: 34%;
+  font-size: 15px;
+}
+
+.trail-slim .stop-heading {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.trail-slim .trail-nav button,
+.trail-slim .chevron {
+  white-space: nowrap;
+  flex: none;
+}
+
+.trail-panel {
+  position: absolute;
+  z-index: 9;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 70vh;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 10px 22px 12px;
+  background: var(--bg);
+  color: var(--fg);
+  border-bottom: 3px solid var(--trail-mark);
+  box-shadow: 0 10px 22px rgb(0 0 0 / 0.3);
+  font-size: 13px;
+}
+
+.trail-panel .trail-summary,
+.trail-panel .trail-summary a {
+  color: var(--fg);
+}
+
+.trail-panel .trail-summary.open {
+  max-height: none;
+  overflow: visible;
+}
+
+.trail-panel .trail-summary a,
+.trail-panel button.linkish {
+  color: var(--trail-mark);
+}
+
+.trail-panel .panel-h {
+  margin: 10px 0 4px;
+  font-size: 12px;
+}
+
+.trail-panel .panel-stops {
+  margin-top: 8px;
+}
+
+.trail-panel .panel-stops summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.trail-panel .panel-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.trail-notebox.static {
+  position: static;
+  margin: 0 -16px;
+  box-shadow: none;
+}
+
+/* ---------- the stop's note as a banner inside the code (inline mode) ---------- */
+.stop-banner {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin: 4px 0;
+  padding: 6px 12px 8px 10px;
+  border-left: 5px solid var(--trail-mark);
+  background: color-mix(in srgb, var(--trail-mark) 14%, var(--bg));
+  color: var(--fg);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: normal;
+  user-select: none;
+  -webkit-user-select: none;
+  scroll-margin-top: calc(var(--header-h) + var(--trail-h, 0px) + 8px);
+}
+
+.stop-banner-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stop-banner-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stop-banner button.linkish {
+  flex: none;
+  color: var(--trail-mark);
+  background: none;
+  border: 0;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.stop-banner-body {
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.stop-banner-body p {
+  margin: 4px 0;
+}
+
+.stop-banner-body code {
+  user-select: none;
 }

@@ -54,6 +54,8 @@ scopes (hunk, file, story group with its children, change class, everything); th
 the validated story, never from ids a client sends. A unit belongs to its most significant class. Progress for a
 different diff is not applied and is moved aside on the next save.
 
+The same file also holds `reviewedRanges`, line ranges the reviewer marked, independent of the unit marks (progress `schemaVersion` 1.1; see `range-review.md`).
+
 ## Staleness
 
 A push to the PR changes the diff, so the story fails INV-DIFF-1. The viewer shows it flagged as stale. A new

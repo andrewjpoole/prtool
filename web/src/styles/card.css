@@ -4,7 +4,7 @@
   border-radius: 6px;
   margin: 6px 0;
   background: var(--bg);
-  scroll-margin-top: calc(var(--header-h) + 8px);
+  scroll-margin-top: calc(var(--header-h) + var(--trail-h, 0px) + 8px);
   /* Skip rendering work for cards far from the viewport on big PRs. */
   content-visibility: auto;
   contain-intrinsic-size: auto 44px;
@@ -122,7 +122,8 @@
 }
 
 .gut {
-  width: 4ch;
+  /* Room for the tick that marks a reviewed line. */
+  width: 5ch;
   padding: 0 6px 0 0;
   font-variant-numeric: tabular-nums;
   opacity: 0.8;

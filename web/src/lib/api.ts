@@ -1,4 +1,5 @@
-import { apiFileUrl, apiReviewPath, apiStoryPath, type FileTarget } from './route';
+import { parseSpans, type CodeFile, type Span } from './ranges';
+import { apiFileUrl, apiRangesPath, apiReviewPath, apiStoryPath, type FileTarget } from './route';
 import type { ReviewResponse, Scope, StoryPayload, StoryRef } from './types';
 
 export type ApiError =
@@ -181,4 +182,79 @@ export async function fetchFile(
     return { kind: 'error', message: `Could not reach the server: ${e instanceof Error ? e.message : 'request failed'}` };
   }
   return classifyFile(response.status, await readJson(response));
+}
+
+/* ---------- reviewed line ranges ---------- */
+
+export interface RangesRequest extends CodeFile {
+  op: 'mark' | 'unmark';
+  from: number;
+  to: number;
+}
+
+export interface RangesResponse extends CodeFile {
+  totalLines: number;
+  ranges: Span[];
+  reviewedLines: number;
+}
+
+export type RangesFailure =
+  | { kind: 'bad-request' }
+  | { kind: 'limit-reached' }
+  | { kind: 'not-fetched'; command: string | null }
+  | { kind: 'not-found' }
+  | { kind: 'forbidden' }
+  | { kind: 'server'; status: number }
+  | { kind: 'network'; message: string };
+
+export type RangesResult = { ok: true; data: RangesResponse } | { ok: false; error: RangesFailure };
+
+/** Maps a /ranges response to a result. Pure, so the status handling is testable. */
+export function classifyRanges(status: number, body: unknown): RangesResult {
+  if (status >= 200 && status < 300) {
+    const path = field(body, 'path');
+    const side = field(body, 'side');
+    const repo = field(body, 'repo');
+    const sha = field(body, 'sha');
+    const total = field(body, 'totalLines');
+    const ranges = field(body, 'ranges');
+    if (typeof path !== 'string' || (side !== 'head' && side !== 'base') || !Array.isArray(ranges) || typeof total !== 'number') {
+      return { ok: false, error: { kind: 'server', status } };
+    }
+    const reviewed = field(body, 'reviewedLines');
+    return {
+      ok: true,
+      data: { path, side, repo: typeof repo === 'string' ? repo : null, sha: typeof sha === 'string' ? sha : null, totalLines: total, ranges: parseSpans(ranges), reviewedLines: typeof reviewed === 'number' ? reviewed : 0 },
+    };
+  }
+  const st = field(body, 'status');
+  if (status === 400 && st === 'limit-reached') return { ok: false, error: { kind: 'limit-reached' } };
+  if (status === 400) return { ok: false, error: { kind: 'bad-request' } };
+  if (status === 404 && st === 'not-fetched') return { ok: false, error: { kind: 'not-fetched', command: cleanCommand(field(body, 'command')) } };
+  if (status === 404) return { ok: false, error: { kind: 'not-found' } };
+  if (status === 403) return { ok: false, error: { kind: 'forbidden' } };
+  return { ok: false, error: { kind: 'server', status } };
+}
+
+/** POST /api/review/<o>/<r>/<n>/ranges. The key (path, side, repo, sha) is exactly the one /api/file and the story report. */
+export async function postRanges(ref: StoryRef, r: RangesRequest, signal?: AbortSignal): Promise<RangesResult> {
+  const body: Record<string, unknown> = { op: r.op, path: r.path, side: r.side, from: r.from, to: r.to };
+  if (r.repo !== null && r.sha !== null) {
+    body['repo'] = r.repo;
+    body['sha'] = r.sha;
+  }
+  let response: Response;
+  try {
+    response = await fetch(apiRangesPath(ref), {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      ...(signal ? { signal } : {}),
+    });
+  } catch (e) {
+    return { ok: false, error: { kind: 'network', message: e instanceof Error ? e.message : 'request failed' } };
+  }
+  return classifyRanges(response.status, await readJson(response));
 }

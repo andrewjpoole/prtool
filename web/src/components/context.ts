@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { CodeFile } from '../lib/ranges';
 import type { Scope } from '../lib/types';
 
 export interface Actions {
@@ -15,3 +16,29 @@ export function useActions(): Actions {
   if (!a) throw new Error('ActionsContext missing');
   return a;
 }
+
+/** Lines of one diff unit to mark (a rabbit-hole stop inside a hunk). */
+export interface LineHighlight {
+  unitId: string;
+  side: 'head' | 'base';
+  from: number;
+  to: number;
+}
+
+export const HighlightContext = createContext<LineHighlight | null>(null);
+
+/** The current stop's note as an inline banner above the first marked line (the "inline" header mode). */
+export interface StopBannerInfo {
+  /** The diff unit it belongs to, or null for a whole-file view. */
+  unitId: string | null;
+  label: string;
+  note: string;
+  open: boolean;
+  toggle: () => void;
+  /** The code could not be shown (not fetched, error): the note goes back under the header. */
+  unavailable: () => void;
+  /** The lines the stop points at, for the one-click "Mark this range reviewed". */
+  range: { file: CodeFile; from: number; to: number } | null;
+}
+
+export const BannerContext = createContext<StopBannerInfo | null>(null);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchorWindow, baseName, breadcrumb, clampWindow, depthOf, effectiveAnchor, fileTargetOf, findUnitForAnchor, rangeLabel, seenCount, shortSha, stepKind, stepLabel, toursByGroup, upTarget } from './trail';
+import { anchorWindow, baseName, breadcrumb, clampWindow, depthOf, effectiveAnchor, fileTargetOf, findUnitForAnchor, rangeLabel, shortSha, stepKind, stopTarget, stepLabel, toursByGroup, tourVisits, upTarget } from './trail';
 import type { StoryComment, Tour, TourStep } from './types';
 import { unit } from './testdata';
 
@@ -144,11 +144,6 @@ describe('tree grouping and seen counts', () => {
     expect(r.top.map((t) => t.id)).toEqual(['b', 'd']);
   });
 
-  it('counts only stops inside the trail', () => {
-    expect(seenCount(new Set([0, 2, 5, -1, 1.5]), 3)).toBe(2);
-    expect(seenCount(undefined, 3)).toBe(0);
-    expect(seenCount(new Set(), 0)).toBe(0);
-  });
 });
 
 describe('findUnitForAnchor', () => {
@@ -176,5 +171,58 @@ describe('findUnitForAnchor', () => {
 
   it('never matches a file in another repository', () => {
     expect(findUnitForAnchor(units, { path: 'src/A.cs', side: 'head', startLine: 12, source: { owner: 'o', repo: 'r', sha: 'a'.repeat(40) } })).toBeNull();
+  });
+});
+
+describe('stopTarget', () => {
+  const hunk = unit('h1', 'src/A.cs', { new: { start: 10, count: 5 }, old: { start: 10, count: 4 } });
+  const fileUnit = unit('f1', 'src/B.cs', { unit: 'file' });
+  const units = [hunk, fileUnit];
+  const all = () => true;
+  const none = new Map<string, StoryComment>();
+
+  it('an anchor inside a hunk with a card is a diff stop', () => {
+    const t = stopTarget({ anchor: { path: 'src/A.cs', side: 'head', startLine: 12, endLine: 13 } }, none, units, all);
+    expect(t.kind).toBe('diff');
+  });
+
+  it('outside the hunk, in a file-level unit, in another repository, without lines or without a card is a file stop', () => {
+    expect(stopTarget({ anchor: { path: 'src/A.cs', side: 'head', startLine: 40 } }, none, units, all).kind).toBe('file');
+    expect(stopTarget({ anchor: { path: 'src/B.cs', side: 'head', startLine: 1 } }, none, units, all).kind).toBe('file');
+    expect(stopTarget({ anchor: { path: 'src/A.cs', side: 'head', startLine: 12, source: { owner: 'o', repo: 'r', sha: 'a'.repeat(40) } } }, none, units, all).kind).toBe('file');
+    expect(stopTarget({ anchor: { path: 'src/A.cs', side: 'head' } }, none, units, all).kind).toBe('file');
+    expect(stopTarget({ anchor: { path: 'src/A.cs', side: 'head', startLine: 12 } }, none, units, () => false).kind).toBe('file');
+  });
+
+  it('a base-side anchor uses the old range', () => {
+    expect(stopTarget({ anchor: { path: 'src/A.cs', side: 'base', startLine: 13 } }, none, units, all).kind).toBe('diff');
+    expect(stopTarget({ anchor: { path: 'src/A.cs', side: 'base', startLine: 14 } }, none, units, all).kind).toBe('file');
+  });
+
+  it('group, comment with and without an anchor', () => {
+    expect(stopTarget({ groupId: 'g' }, none, units, all)).toEqual({ kind: 'group', groupId: 'g' });
+    expect(stopTarget({ commentId: 'c' }, none, units, all).kind).toBe('none');
+    const withAnchor = new Map<string, StoryComment>([['c', { id: 'c', anchor: { path: 'src/A.cs', side: 'head', startLine: 11 } }]]);
+    expect(stopTarget({ commentId: 'c' }, withAnchor, units, all).kind).toBe('diff');
+  });
+});
+
+describe('tourVisits', () => {
+  it('collects files of this repository and groups, not other repositories', () => {
+    const tour: Tour = {
+      id: 't',
+      title: 't',
+      groupId: 'g0',
+      origin: { path: 'src/O.cs', side: 'head', startLine: 1 },
+      steps: [
+        { anchor: { path: 'src/A.cs', side: 'head' } },
+        { anchor: { path: 'lib/X.cs', side: 'head', source: { owner: 'o', repo: 'r', sha: 'a'.repeat(40) } } },
+        { groupId: 'g1' },
+        { commentId: 'c' },
+      ],
+    };
+    const v = tourVisits(tour);
+    expect([...v.paths].sort()).toEqual(['src/A.cs', 'src/O.cs']);
+    expect([...v.groups].sort()).toEqual(['g0', 'g1']);
   });
 });

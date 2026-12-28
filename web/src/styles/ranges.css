@@ -1,0 +1,151 @@
+/* Lines marked Reviewed: the review-state colour (--ok, as for reviewed hunks), never the rabbit-hole violet. */
+
+/* The line-number cell is a button: click, shift+click, drag, or the keyboard. */
+.gut-btn {
+  position: relative;
+  cursor: pointer;
+}
+
+.gut-btn:hover {
+  color: var(--acc);
+  opacity: 1;
+}
+
+.gut-btn:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+  opacity: 1;
+}
+
+/* Reviewed: a solid bar on the right edge of the number and a tick, so it does not rely on colour. It sits on the
+   number cell, away from the left-hand bar of a rabbit-hole range, and it composes with all four highlight styles. */
+.gut-rv {
+  box-shadow: inset -3px 0 0 var(--ok);
+}
+
+.gut-rv::before {
+  content: '✓';
+  position: absolute;
+  left: 1px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--ok);
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 10px;
+  text-align: center;
+  box-shadow: 0 0 0 1px var(--ok);
+}
+
+/* Selected: the number is filled and the code is tinted. */
+.gut-sel {
+  background: var(--acc);
+  color: var(--acc-fg);
+  opacity: 1;
+}
+
+.gut-sel:hover {
+  color: var(--acc-fg);
+}
+
+.l-sel .code {
+  background: color-mix(in srgb, var(--acc) 22%, transparent);
+}
+
+/* The bar under the code that holds the selection. */
+.range-bar {
+  position: sticky;
+  bottom: 8px;
+  z-index: 4;
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border: 1px solid var(--acc);
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+  font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.range-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.range-bar-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.range-bar button.primary {
+  background: var(--acc);
+  color: var(--acc-fg);
+  border-color: var(--acc);
+}
+
+.range-bar button.linkish,
+.stop-range button.linkish {
+  background: none;
+  border: 0;
+  color: var(--acc);
+  text-decoration: underline;
+}
+
+.range-err {
+  margin: 6px 0 0;
+  padding: 4px 8px;
+  border: 1px solid var(--err-line);
+  border-radius: 6px;
+  background: var(--err-bg);
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.range-err code {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.rv-count {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.rv-count-line {
+  margin: 0;
+  padding: 2px 8px 0;
+  font-size: 12px;
+}
+
+/* One click for the lines a rabbit-hole stop points at. */
+.stop-range {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.stop-range .range-btn {
+  border-color: var(--ok);
+}
+
+.trail-bar .stop-range .range-btn,
+.trail-notebox .stop-range .range-btn {
+  white-space: nowrap;
+}
+
+.stop-banner .stop-range .range-err {
+  flex-basis: 100%;
+}
+
+.stop-banner-head {
+  flex-wrap: wrap;
+}

@@ -154,7 +154,7 @@
 .group,
 .category,
 .file {
-  scroll-margin-top: calc(var(--header-h) + 8px);
+  scroll-margin-top: calc(var(--header-h) + var(--trail-h, 0px) + 8px);
   margin-top: 18px;
   outline: none;
 }
@@ -194,7 +194,7 @@
 }
 
 .cat-file {
-  scroll-margin-top: calc(var(--header-h) + 8px);
+  scroll-margin-top: calc(var(--header-h) + var(--trail-h, 0px) + 8px);
   margin-top: 10px;
   outline: none;
 }

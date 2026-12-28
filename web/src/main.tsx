@@ -9,6 +9,7 @@ import './styles/markdown.css';
 import './styles/tokens.css';
 import './styles/overlay.css';
 import './styles/trail.css';
+import './styles/ranges.css';
 
 const root = document.getElementById('root');
 if (root) {

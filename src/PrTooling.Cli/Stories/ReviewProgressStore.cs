@@ -1,7 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using PrTooling.Core.Intervals;
 
 namespace PrTooling.Cli.Stories;
 
@@ -12,6 +14,9 @@ namespace PrTooling.Cli.Stories;
 /// <c>diffFingerprint</c>: progress saved for a different diff is not applied (it would mark the wrong
 /// hunks) and is moved aside on the next save. A file whose content cannot be read is treated the same
 /// way. Directories and the file are never followed through links. Writes are atomic (temp file, rename).
+/// It also holds <c>reviewedRanges</c>: line ranges the reviewer marked in a file, independent of the unit marks
+/// (docs/design/range-review.md); an invalid or over-cap <c>reviewedRanges</c> makes the whole file unreadable, as any other tampering.
+/// Every read-modify-write goes through <see cref="Update"/>, which holds a lock, so parallel marks all land.
 /// Unit-level on purpose: whole-file units (renames, binaries) have no lines, so the line-level
 /// ReviewState cannot hold them; a line-level export is derived later (Exp 3).
 /// </summary>
@@ -23,14 +28,31 @@ internal sealed class ReviewProgressStore(string reviewsRoot)
     private const UnixFileMode OwnerFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
     /// <summary>The applied progress; <see cref="Stale"/> is true when a saved file exists but was not applied.</summary>
-    internal sealed record State(HashSet<string> Reviewed, bool Stale);
+    internal sealed record State(HashSet<string> Reviewed, ReviewedRanges Ranges, bool Stale);
+
+    private readonly object _gate = new();
+
+    /// <summary>Loads, lets <paramref name="mutate"/> change the state, and saves it, all under one lock. Returns the saved state.</summary>
+    public State Update(string owner, string repo, string number, JsonNode prRef, string fingerprint, Func<string, bool> isKnownUnit, Func<State, bool> mutate, DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            State state = Load(owner, repo, number, fingerprint, isKnownUnit);
+            if (mutate(state))
+            {
+                Save(owner, repo, number, prRef, fingerprint, state.Reviewed, state.Ranges, now);
+            }
+
+            return state;
+        }
+    }
 
     public State Load(string owner, string repo, string number, string fingerprint, Func<string, bool> isKnownUnit)
     {
         string file = FilePath(owner, repo, number);
         if (!File.Exists(file))
         {
-            return new State([], Stale: false);
+            return new State([], new ReviewedRanges(), Stale: false);
         }
 
         try
@@ -38,13 +60,12 @@ internal sealed class ReviewProgressStore(string reviewsRoot)
             FileInfo info = new(file);
             if (info.LinkTarget is not null || info.Length > MaxBytes || !DirectoriesAreReal(owner, repo, number))
             {
-                return new State([], Stale: true);
+                return new State([], new ReviewedRanges(), Stale: true);
             }
 
-            JsonNode? node = JsonNode.Parse(File.ReadAllBytes(file));
-            if (node?["diffFingerprint"]?.GetValue<string>() != fingerprint || node["reviewedUnits"] is not JsonArray array)
+            if (!TryRead(file, fingerprint, out JsonNode? node, out JsonArray? array, out ReviewedRanges? ranges))
             {
-                return new State([], Stale: true);
+                return new State([], new ReviewedRanges(), Stale: true);
             }
 
             HashSet<string> reviewed = [];
@@ -56,15 +77,15 @@ internal sealed class ReviewProgressStore(string reviewsRoot)
                 }
             }
 
-            return new State(reviewed, Stale: false);
+            return new State(reviewed, ranges, Stale: false);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException or ArgumentException)
         {
-            return new State([], Stale: true);
+            return new State([], new ReviewedRanges(), Stale: true);
         }
     }
 
-    public void Save(string owner, string repo, string number, JsonNode prRef, string fingerprint, IEnumerable<string> reviewed, DateTimeOffset now)
+    private void Save(string owner, string repo, string number, JsonNode prRef, string fingerprint, IEnumerable<string> reviewed, ReviewedRanges ranges, DateTimeOffset now)
     {
         string directory = EnsureDirectories(owner, repo, number);
         string file = Path.Combine(directory, FileName);
@@ -76,11 +97,12 @@ internal sealed class ReviewProgressStore(string reviewsRoot)
 
         var document = new JsonObject
         {
-            ["schemaVersion"] = "1.0",
+            ["schemaVersion"] = "1.1",
             ["kind"] = "prtool-review-progress",
             ["prRef"] = prRef.DeepClone(),
             ["diffFingerprint"] = fingerprint,
             ["reviewedUnits"] = new JsonArray([.. reviewed.Order(StringComparer.Ordinal).Select(id => (JsonNode)JsonValue.Create(id)!)]),
+            ["reviewedRanges"] = ranges.ToJson(),
             ["updatedAt"] = now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
         };
 
@@ -109,16 +131,36 @@ internal sealed class ReviewProgressStore(string reviewsRoot)
         }
     }
 
-    private static bool IsStale(string file, string fingerprint)
+    private static bool IsStale(string file, string fingerprint) => !TryRead(file, fingerprint, out _, out _, out _);
+
+    /// <summary>
+    /// The one validity check for a saved file (Load and IsStale both use it): parses with repeated member names refused, and needs
+    /// the matching fingerprint, a <c>reviewedUnits</c> array of strings and a valid <c>reviewedRanges</c>. Any failure, including a
+    /// read error, is false.
+    /// </summary>
+    private static bool TryRead(string file, string fingerprint, [NotNullWhen(true)] out JsonNode? node, [NotNullWhen(true)] out JsonArray? units, [NotNullWhen(true)] out ReviewedRanges? ranges)
     {
+        node = null;
+        units = null;
+        ranges = null;
         try
         {
-            JsonNode? node = JsonNode.Parse(File.ReadAllBytes(file));
-            return node?["diffFingerprint"]?.GetValue<string>() != fingerprint;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
-        {
+            node = JsonNode.Parse(File.ReadAllBytes(file), documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false });
+            if (node is not JsonObject
+                || node["diffFingerprint"] is not JsonValue fp || !fp.TryGetValue(out string? actual) || actual != fingerprint
+                || node["reviewedUnits"] is not JsonArray array
+                || array.Any(id => id is not JsonValue v || !v.TryGetValue(out string? _))
+                || !ReviewedRanges.TryParse(node["reviewedRanges"], out ranges, out _))
+            {
+                return false;
+            }
+
+            units = array;
             return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException or ArgumentException)
+        {
+            return false;
         }
     }
 

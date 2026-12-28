@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchFile, type FileData, type FileResult } from '../lib/api';
 import { tokenizeLines } from '../lib/filelines';
 import { loadTokenizer } from '../lib/highlight';
@@ -6,15 +6,20 @@ import { languageFor } from '../lib/language';
 import type { FileTarget } from '../lib/route';
 import type { TokenLine } from '../lib/tokens';
 import type { StoryRef } from '../lib/types';
+import { BannerContext } from './context';
 import { Code } from './DiffView';
+import { LineNo, RangeBar, useLineSelection, type LineSelectionApi } from './Ranges';
+import { covers, type CodeFile, type Side } from '../lib/ranges';
+import { StopBanner } from './StopBanner';
+
+const PAGE = 5000;
+const MAX_PAGES = 20;
 
 type State = { s: 'loading' } | { s: 'done'; result: FileResult };
 
 interface Props {
   storyRef: StoryRef;
   target: Pick<FileTarget, 'path' | 'side' | 'repo' | 'sha'>;
-  /** The lines to fetch; null is the whole file. */
-  window: { from: number; to: number } | null;
   /** Lines to mark (inclusive). */
   highlight: { from: number; to: number } | null;
   /** Scroll the first highlighted line to the middle of the screen once it is shown (the whole-file view). */
@@ -53,7 +58,42 @@ function NotFetched({ command, path }: { command: string; path: string }) {
   );
 }
 
-export function CodeSnippet({ storyRef, target, window: win, highlight, scrollToHighlight, onLoaded }: Props) {
+/** One line of a whole-file view. Memoised: marking or selecting lines re-renders only the lines whose state changed. */
+const SnippetLine = memo(function SnippetLine({
+  n,
+  text,
+  tokens,
+  cls,
+  side,
+  reviewed,
+  selected,
+  tab,
+  onDown,
+  onEnter,
+  onKey,
+}: {
+  n: number;
+  text: string;
+  tokens: TokenLine | null | undefined;
+  cls: string;
+  side: Side;
+  reviewed: boolean;
+  selected: boolean;
+  tab: boolean;
+  onDown: LineSelectionApi['onDown'];
+  onEnter: LineSelectionApi['onEnter'];
+  onKey: LineSelectionApi['onKey'];
+}) {
+  return (
+    <span className={`l${cls}${selected ? ' l-sel' : ''}`} data-line={n}>
+      <LineNo n={n} side={side} reviewed={reviewed} selected={selected} tab={tab} onDown={onDown} onEnter={onEnter} onKey={onKey} />
+      <span className="mk" aria-hidden="true"></span>
+      <Code tokens={tokens} code={text} />
+    </span>
+  );
+});
+
+export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, onLoaded }: Props) {
   const [state, setState] = useState<State>({ s: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [tokens, setTokens] = useState<TokenLine[] | null>(null);
@@ -63,25 +103,44 @@ export function CodeSnippet({ storyRef, target, window: win, highlight, scrollTo
 
   const { owner, repo, number, file } = storyRef;
   const { path, side, repo: srcRepo, sha: srcSha } = target;
-  const from = win?.from;
-  const to = win?.to;
 
+  // The whole file: the server answers up to PAGE lines at a time; the next window is fetched until the file is complete.
   useEffect(() => {
     const abort = new AbortController();
     setState({ s: 'loading' });
     setTokens(null);
     const t = { path, side, ...(srcRepo !== undefined && srcSha !== undefined ? { repo: srcRepo, sha: srcSha } : {}) };
-    fetchFile({ owner, repo, number, file }, t, from !== undefined && to !== undefined ? { from, to } : null, abort.signal).then(
-      (result) => {
-        setState({ s: 'done', result });
-        if (result.kind === 'ok') loadedRef.current?.(result.file);
-      },
-      () => undefined,
-    );
+    const ref = { owner, repo, number, file };
+    void (async () => {
+      let merged = null as FileData | null;
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const next = merged ? merged.to + 1 : 1;
+        const r = await fetchFile(ref, t, page === 0 ? null : { from: next, to: next + PAGE - 1 }, abort.signal);
+        if (r.kind !== 'ok') return setState({ s: 'done', result: r });
+        merged = merged ? { ...merged, to: r.file.to, truncated: r.file.truncated, lines: merged.lines.concat(r.file.lines) } : r.file;
+        if (!r.file.truncated) break;
+      }
+      if (merged) {
+        setState({ s: 'done', result: { kind: 'ok', file: merged } });
+        loadedRef.current?.(merged);
+      }
+    })().catch(() => undefined);
     return () => abort.abort();
-  }, [owner, repo, number, file, path, side, srcRepo, srcSha, from, to, attempt]);
+  }, [owner, repo, number, file, path, side, srcRepo, srcSha, attempt]);
 
   const data = state.s === 'done' && state.result.kind === 'ok' ? state.result.file : null;
+
+  // The inline note banner needs code to sit in; when there is none, the note goes back under the header.
+  const bannerAll = useContext(BannerContext);
+  const banner = bannerAll && bannerAll.unitId === null && highlight ? bannerAll : null;
+  const failed = state.s === 'done' && state.result.kind !== 'ok';
+  // The file's identity for range marks is the one the server reports with the lines.
+  const rangeFile = useMemo<CodeFile | null>(() => (data && (data.side === 'head' || data.side === 'base') ? { path: data.path, side: data.side, repo: data.repo, sha: data.sha } : null), [data]);
+  const sel = useLineSelection(rangeFile, 'file', highlight?.from ?? data?.lines[0]?.n ?? null);
+  const unavailable = banner?.unavailable;
+  useEffect(() => {
+    if (failed) unavailable?.();
+  }, [failed, unavailable]);
 
   // Plain text first; the highlighted version replaces it when its grammar is loaded.
   useEffect(() => {
@@ -104,11 +163,16 @@ export function CodeSnippet({ storyRef, target, window: win, highlight, scrollTo
   const preRef = useRef<HTMLPreElement>(null);
   useEffect(() => {
     if (!data || !scrollToHighlight || !highlight) return;
-    const el = preRef.current?.querySelector('.l-hl');
-    if (el) el.scrollIntoView({ block: 'center' });
+    const el = preRef.current?.querySelector('.stop-banner, .l-hl');
+    if (!el) return;
+    // The marked lines go to the top of the visible area, below the sticky headers (the lines carry a scroll margin).
+    el.scrollIntoView({ block: 'start' });
+    const again = requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(again);
   }, [data, scrollToHighlight, highlight]);
 
   const marked = useMemo(() => (highlight ? (n: number) => n >= highlight.from && n <= highlight.to : () => false), [highlight]);
+  const edge = (n: number) => (highlight && n === highlight.from ? ' l-hl-s' : '') + (highlight && n === highlight.to ? ' l-hl-e' : '');
 
   if (state.s === 'loading') return <p role="status" className="muted">Loading code…</p>;
   const r = state.result;
@@ -135,15 +199,27 @@ export function CodeSnippet({ storyRef, target, window: win, highlight, scrollTo
         <pre ref={preRef} className="diff snippet-code" tabIndex={0} aria-label={`Code from ${f.path}`} data-highlighted={tokens ? 'true' : 'false'}>
           {above > 0 && <span className="l l-meta"><span className="code">… {above} {above === 1 ? 'line' : 'lines'} above</span></span>}
           {f.lines.map((l, i) => (
-            <span key={l.n} className={`l${marked(l.n) ? ' l-hl' : ''}`} data-line={l.n}>
-              <span className="gut" aria-hidden="true">{l.n}</span>
-              <span className="mk" aria-hidden="true">{marked(l.n) ? '▸' : ''}</span>
-              <Code tokens={tokens?.[i]} code={l.text} />
-            </span>
+            <Fragment key={l.n}>
+              {banner && highlight && l.n === highlight.from && <StopBanner info={banner} />}
+              <SnippetLine
+                n={l.n}
+                text={l.text}
+                tokens={tokens?.[i]}
+                cls={marked(l.n) ? ` l-hl${edge(l.n)}` : ''}
+                side={rangeFile?.side ?? 'head'}
+                reviewed={covers(sel.spans, l.n)}
+                selected={sel.span !== null && l.n >= sel.span[0] && l.n <= sel.span[1]}
+                tab={sel.tabLine === l.n}
+                onDown={sel.onDown}
+                onEnter={sel.onEnter}
+                onKey={sel.onKey}
+              />
+            </Fragment>
           ))}
           {below > 0 && <span className="l l-meta"><span className="code">… {below} more {below === 1 ? 'line' : 'lines'} below{f.truncated ? ' (cut off at the display limit)' : ''}</span></span>}
         </pre>
       )}
+      {rangeFile && <RangeBar file={rangeFile} scope="file" />}
     </div>
   );
 }

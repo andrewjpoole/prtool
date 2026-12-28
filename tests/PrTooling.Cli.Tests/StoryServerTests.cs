@@ -13,7 +13,7 @@ namespace PrTooling.Cli.Tests;
 /// Synthetic snapshots from the real snapshot writer, stories from the schema example (4 units: one
 /// significant hunk, two supporting hunks, one trivial whole-file unit).
 /// </summary>
-public sealed class StoryServerTests : IDisposable
+public sealed partial class StoryServerTests : IDisposable
 {
     private const string EvalCanary = "CANARY-EVAL-ONLY-TEXT";
     private const string StoryApiUrl = "/api/story/example-org/example-repo/42/story.json";
@@ -956,6 +956,327 @@ public sealed class StoryServerTests : IDisposable
 
         Assert.Equal((HttpStatusCode)422, response.StatusCode);
         Assert.False(File.Exists(ProgressFile));
+    }
+
+    // ---- range review marks ----
+
+    private const string RangesUrl = "/api/review/example-org/example-repo/42/ranges";
+
+    private static string RangeBody(string op, string path, int from, int to, string side = "head", string? repo = null, string? sha = null)
+    {
+        var o = new JsonObject { ["op"] = op, ["path"] = path, ["side"] = side, ["from"] = from, ["to"] = to };
+        if (repo is not null)
+        {
+            o["repo"] = repo;
+        }
+
+        if (sha is not null)
+        {
+            o["sha"] = sha;
+        }
+
+        return o.ToJsonString();
+    }
+
+    private async Task<(HttpStatusCode Status, JsonNode Body)> RangeAsync(string cookie, string body)
+    {
+        HttpResponseMessage response = await PostAsync(cookie, body, RangesUrl);
+        return (response.StatusCode, await JsonAsync(response));
+    }
+
+    private static string Spans(JsonNode body) => string.Join(",", body["ranges"]!.AsArray().Select(r => $"{r![0]}-{r[1]}"));
+
+    [Fact]
+    public async Task Marking_a_range_merges_remarking_changes_nothing_and_unmarking_subtracts_and_splits()
+    {
+        string cookie = await LoginAsync();
+
+        (HttpStatusCode status, JsonNode first) = await RangeAsync(cookie, RangeBody("mark", Touched, 2, 3));
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("2-3", Spans(first));
+        Assert.Equal(Touched, first["path"]!.GetValue<string>());
+        Assert.Equal("head", first["side"]!.GetValue<string>());
+        Assert.Null(first["repo"]);
+        Assert.Null(first["sha"]);
+        Assert.Equal(6, first["totalLines"]!.GetValue<int>());
+        Assert.Equal(2, first["reviewedLines"]!.GetValue<int>());
+        Assert.Equal(1, first["totals"]!["files"]!.GetValue<int>());
+
+        Assert.Equal("2-3", Spans((await RangeAsync(cookie, RangeBody("mark", Touched, 2, 3))).Body));
+        Assert.Equal("2-3,5-5", Spans((await RangeAsync(cookie, RangeBody("mark", Touched, 5, 5))).Body));
+        Assert.Equal("2-5", Spans((await RangeAsync(cookie, RangeBody("mark", Touched, 4, 4))).Body));
+        Assert.Equal("1-5", Spans((await RangeAsync(cookie, RangeBody("mark", Touched, 1, 1))).Body));
+        Assert.Equal("1-1,5-5", Spans((await RangeAsync(cookie, RangeBody("unmark", Touched, 2, 4))).Body));
+        Assert.Equal("1-1,5-5", Spans((await RangeAsync(cookie, RangeBody("unmark", Touched, 2, 4))).Body));
+
+        (_, JsonNode emptied) = await RangeAsync(cookie, RangeBody("unmark", Touched, 1, 6));
+        Assert.Equal(string.Empty, Spans(emptied));
+        Assert.Equal(0, emptied["totals"]!["files"]!.GetValue<int>());
+        Assert.Empty((await StoryAsync(cookie))["reviewedRanges"]!.AsArray());
+        Assert.Empty(JsonNode.Parse(File.ReadAllText(ProgressFile))!["reviewedRanges"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task A_range_is_clamped_to_the_files_last_line_and_a_start_past_it_is_refused()
+    {
+        string cookie = await LoginAsync();
+
+        Assert.Equal("3-6", Spans((await RangeAsync(cookie, RangeBody("mark", Touched, 3, 9_999_999))).Body));
+        Assert.Equal(HttpStatusCode.BadRequest, (await RangeAsync(cookie, RangeBody("mark", Touched, 7, 8))).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await RangeAsync(cookie, RangeBody("unmark", Touched, 7, 8))).Status);
+        CacheContext("example-org", "example-repo", ExamplePrRef.HeadSha, "empty.txt", string.Empty);
+        Assert.Equal(HttpStatusCode.BadRequest, (await RangeAsync(cookie, RangeBody("mark", "empty.txt", 1, 1))).Status);
+    }
+
+    public static TheoryData<string> BadRangeBodies() => new()
+    {
+        "not json",
+        "[]",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","from":1}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","from":1,"to":2,"extra":1}""",
+        """{"op":"toggle","path":"src/Widgets/WidgetOptions.cs","side":"head","from":1,"to":2}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"both","from":1,"to":2}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","from":1,"to":2}""",
+        """{"op":"mark","path":"../x.cs","side":"head","from":1,"to":2}""",
+        """{"op":"mark","path":"/etc/passwd","side":"head","from":1,"to":2}""",
+        """{"op":"mark","path":"","side":"head","from":1,"to":2}""",
+        """{"op":"mark","path":5,"side":"head","from":1,"to":2}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","from":0,"to":2}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","from":-1,"to":2}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","from":3,"to":2}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","from":1,"to":10000001}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","from":1,"to":99999999999999}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","from":"1","to":2}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","from":1.5,"to":2}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","repo":"example-org/example-repo","from":1,"to":2}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","sha":"2222222222222222222222222222222222222222","from":1,"to":2}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","repo":"not a repo","sha":"2222222222222222222222222222222222222222","from":1,"to":2}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","repo":"example-org/example-repo","sha":"2222","from":1,"to":2}""",
+        """{"op":"mark","path":"src/Widgets/WidgetOptions.cs","side":"head","repo":"example-org/example-repo","sha":"2222222222222222222222222222222222222222","from":1,"to":2,"to":3}""",
+        """{"op":"mark","path":"x.cs","side":"base","repo":"other-org/other-repo","sha":"5555555555555555555555555555555555555555","from":1,"to":2}""",
+    };
+
+    [Theory]
+    [MemberData(nameof(BadRangeBodies))]
+    public async Task A_bad_range_request_is_a_400_and_saves_nothing(string body)
+    {
+        string cookie = await LoginAsync();
+
+        HttpResponseMessage response = await PostAsync(cookie, body, RangesUrl);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.False(File.Exists(ProgressFile));
+    }
+
+    [Fact]
+    public async Task The_range_post_has_the_same_guards_as_the_unit_post()
+    {
+        string cookie = await LoginAsync();
+        string good = RangeBody("mark", Touched, 1, 2);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync("prtool=wrong", good, RangesUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, good, RangesUrl, origin: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, good, RangesUrl, origin: "https://evil.example")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, good, RangesUrl, origin: "null")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, good, RangesUrl, site: "cross-site")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, good, RangesUrl, site: "none")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await PostAsync(cookie, good, RangesUrl, contentType: "text/plain")).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await PostAsync(cookie, good + new string(' ', 9000), RangesUrl)).StatusCode);
+        Assert.False(File.Exists(ProgressFile));
+
+        foreach (string path in new[] { RangesUrl + "/", RangesUrl + "x", "/api/review/example-org/example-repo/4x/ranges", "/api/review/example-org/../42/ranges", "/api/review/example-org/example-repo/42/Ranges" })
+        {
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, (await PostAsync(cookie, good, path)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await GetAsync(RangesUrl, cookie, method: HttpMethod.Put)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(RangesUrl, cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(cookie, good, RangesUrl)).StatusCode);
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(ProgressFile));
+        }
+    }
+
+    [Fact]
+    public async Task A_file_that_cannot_be_shown_cannot_be_marked()
+    {
+        string cookie = await LoginAsync();
+
+        // A touched file on the base side was not stored; an uncached context file; another repository not cached; a snapshot that was never fetched.
+        (HttpStatusCode baseSide, JsonNode baseBody) = await RangeAsync(cookie, RangeBody("mark", Touched, 1, 2, side: "base"));
+        (HttpStatusCode uncached, JsonNode uncachedBody) = await RangeAsync(cookie, RangeBody("mark", "docs/Nope.md", 1, 1));
+        (HttpStatusCode other, JsonNode otherBody) = await RangeAsync(cookie, RangeBody("mark", "lib/Deep.cs", 1, 1, repo: "other-org/other-repo", sha: OtherSha));
+        HttpResponseMessage none = await PostAsync(cookie, RangeBody("mark", Touched, 1, 2), "/api/review/example-org/example-repo/7/ranges");
+
+        Assert.Equal(HttpStatusCode.NotFound, baseSide);
+        Assert.Equal("not-fetched", baseBody["status"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.NotFound, uncached);
+        Assert.Equal("not-fetched", uncachedBody["status"]!.GetValue<string>());
+        Assert.Contains("files fetch", uncachedBody["command"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, other);
+        Assert.Equal("not-fetched", otherBody["status"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
+        Assert.Equal("not-found", (await JsonAsync(none))["status"]!.GetValue<string>());
+        Assert.False(File.Exists(ProgressFile));
+    }
+
+    [Fact]
+    public async Task A_context_file_is_keyed_like_the_file_route_whatever_the_case_or_spelling_of_the_request()
+    {
+        CacheContext("example-org", "example-repo", ExamplePrRef.HeadSha, "docs/Notes.md", "a\nb\nc\nd\n");
+        CacheContext("other-org", "other-repo", OtherSha, "lib/Deep.cs", "x\ny\nz\n");
+        string cookie = await LoginAsync();
+
+        (_, JsonNode implicitKey) = await RangeAsync(cookie, RangeBody("mark", "docs/Notes.md", 1, 2));
+        (_, JsonNode explicitKey) = await RangeAsync(cookie, RangeBody("mark", "docs/Notes.md", 4, 4, repo: "Example-Org/Example-Repo", sha: ExamplePrRef.HeadSha));
+        (HttpStatusCode otherStatus, JsonNode otherKey) = await RangeAsync(cookie, RangeBody("mark", "lib/Deep.cs", 2, 9, repo: "Other-Org/Other-Repo", sha: OtherSha));
+
+        Assert.Equal("example-org/example-repo", implicitKey["repo"]!.GetValue<string>());
+        Assert.Equal(ExamplePrRef.HeadSha, implicitKey["sha"]!.GetValue<string>());
+        Assert.Equal("head", implicitKey["side"]!.GetValue<string>());
+        Assert.Equal("1-2,4-4", Spans(explicitKey));
+        Assert.Equal(HttpStatusCode.OK, otherStatus);
+        Assert.Equal("other-org/other-repo", otherKey["repo"]!.GetValue<string>());
+        Assert.Equal("2-3", Spans(otherKey));
+        Assert.Equal(2, otherKey["totals"]!["files"]!.GetValue<int>());
+
+        JsonNode story = await StoryAsync(cookie);
+        JsonArray all = story["reviewedRanges"]!.AsArray();
+        Assert.Equal(2, all.Count);
+        Assert.Contains(all, e => e!["repo"]!.GetValue<string>() == "other-org/other-repo" && e["sha"]!.GetValue<string>() == OtherSha && e["path"]!.GetValue<string>() == "lib/Deep.cs");
+        Assert.Equal("[[1,2],[4,4]]", all.First(e => e!["repo"]!.GetValue<string>() == "example-org/example-repo")!["ranges"]!.ToJsonString());
+
+        // The same path as a touched file of the PR is a different key.
+        (_, JsonNode touched) = await RangeAsync(cookie, RangeBody("mark", Touched, 1, 1));
+        Assert.Null(touched["repo"]);
+        Assert.Equal(3, (await StoryAsync(cookie))["reviewedRanges"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public async Task Range_marks_and_hunk_marks_do_not_affect_each_other()
+    {
+        string cookie = await LoginAsync();
+        const string Hunk = "h1-4f018df856fca1c3";
+
+        await PostAsync(cookie, Mark("hunk", Hunk));
+        await RangeAsync(cookie, RangeBody("mark", Touched, 1, 6));
+        JsonNode both = await StoryAsync(cookie);
+        Assert.Equal(1, Reviewed(both));
+        Assert.Equal("[[1,6]]", both["reviewedRanges"]![0]!["ranges"]!.ToJsonString());
+
+        await PostAsync(cookie, Mark("hunk", Hunk, to: false));
+        JsonNode rangesOnly = await StoryAsync(cookie);
+        Assert.Equal(0, Reviewed(rangesOnly));
+        Assert.Equal("[[1,6]]", rangesOnly["reviewedRanges"]![0]!["ranges"]!.ToJsonString());
+
+        await PostAsync(cookie, Mark("all", "all"));
+        await RangeAsync(cookie, RangeBody("unmark", Touched, 1, 6));
+        JsonNode unitsOnly = await StoryAsync(cookie);
+        Assert.Equal(4, Reviewed(unitsOnly));
+        Assert.Empty(unitsOnly["reviewedRanges"]!.AsArray());
+
+        Assert.Equal(4, JsonNode.Parse(File.ReadAllText(ProgressFile))!["reviewedUnits"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public async Task A_progress_file_from_before_ranges_still_loads_and_keeps_its_units()
+    {
+        string cookie = await LoginAsync();
+        JsonNode story = await StoryAsync(cookie);
+        string fingerprint = story["fingerprint"]!.GetValue<string>();
+        _tree.WriteFile(ProgressFile, new JsonObject
+        {
+            ["schemaVersion"] = "1.0",
+            ["kind"] = "prtool-review-progress",
+            ["prRef"] = new JsonObject { ["owner"] = "example-org", ["repo"] = "example-repo", ["number"] = 42 },
+            ["diffFingerprint"] = fingerprint,
+            ["reviewedUnits"] = new JsonArray("h1-4f018df856fca1c3"),
+            ["updatedAt"] = "2026-12-01T00:00:00Z",
+        }.ToJsonString());
+
+        JsonNode loaded = await StoryAsync(cookie);
+        Assert.Equal(1, Reviewed(loaded));
+        Assert.False(loaded["stale"]!.GetValue<bool>());
+        Assert.Empty(loaded["reviewedRanges"]!.AsArray());
+
+        await RangeAsync(cookie, RangeBody("mark", Touched, 2, 4));
+        JsonNode saved = JsonNode.Parse(File.ReadAllText(ProgressFile))!;
+        Assert.Equal("1.1", saved["schemaVersion"]!.GetValue<string>());
+        Assert.Single(saved["reviewedUnits"]!.AsArray());
+        Assert.Single(saved["reviewedRanges"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task Ranges_saved_for_a_different_diff_are_not_applied_and_are_moved_aside_on_the_next_save()
+    {
+        string cookie = await LoginAsync();
+        await RangeAsync(cookie, RangeBody("mark", Touched, 1, 3));
+        JsonNode saved = JsonNode.Parse(File.ReadAllText(ProgressFile))!;
+        saved["diffFingerprint"] = "dfp1-" + new string('0', 64);
+        File.WriteAllText(ProgressFile, saved.ToJsonString());
+
+        JsonNode story = await StoryAsync(cookie);
+        Assert.True(story["stale"]!.GetValue<bool>());
+        Assert.Empty(story["reviewedRanges"]!.AsArray());
+        Assert.Equal(0, Reviewed(story));
+
+        (HttpStatusCode status, JsonNode marked) = await RangeAsync(cookie, RangeBody("mark", Touched, 5, 5));
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("5-5", Spans(marked));
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(ProgressFile)!, "progress.stale-*.json"));
+        Assert.False((await StoryAsync(cookie))["stale"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("""[{"path":"src/Widgets/WidgetOptions.cs","side":"head","repo":null,"sha":null,"ranges":[[1,3],[4,5]]}]""")]
+    [InlineData("""[{"path":"src/Widgets/WidgetOptions.cs","side":"head","repo":null,"sha":null,"ranges":[[1,3]],"x":1}]""")]
+    [InlineData("""{"path":"a"}""")]
+    public async Task A_tampered_ranges_member_makes_the_progress_stale_and_is_never_applied(string ranges)
+    {
+        string cookie = await LoginAsync();
+        string fingerprint = (await StoryAsync(cookie))["fingerprint"]!.GetValue<string>();
+        _tree.WriteFile(ProgressFile, $$"""{"schemaVersion":"1.1","kind":"prtool-review-progress","diffFingerprint":"{{fingerprint}}","reviewedUnits":["h1-4f018df856fca1c3"],"reviewedRanges":{{ranges}},"updatedAt":"2026-12-01T00:00:00Z"}""");
+
+        JsonNode story = await StoryAsync(cookie);
+
+        Assert.True(story["stale"]!.GetValue<bool>());
+        Assert.Empty(story["reviewedRanges"]!.AsArray());
+        Assert.Equal(0, Reviewed(story));
+        await RangeAsync(cookie, RangeBody("mark", Touched, 1, 1));
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(ProgressFile)!, "progress.stale-*.json"));
+    }
+
+    [Fact]
+    public async Task A_progress_file_over_the_range_caps_is_refused()
+    {
+        string cookie = await LoginAsync();
+        string fingerprint = (await StoryAsync(cookie))["fingerprint"]!.GetValue<string>();
+        string ranges = "[" + string.Join(",", Enumerable.Range(0, 2001).Select(i => $"[{(i * 2) + 1},{(i * 2) + 1}]")) + "]";
+        _tree.WriteFile(ProgressFile, $$"""{"schemaVersion":"1.1","kind":"prtool-review-progress","diffFingerprint":"{{fingerprint}}","reviewedUnits":[],"reviewedRanges":[{"path":"a.cs","side":"head","repo":null,"sha":null,"ranges":{{ranges}}}],"updatedAt":"2026-12-01T00:00:00Z"}""");
+
+        JsonNode story = await StoryAsync(cookie);
+
+        Assert.True(story["stale"]!.GetValue<bool>());
+        Assert.Empty(story["reviewedRanges"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task Parallel_range_and_unit_marks_all_land()
+    {
+        CacheContext("example-org", "example-repo", ExamplePrRef.HeadSha, "big.txt", string.Join('\n', Enumerable.Range(1, 200).Select(i => $"l{i}")) + "\n");
+        string cookie = await LoginAsync();
+
+        // 40 non-adjacent single lines in parallel, plus a unit mark in the middle of them.
+        List<Task<HttpResponseMessage>> posts = [.. Enumerable.Range(0, 40).Select(i => PostAsync(cookie, RangeBody("mark", "big.txt", (i * 4) + 1, (i * 4) + 1), RangesUrl))];
+        posts.Add(PostAsync(cookie, Mark("hunk", "h1-4f018df856fca1c3")));
+        HttpResponseMessage[] responses = await Task.WhenAll(posts);
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        JsonNode story = await StoryAsync(cookie);
+        Assert.Equal(1, Reviewed(story));
+        JsonNode entry = Assert.Single(story["reviewedRanges"]!.AsArray())!;
+        Assert.Equal(40, entry["ranges"]!.AsArray().Count);
     }
 
     // ---- the command ----

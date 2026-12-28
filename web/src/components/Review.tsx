@@ -4,21 +4,22 @@ import { describeError, postReview } from '../lib/api';
 import { captureAnchor, restoreDelta, type Anchor } from '../lib/anchor';
 import { commandFor, type Command } from '../lib/keys';
 import { applyMark, buildModel, nextUnreviewed, progressOf, resolveScope, rollback } from '../lib/model';
-import { clampWidth, initialCollapsed, KEY_COLLAPSED, KEY_WIDTH, KEY_WRAP, parseFlag, parseWidth, readPref, writePref } from '../lib/prefs';
+import { clampWidth, initialCollapsed, KEY_COLLAPSED, KEY_HEADER, KEY_HL, KEY_OPEN, KEY_TRAIL_NOTE, KEY_WIDTH, KEY_WRAP, parseFlag, parseHeaderMode, parseHl, parseOpenState, readWholeStops, writeWholeStops, type HeaderMode, type HlStyle, parseWidth, readPref, serializeOpenState, writePref } from '../lib/prefs';
 import { navigate } from '../lib/nav';
 import { buildQuery, parseQuery, type ViewName } from '../lib/query';
 import { storyPath, type Route } from '../lib/route';
-import { readSeen, seenKey, withSeen, writeSeen } from '../lib/seen';
-import { findUnitForAnchor } from '../lib/trail';
-import type { Scope, StoryAnchor, StoryPayload, StoryRef, Tour } from '../lib/types';
-import { ActionsContext, type Actions } from './context';
+import { fileTargetOf, findUnitForAnchor, stepLabel, stopTarget, type StopTarget } from '../lib/trail';
+import type { Scope, StoryComment, StoryPayload, StoryRef, Tour } from '../lib/types';
+import { ActionsContext, BannerContext, HighlightContext, type Actions, type LineHighlight, type StopBannerInfo } from './context';
 import { Header } from './Header';
 import { Help } from './Help';
+import { RangesProvider } from './Ranges';
+import type { CodeFile } from '../lib/ranges';
 import { RailHeader, RailStrip } from './RailControls';
 import { RailResizer } from './RailResizer';
 import { FilePage } from './FilePage';
 import { CategoryRail, FilesRail, StoryRail } from './Rails';
-import { TrailMissing, TrailView, type TrailActions } from './TrailView';
+import { TrailBar, TrailMissing } from './TrailBar';
 import { CategoryView, FilesView, StoryView, type ViewProps } from './views';
 
 const AUTO_EXPAND_LIMIT = 60;
@@ -48,32 +49,61 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
   const [{ view, hide }, setViewState] = useState(() => parseQuery(window.location.search));
   const [helpOpen, setHelpOpen] = useState(false);
 
+  // How the marked range of a rabbit hole is drawn (this browser), and the stops switched to the whole file (this session).
+  const [hlStyle, setHlStyle] = useState<HlStyle>(() => parseHl(readPref(KEY_HL)));
+  const changeHl = useCallback((v: HlStyle) => {
+    setHlStyle(v);
+    writePref(KEY_HL, v);
+  }, []);
+  const [headerMode, setHeaderMode] = useState<HeaderMode>(() => parseHeaderMode(readPref(KEY_HEADER)));
+  const changeHeader = useCallback((v: HeaderMode) => {
+    setHeaderMode(v);
+    writePref(KEY_HEADER, v);
+  }, []);
+  // The stop's note is shown or hidden (the header's block and the inline banner share this choice).
+  const [noteOpen, setNoteOpen] = useState(() => parseFlag(readPref(KEY_TRAIL_NOTE)) ?? true);
+  const toggleNote = useCallback(() => {
+    setNoteOpen((o) => {
+      writePref(KEY_TRAIL_NOTE, o ? '0' : '1');
+      return !o;
+    });
+  }, []);
+  const [wholeStops, setWholeStops] = useState<ReadonlySet<string>>(readWholeStops);
+  const toggleWhole = useCallback((key: string) => {
+    setWholeStops((s) => {
+      const next = new Set(s);
+      if (!next.delete(key)) next.add(key);
+      writeWholeStops(next);
+      return next;
+    });
+  }, []);
+
+  // Tree folders (group files, directories): explicit open/closed choices, kept in this browser like the other panel preferences.
+  const [openState, setOpenState] = useState(() => parseOpenState(readPref(KEY_OPEN)));
+  // The choice is written when it is made (not inside a state updater, which React may run later), so a quick reload keeps it.
+  const openRef = useRef(openState);
+  const railOpen = useMemo(
+    () => ({
+      isOpen: (key: string, dflt: boolean) => openState.get(key) ?? dflt,
+      set: (key: string, open: boolean, dflt: boolean) => {
+        const m = openRef.current;
+        if ((m.get(key) ?? dflt) === open) return;
+        const next = new Map(m).set(key, open);
+        openRef.current = next;
+        writePref(KEY_OPEN, serializeOpenState(next));
+        setOpenState(next);
+      },
+    }),
+    [openState],
+  );
+
+
   // Back and Forward between story entries restore the view and the hide flag that entry carried.
   useEffect(() => {
     if (route.kind !== 'story') return;
     const q = parseQuery(window.location.search);
     setViewState((s) => (s.view === q.view && s.hide === q.hide ? s : q));
   }, [route]);
-
-  // Seen marks for rabbit-hole stops: step indexes in this browser's storage, one entry per trail. They never touch hunk review state.
-  const seenKeys = useMemo(() => new Map(tours.map((t) => [t.id, seenKey(story.pr, story.fingerprint, t.id)])), [tours, story.pr, story.fingerprint]);
-  const loadSeen = useCallback(() => new Map(tours.map((t) => [t.id, readSeen(seenKeys.get(t.id) ?? '', t.steps.length)] as const)), [tours, seenKeys]);
-  const [seen, setSeen] = useState<ReadonlyMap<string, ReadonlySet<number>>>(loadSeen);
-  useEffect(() => {
-    const onStorage = () => setSeen(loadSeen());
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, [loadSeen]);
-  const setStopSeen = useCallback(
-    (tourId: string, index: number, to: boolean) => {
-      setSeen((m) => {
-        const next = withSeen(m.get(tourId) ?? new Set<number>(), index, to);
-        writeSeen(seenKeys.get(tourId) ?? '', next);
-        return new Map(m).set(tourId, next);
-      });
-    },
-    [seenKeys],
-  );
 
   // Tree panel preferences (local to this browser; never anything from the story).
   const [railCollapsed, setRailCollapsed] = useState(() => initialCollapsed(readPref(KEY_COLLAPSED), window.innerWidth));
@@ -258,30 +288,25 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
 
   const scrollTo = useCallback(
     (id: string) => {
-      if (routeKind !== 'story') return toStory({ id }, view);
-      reveal(document.getElementById(id));
+      const el = document.getElementById(id);
+      if (el) return reveal(el);
+      if (routeKind !== 'story') toStory({ id }, view);
     },
     [routeKind, toStory, view, reveal],
   );
 
-  const trailActions = useMemo<TrailActions>(() => {
-    const showGroup = (groupId: string) => {
-      const g = model.groupById.get(groupId);
+  const backToStart = useCallback(
+    (tour: Tour) => {
+      const u = tour.origin ? findUnitForAnchor(model.units, tour.origin) : null;
+      if (u) return toStory({ unit: u.id }, 'story');
+      const g = tour.groupId !== undefined ? model.groupById.get(tour.groupId) : undefined;
       toStory(g ? { id: `g-${g.index}` } : null, 'story');
-    };
-    return {
-      showGroup,
-      showInDiff: (a: StoryAnchor) => {
-        const u = findUnitForAnchor(model.units, a);
-        toStory(u ? { unit: u.id } : null, 'story');
-      },
-      backToStart: (tour) => {
-        const u = tour.origin ? findUnitForAnchor(model.units, tour.origin) : null;
-        if (u) return toStory({ unit: u.id }, 'story');
-        showGroup(tour.groupId ?? '');
-      },
-    };
-  }, [model, toStory]);
+    },
+    [model, toStory],
+  );
+  const closeTrail = useCallback(() => {
+    navigate(`${storyPath(storyRef)}${buildQuery({ view, hide })}`);
+  }, [storyRef, view, hide]);
 
   const focusIn = useCallback((key: string) => setFocusKey(key), []);
 
@@ -295,6 +320,84 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
     if (delta !== null && Math.abs(delta) > 0.5) window.scrollBy(0, delta);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewed, overrides]);
+
+  /* ---------- rabbit hole: what the viewer shows for the active stop ---------- */
+
+  const comments = useMemo(() => new Map<string, StoryComment>((story.comments ?? []).map((c) => [c.id, c])), [story.comments]);
+  const trailStep = route.kind === 'trail' && activeTour ? activeTour.steps[route.step] : undefined;
+  const target: StopTarget | null = useMemo(
+    () => (trailStep ? stopTarget(trailStep, comments, model.units, (id) => model.changesByUnit.has(id)) : null),
+    [trailStep, comments, model],
+  );
+  const stopKey = route.kind === 'trail' ? `${route.tourId}/${route.step}` : '';
+  const diffAsFile = target?.kind === 'diff' && wholeStops.has(stopKey);
+  const highlight = useMemo<LineHighlight | null>(() => {
+    if (target?.kind !== 'diff' || diffAsFile || !target.anchor.startLine) return null;
+    return { unitId: target.unit.id, side: target.anchor.side === 'base' ? 'base' : 'head', from: target.anchor.startLine, to: Math.max(target.anchor.startLine, target.anchor.endLine ?? target.anchor.startLine) };
+  }, [target, diffAsFile]);
+
+  // Inline header mode: the note goes into the code above the first marked line, when there is code with a marked range to put it in.
+  const [unavailableStop, setUnavailableStop] = useState('');
+  const markFailed = useCallback(() => setUnavailableStop(stopKey), [stopKey]);
+  const groupTitles = useMemo(() => new Map(story.groups.map((g) => [g.id, g])), [story.groups]);
+  // The lines a stop points at, as a file key plus the range: known at once for a diff stop; for a whole-file view, once the file has loaded.
+  const [stopFile, setStopFile] = useState<CodeFile | null>(null);
+  const stopRange = useMemo(() => {
+    if (!target || (target.kind !== 'diff' && target.kind !== 'file') || !target.anchor.startLine) return null;
+    const from = target.anchor.startLine;
+    const to = Math.max(from, target.anchor.endLine ?? from);
+    if (target.kind === 'diff' && !diffAsFile) {
+      const base = target.anchor.side === 'base';
+      return { file: { path: base ? (target.unit.oldPath ?? target.unit.path) : (target.unit.newPath ?? target.unit.path), side: base ? 'base' : 'head', repo: null, sha: null } as CodeFile, from, to };
+    }
+    return stopFile ? { file: stopFile, from, to } : null;
+  }, [target, diffAsFile, stopFile]);
+  const routeKey = useMemo(() => JSON.stringify(route), [route]);
+  const stepText = trailStep && activeTour ? stepLabel(trailStep, comments, groupTitles) : '';
+  const inCode = target?.kind === 'diff' ? (diffAsFile ? !!target.anchor.startLine : !!highlight) : target?.kind === 'file' ? !!target.anchor.startLine : false;
+  const bannerWanted = headerMode === 'inline' && route.kind === 'trail' && !!trailStep?.note && inCode;
+  const banner = useMemo<StopBannerInfo | null>(
+    () =>
+      bannerWanted && target && (target.kind === 'diff' || target.kind === 'file') && unavailableStop !== stopKey
+        ? { unitId: target.kind === 'diff' && !diffAsFile ? target.unit.id : null, label: `Stop ${route.kind === 'trail' ? route.step + 1 : 0}: ${stepText}`, note: trailStep?.note ?? '', open: noteOpen, toggle: toggleNote, unavailable: markFailed, range: stopRange }
+        : null,
+    [bannerWanted, target, diffAsFile, route, stepText, trailStep, noteOpen, toggleNote, markFailed, unavailableStop, stopKey, stopRange],
+  );
+
+  // A stop inside a hunk opens that card and scrolls the marked lines into view; a group stop scrolls to the group.
+  const targetUnit = target?.kind === 'diff' && !diffAsFile ? target.unit.id : null;
+  useEffect(() => {
+    if (!targetUnit) return;
+    setOverrides((m) => {
+      const cs = model.changesByUnit.get(targetUnit) ?? [];
+      if (cs.every((c) => m.get(c.id) === true)) return m;
+      const next = new Map(m);
+      for (const c of cs) next.set(c.id, true);
+      return next;
+    });
+  }, [stopKey, targetUnit, model]);
+  const targetGroup = target?.kind === 'group' ? model.groupById.get(target.groupId)?.index : undefined;
+  useEffect(() => {
+    if (!targetUnit && targetGroup === undefined) return;
+    let live = true;
+    let frames = 0;
+    let settled = 0;
+    const attempt = () => {
+      if (!live) return;
+      const el = targetUnit ? document.querySelector<HTMLElement>('[data-card] .stop-banner, [data-card] .l-hl') : document.getElementById(`g-${targetGroup}`);
+      if (el) {
+        // Cards skipped by content-visibility get their real height as they are passed; align again so the target stays put.
+        el.scrollIntoView({ block: targetUnit && !el.classList.contains('stop-banner') ? 'center' : 'start' });
+        if (++settled < 4) requestAnimationFrame(attempt);
+        return;
+      }
+      if (++frames < 30) requestAnimationFrame(attempt);
+    };
+    requestAnimationFrame(attempt);
+    return () => {
+      live = false;
+    };
+  }, [stopKey, targetUnit, targetGroup]);
 
   /* ---------- keyboard ---------- */
 
@@ -375,13 +478,14 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
   /* ---------- render ---------- */
 
   const done = useMemo(() => progressOf(model.allIds, reviewed).done, [model, reviewed]);
-  const viewProps: ViewProps = { model, reviewed, hide, expandedOf, focusKey };
+  const viewProps: ViewProps = { model, reviewed, hide: route.kind === 'trail' ? false : hide, expandedOf, focusKey };
   // The tree shows the story's groups and rabbit holes while a trail or a file is open.
   const shownView: ViewName = route.kind === 'story' ? view : 'story';
-  const tourRail = { storyRef, tours, seen, currentTourId: route.kind === 'trail' ? route.tourId : null };
+  const tourRail = { storyRef, tours, currentTourId: route.kind === 'trail' ? route.tourId : null, activeTour: activeTour ?? null, open: railOpen };
 
   return (
     <ActionsContext.Provider value={actions}>
+      <RangesProvider storyRef={storyRef} initial={story.reviewedRanges} resetKey={routeKey}>
       <Header
         ref={headerRef}
         story={story}
@@ -426,29 +530,46 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
           </div>
         )}
         {railCollapsed && <RailStrip view={shownView} onView={changeView} onToggle={toggleRail} />}
-        <main className="main" aria-label={route.kind === 'story' ? 'Changes' : route.kind === 'trail' ? 'Rabbit hole' : 'File'}>
-          {route.kind === 'story' && view === 'story' && <StoryView {...viewProps} />}
-          {route.kind === 'story' && view === 'files' && <FilesView {...viewProps} />}
-          {route.kind === 'story' && view === 'cat' && <CategoryView {...viewProps} />}
-          {route.kind === 'trail' &&
-            (activeTour ? (
-              <TrailView
-                story={story}
+        <main className={`main${activeTour && trailStep ? ' trailing' : ''}`} data-hl={hlStyle} aria-label={route.kind === 'trail' ? 'Rabbit hole' : route.kind === 'file' ? 'File' : 'Changes'}>
+          {route.kind === 'trail' && !activeTour && <TrailMissing storyRef={storyRef} what="tour" />}
+          {route.kind === 'trail' && activeTour && !trailStep && <TrailMissing storyRef={storyRef} what="step" tour={activeTour} />}
+          {route.kind === 'trail' && activeTour && trailStep && (
+            <TrailBar
+              story={story}
+              storyRef={storyRef}
+              tour={activeTour}
+              step={route.step}
+              onBackToStart={() => backToStart(activeTour)}
+              onClose={closeTrail}
+              hl={{ value: hlStyle, onChange: changeHl }}
+              header={{ value: headerMode, onChange: changeHeader }}
+              note={{ open: noteOpen, toggle: toggleNote }}
+              noteFallback={!!trailStep.note && !banner}
+              stopRange={stopRange}
+              whole={{ available: target?.kind === 'diff', on: diffAsFile, toggle: () => toggleWhole(stopKey) }}
+            />
+          )}
+          <BannerContext.Provider value={banner}>
+            {trailStep && (target?.kind === 'file' || diffAsFile) && (
+              <FilePage
+                key={stopKey}
+                embedded
+                onFile={setStopFile}
                 storyRef={storyRef}
-                model={model}
-                tour={activeTour}
-                step={route.step}
-                seen={seen.get(activeTour.id) ?? new Set<number>()}
-                onSeen={(i, to) => setStopSeen(activeTour.id, i, to)}
-                actions={trailActions}
+                target={{ ...fileTargetOf(target.anchor), ...(target.anchor.startLine ? { from: target.anchor.startLine, to: target.anchor.endLine ?? target.anchor.startLine } : {}) }}
               />
-            ) : (
-              <TrailMissing storyRef={storyRef} what="tour" />
-            ))}
-          {route.kind === 'file' && <FilePage storyRef={storyRef} target={route.target} />}
+            )}
+            <HighlightContext.Provider value={highlight}>
+              {((route.kind === 'story' && view === 'story') || (trailStep && target?.kind !== 'file' && !diffAsFile)) && <StoryView {...viewProps} />}
+              {route.kind === 'story' && view === 'files' && <FilesView {...viewProps} />}
+              {route.kind === 'story' && view === 'cat' && <CategoryView {...viewProps} />}
+            </HighlightContext.Provider>
+          </BannerContext.Provider>
+          {route.kind === 'file' && <FilePage storyRef={storyRef} target={route.target} hl={{ value: hlStyle, onChange: changeHl }} />}
         </main>
       </div>
       {helpOpen && <Help onClose={() => setHelpOpen(false)} />}
+      </RangesProvider>
     </ActionsContext.Provider>
   );
 }

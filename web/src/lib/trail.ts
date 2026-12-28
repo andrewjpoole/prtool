@@ -116,14 +116,6 @@ export function toursByGroup(tours: readonly Tour[], groupIds: ReadonlySet<strin
   return { byGroup, top };
 }
 
-/** How many of a tour's stops are marked seen (indexes outside the tour are ignored). */
-export function seenCount(seen: ReadonlySet<number> | undefined, stepCount: number): number {
-  if (!seen) return 0;
-  let n = 0;
-  for (const i of seen) if (Number.isInteger(i) && i >= 0 && i < stepCount) n++;
-  return n;
-}
-
 /**
  * The diff unit that shows an anchor, if the anchor is in a file the PR changed (never for another repository).
  * The unit whose range contains the first line wins; otherwise the first unit of the file.
@@ -152,4 +144,51 @@ export function fileTargetOf(a: StoryAnchor): { path: string; side: 'head' | 'ba
     t.sha = a.source.sha.toLowerCase();
   }
   return t;
+}
+
+export type StopTarget =
+  /** The stop's lines sit inside a diff hunk the story shows: the normal story view, scrolled to that card with the lines marked. */
+  | { kind: 'diff'; unit: Unit; anchor: StoryAnchor }
+  /** Anything else with an anchor: the standard file view. */
+  | { kind: 'file'; anchor: StoryAnchor }
+  | { kind: 'group'; groupId: string }
+  | { kind: 'none' };
+
+/** The hunk unit that holds the anchor's first line on the anchor's side; never for another repository or an anchor without lines. */
+export function hunkForAnchor(units: readonly Unit[], anchor: StoryAnchor): Unit | null {
+  if (anchor.source) return null;
+  const line = lineNo(anchor.startLine);
+  if (line === null) return null;
+  const base = anchor.side === 'base';
+  return (
+    units.find((u) => {
+      if (u.unit !== 'hunk' || (base ? (u.oldPath ?? u.path) : (u.newPath ?? u.path)) !== anchor.path) return false;
+      const r = base ? u.old : u.new;
+      return r !== null && r.count > 0 && line >= r.start && line < r.start + r.count;
+    }) ?? null
+  );
+}
+
+/** What the viewer shows for a stop. `hasCard` says whether the story view shows a card for a unit. */
+export function stopTarget(step: TourStep, comments: ReadonlyMap<string, StoryComment>, units: readonly Unit[], hasCard: (unitId: string) => boolean): StopTarget {
+  const anchor = effectiveAnchor(step, comments);
+  if (anchor) {
+    const unit = hunkForAnchor(units, anchor);
+    return unit && hasCard(unit.id) ? { kind: 'diff', unit, anchor } : { kind: 'file', anchor };
+  }
+  if (step.groupId !== undefined) return { kind: 'group', groupId: step.groupId };
+  return { kind: 'none' };
+}
+
+/** What a trail visits: files of the PR's repository (steps and origin) and groups (group steps and its own group). */
+export function tourVisits(tour: Tour): { paths: Set<string>; groups: Set<string> } {
+  const paths = new Set<string>();
+  const groups = new Set<string>();
+  if (tour.groupId !== undefined) groups.add(tour.groupId);
+  if (tour.origin && !tour.origin.source) paths.add(tour.origin.path);
+  for (const st of tour.steps) {
+    if (st.anchor && !st.anchor.source) paths.add(st.anchor.path);
+    if (st.groupId !== undefined) groups.add(st.groupId);
+  }
+  return { paths, groups };
 }

@@ -108,7 +108,7 @@ internal static class RabbitHoleCommand
             JsonNode? tour;
             try
             {
-                tour = JsonNode.Parse(specBytes);
+                tour = JsonNode.Parse(specBytes, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false });
             }
             catch (JsonException)
             {
