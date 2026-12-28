@@ -368,6 +368,15 @@ public sealed class ValidateCommandTests : IDisposable
         string diff = Write("diff.patch", ExampleDiff);
 
         (int exitCode, string output, string error) = await RunAsync("--story", fifo, "--diff", diff);
+
+        // The CLI refuses a FIFO without waiting for a writer, so the writer may open its end only after the CLI
+        // has gone (Linux), and would then block for ever. Release it by opening the read end for a moment.
+        Task first = await Task.WhenAny(writer, Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
+        if (first != writer)
+        {
+            using var release = new FileStream(fifo, FileMode.Open, FileAccess.Read);
+        }
+
         await writer.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
         Assert.Equal(2, exitCode);
