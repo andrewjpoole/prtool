@@ -323,6 +323,413 @@ public sealed class StoryServerTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/api/story/example-org/example-repo/7/story.json", cookie)).StatusCode);
     }
 
+    // ---- rabbit holes: schema 1.2 stories, the file route and deep links ----
+
+    private const string OtherSha = "5555555555555555555555555555555555555555";
+    private const string FileApi = "/api/file/example-org/example-repo/42";
+    private const string Touched = "src/Widgets/WidgetOptions.cs";
+
+    private string SnapshotDirectory => Path.Combine(_raw, "example-org", "example-repo", "42");
+
+    private void CacheContext(string owner, string repo, string sha, string path, string text) =>
+        Assert.Equal(ContextAddOutcome.Added, ContextFiles.Open(SnapshotDirectory).Add(owner, repo, sha, path, Encoding.UTF8.GetBytes(text), DateTimeOffset.UnixEpoch).Outcome);
+
+    private async Task<(HttpStatusCode Status, JsonNode Body, string Raw)> FileAsync(string query, string? cookie = null)
+    {
+        HttpResponseMessage response = await GetAsync($"{FileApi}?{query}", cookie ?? await LoginAsync());
+        string raw = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        return (response.StatusCode, JsonNode.Parse(raw)!, raw);
+    }
+
+    [Fact]
+    public async Task A_schema_1_2_story_comes_back_with_every_tour_field_untouched()
+    {
+        JsonObject story = ExampleStory();
+        Assert.Equal("1.2", story["schemaVersion"]!.GetValue<string>());
+        CacheContext("other-org", "other-repo", OtherSha, "lib/Deep.cs", "a\nb\nc\n");
+        story["tours"]!.AsArray().Add(JsonNode.Parse($$$"""
+            {"id":"rh","title":"A rabbit hole","summary":"Dives into another repo.","groupId":"g0",
+             "origin":{"path":"src/Widgets/WidgetService.cs","side":"head","startLine":12,"endLine":12},
+             "steps":[
+               {"anchor":{"path":"src/Widgets/WidgetOptions.cs","side":"head","startLine":1,"endLine":2},"depth":0,"note":"Start here."},
+               {"anchor":{"path":"lib/Deep.cs","side":"head","startLine":1,"endLine":2,"source":{"owner":"other-org","repo":"other-repo","sha":"{{{OtherSha}}}"}},"depth":1,"note":"Deeper, in another repository."}]}
+            """));
+        WriteStory("story.json", story);
+        string cookie = await LoginAsync();
+
+        JsonNode served = await StoryAsync(cookie);
+
+        Assert.True(JsonNode.DeepEquals(story["tours"], served["tours"]), served["tours"]!.ToJsonString());
+        JsonNode second = served["tours"]![1]!;
+        Assert.Equal("g0", second["groupId"]!.GetValue<string>());
+        Assert.Equal(1, second["steps"]![1]!["depth"]!.GetValue<int>());
+        Assert.Equal(OtherSha, second["steps"]![1]!["anchor"]!["source"]!["sha"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_1_2_story_whose_context_stop_is_not_cached_does_not_validate()
+    {
+        JsonObject story = ExampleStory();
+        story["tours"]!.AsArray().Add(JsonNode.Parse($$$"""
+            {"id":"rh","title":"x","steps":[{"anchor":{"path":"lib/Deep.cs","side":"head","startLine":1,"endLine":1,"source":{"owner":"other-org","repo":"other-repo","sha":"{{{OtherSha}}}"}},"depth":0}]}
+            """));
+        WriteStory("story.json", story);
+
+        HttpResponseMessage response = await GetAsync(StoryApiUrl, await LoginAsync());
+
+        Assert.Equal((HttpStatusCode)422, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_picker_lists_only_files_that_parse_as_a_story()
+    {
+        _tree.WriteFile(Path.Combine(_stories, "example-org", "example-repo", "42", "spec.json"), """{"id":"t","title":"a tour spec","steps":[]}""");
+        _tree.WriteFile(Path.Combine(_stories, "example-org", "example-repo", "42", "ops.json"), """{"ops":[{"op":"removeTour","id":"t1"}]}""");
+        _tree.WriteFile(Path.Combine(_stories, "example-org", "example-repo", "42", "array.json"), "[1,2]");
+        _tree.WriteFile(Path.Combine(_stories, "example-org", "example-repo", "42", "null.json"), "null");
+        _tree.WriteFile(Path.Combine(_stories, "example-org", "example-repo", "42", "broken.json"), "{not json");
+        _tree.WriteFile(Path.Combine(_stories, "example-org", "example-repo", "42", "empty.json"), string.Empty);
+        WriteStory("story.edit-1.json", ExampleStory());
+        string cookie = await LoginAsync();
+
+        HttpResponseMessage response = await GetAsync("/api/stories", cookie);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        string[] files = [.. (await JsonAsync(response))["stories"]!.AsArray().Select(s => s!["file"]!.GetValue<string>())];
+        Assert.Equal(["story.edit-1.json", "story.json"], files);
+    }
+
+    [Fact]
+    public async Task The_file_route_has_the_same_guards_as_the_other_routes()
+    {
+        string url = $"{FileApi}?path={Touched}";
+        string cookie = await LoginAsync();
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(url, cookie: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(url, "prtool=wrong")).StatusCode);
+        HttpResponseMessage rebinding = await GetAsync(url, cookie, r => r.Headers.Host = "evil.example");
+        Assert.True(rebinding.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound, rebinding.StatusCode.ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(url, cookie, r => r.Headers.Add("Origin", "https://evil.example"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(url, cookie, r => r.Headers.Add("Sec-Fetch-Site", "cross-site"))).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await GetAsync(url, cookie, method: HttpMethod.Post)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(url, cookie, r => r.Headers.Add("Sec-Fetch-Site", "same-origin"))).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/api/file/example-org/example-repo/42/")]
+    [InlineData("/api/file/example-org/example-repo/42/extra")]
+    [InlineData("/api/file/example-org/example-repo/4x")]
+    [InlineData("/api/file/example-org/../42")]
+    [InlineData("/api/file/example-org/%2e%2e/42")]
+    [InlineData("/api/file/example-org%2Fexample-repo/42")]
+    public async Task File_urls_outside_the_fixed_grammar_are_not_found(string url)
+    {
+        HttpResponseMessage response = await GetAsync(url + $"?path={Touched}", await LoginAsync());
+
+        Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest, response.StatusCode.ToString());
+    }
+
+    [Fact]
+    public async Task A_touched_file_is_served_as_numbered_lines_with_the_documented_shape()
+    {
+        (HttpStatusCode status, JsonNode body, _) = await FileAsync($"path={Touched}&side=head");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(Touched, body["path"]!.GetValue<string>());
+        Assert.Equal("head", body["side"]!.GetValue<string>());
+        Assert.Null(body["repo"]);
+        Assert.Null(body["sha"]);
+        Assert.Equal(6, body["totalLines"]!.GetValue<int>());
+        Assert.Equal(1, body["from"]!.GetValue<int>());
+        Assert.Equal(6, body["to"]!.GetValue<int>());
+        Assert.False(body["truncated"]!.GetValue<bool>());
+        Assert.Equal(["1", "2", "3", "4", "5", "6"], body["lines"]!.AsArray().Select(l => l!["text"]!.GetValue<string>()));
+        Assert.Equal([1, 2, 3, 4, 5, 6], body["lines"]!.AsArray().Select(l => l!["n"]!.GetValue<int>()));
+    }
+
+    [Fact]
+    public async Task A_window_selects_lines_and_the_side_defaults_to_head()
+    {
+        (_, JsonNode body, _) = await FileAsync($"path={Touched}&from=2&to=4");
+        (_, JsonNode single, _) = await FileAsync($"path={Touched}&from=5&to=500");
+
+        Assert.Equal([2, 3, 4], body["lines"]!.AsArray().Select(l => l!["n"]!.GetValue<int>()));
+        Assert.Equal(2, body["from"]!.GetValue<int>());
+        Assert.Equal(4, body["to"]!.GetValue<int>());
+        Assert.Equal(6, single["to"]!.GetValue<int>());
+        Assert.False(single["truncated"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task The_base_side_of_a_file_without_one_is_not_fetched_and_names_the_command()
+    {
+        (HttpStatusCode status, JsonNode body, _) = await FileAsync($"path={Touched}&side=base");
+
+        Assert.Equal(HttpStatusCode.NotFound, status);
+        Assert.Equal("not-fetched", body["status"]!.GetValue<string>());
+        Assert.Equal($"prtool files fetch --snapshot {SnapshotDirectory} {Touched}", body["command"]!.GetValue<string>());
+        Assert.Null(body["lines"]);
+    }
+
+    [Fact]
+    public async Task An_uncached_file_is_not_fetched_and_names_the_command()
+    {
+        (HttpStatusCode own, JsonNode ownBody, _) = await FileAsync("path=lib/none.cs");
+        (HttpStatusCode other, JsonNode otherBody, _) = await FileAsync($"path=lib/none.cs&repo=other-org/other-repo&sha={OtherSha}");
+
+        Assert.Equal(HttpStatusCode.NotFound, own);
+        Assert.Equal($"prtool files fetch --snapshot {SnapshotDirectory} lib/none.cs", ownBody["command"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.NotFound, other);
+        Assert.Equal($"prtool files fetch --snapshot {SnapshotDirectory} --repo other-org/other-repo --ref {OtherSha} lib/none.cs", otherBody["command"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("eval-only/review-comments.json")]
+    [InlineData("review-comments.json")]
+    [InlineData("reviews.json")]
+    [InlineData("manifest.json")]
+    [InlineData("author-visible/files/head/src/Widgets/WidgetOptions.cs")]
+    public async Task Eval_only_and_snapshot_internals_are_never_served(string path)
+    {
+        (HttpStatusCode status, _, string raw) = await FileAsync($"path={path}");
+
+        Assert.Equal(HttpStatusCode.NotFound, status);
+        Assert.DoesNotContain(EvalCanary, raw, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("path=../manifest.json")]
+    [InlineData("path=src/../../x")]
+    [InlineData("path=%2e%2e%2fmanifest.json")]
+    [InlineData("path=src%2f..%2fx")]
+    [InlineData("path=/etc/passwd")]
+    [InlineData("path=src\\x.cs")]
+    [InlineData("path=a%00b")]
+    [InlineData("path=a%0ab")]
+    [InlineData("path=")]
+    [InlineData("side=head")]
+    [InlineData("path=src/a.cs&side=both")]
+    [InlineData("path=src/a.cs&side=HEAD")]
+    [InlineData("path=src/a.cs&repo=nope")]
+    [InlineData("path=src/a.cs&repo=a/b/c&sha=5555555555555555555555555555555555555555")]
+    [InlineData("path=src/a.cs&sha=5555555555555555555555555555555555555555")]
+    [InlineData("path=src/a.cs&repo=other-org/other-repo&sha=abc")]
+    [InlineData("path=src/a.cs&repo=other-org/other-repo&sha=5555555555555555555555555555555555555555&side=base")]
+    [InlineData("path=src/a.cs&repo=other-org/other-repo")]
+    [InlineData("path=src/a.cs&from=0")]
+    [InlineData("path=src/a.cs&from=x")]
+    [InlineData("path=src/a.cs&from=1.5")]
+    [InlineData("path=src/a.cs&from=-1")]
+    [InlineData("path=src/a.cs&to=0")]
+    [InlineData("path=src/a.cs&from=5&to=2")]
+    [InlineData("path=src/a.cs&from=99999999999")]
+    [InlineData("path=src/a.cs&path=src/b.cs")]
+    [InlineData("path=src/a.cs&extra=1")]
+    public async Task Invalid_parameters_are_a_bad_request_with_no_detail(string query)
+    {
+        (HttpStatusCode status, JsonNode body, string raw) = await FileAsync(query);
+
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Equal("bad-request", body["status"]!.GetValue<string>());
+        Assert.DoesNotContain("command", raw, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_hostile_but_well_formed_path_is_not_fetched_and_is_sanitised_in_the_command()
+    {
+        (HttpStatusCode status, JsonNode body, string raw) = await FileAsync("path=a%E2%80%AEb.cs");
+
+        Assert.Equal(HttpStatusCode.NotFound, status);
+        Assert.DoesNotContain("202E", raw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain('\u202E', body["command"]!.GetValue<string>());
+        Assert.EndsWith("a\uFFFDb.cs", body["command"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_window_that_starts_after_the_last_line_is_a_bad_request()
+    {
+        (HttpStatusCode status, _, _) = await FileAsync($"path={Touched}&from=7");
+
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+    }
+
+    [Fact]
+    public async Task A_cached_file_of_the_PRs_repository_is_served_at_the_head_sha_without_repo_or_sha()
+    {
+        CacheContext("Example-Org", "example-repo", ExamplePrRef.HeadSha, "docs/Notes.md", "one\ntwo\n");
+
+        (HttpStatusCode status, JsonNode body, _) = await FileAsync("path=docs/Notes.md");
+        (HttpStatusCode explicitStatus, JsonNode explicitBody, _) = await FileAsync($"path=docs/Notes.md&repo=Example-Org/Example-Repo&sha={ExamplePrRef.HeadSha}");
+        (HttpStatusCode baseStatus, _, _) = await FileAsync("path=docs/Notes.md&side=base");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("example-org/example-repo", body["repo"]!.GetValue<string>());
+        Assert.Equal(ExamplePrRef.HeadSha, body["sha"]!.GetValue<string>());
+        Assert.Equal("head", body["side"]!.GetValue<string>());
+        Assert.Equal(2, body["totalLines"]!.GetValue<int>());
+        Assert.Equal(HttpStatusCode.OK, explicitStatus);
+        Assert.True(JsonNode.DeepEquals(body, explicitBody));
+        Assert.Equal(HttpStatusCode.NotFound, baseStatus);
+    }
+
+    [Fact]
+    public async Task A_cached_file_of_another_repository_or_commit_needs_repo_and_sha()
+    {
+        CacheContext("other-org", "other-repo", OtherSha, "lib/Deep.cs", "x\ny\nz");
+        CacheContext("example-org", "example-repo", OtherSha, "lib/Older.cs", "old");
+
+        (HttpStatusCode other, JsonNode otherBody, _) = await FileAsync($"path=lib/Deep.cs&repo=other-org/other-repo&sha={OtherSha}");
+        (HttpStatusCode sameRepo, JsonNode sameBody, _) = await FileAsync($"path=lib/Older.cs&repo=example-org/example-repo&sha={OtherSha}");
+        (HttpStatusCode wrongSha, _, _) = await FileAsync($"path=lib/Deep.cs&repo=other-org/other-repo&sha={ExamplePrRef.HeadSha}");
+        (HttpStatusCode noSha, _, _) = await FileAsync("path=lib/Deep.cs&repo=other-org/other-repo");
+        (HttpStatusCode defaultMode, _, _) = await FileAsync("path=lib/Deep.cs");
+
+        Assert.Equal(HttpStatusCode.OK, other);
+        Assert.Equal("other-org/other-repo", otherBody["repo"]!.GetValue<string>());
+        Assert.Equal(OtherSha, otherBody["sha"]!.GetValue<string>());
+        Assert.Equal(3, otherBody["totalLines"]!.GetValue<int>());
+        Assert.Equal(HttpStatusCode.OK, sameRepo);
+        Assert.Equal(OtherSha, sameBody["sha"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.NotFound, wrongSha);
+        Assert.Equal(HttpStatusCode.BadRequest, noSha);
+        Assert.Equal(HttpStatusCode.NotFound, defaultMode);
+    }
+
+    [Fact]
+    public async Task A_long_file_is_cut_at_5000_lines_and_the_rest_is_reachable_by_window()
+    {
+        CacheContext("example-org", "example-repo", ExamplePrRef.HeadSha, "big.txt", string.Join('\n', Enumerable.Range(1, 6000).Select(i => $"l{i}")) + "\n");
+
+        (_, JsonNode first, _) = await FileAsync("path=big.txt");
+        (_, JsonNode rest, _) = await FileAsync("path=big.txt&from=5001");
+        (_, JsonNode narrow, _) = await FileAsync("path=big.txt&from=10&to=20");
+        (_, JsonNode capped, _) = await FileAsync("path=big.txt&from=2&to=6000");
+
+        Assert.Equal(5000, first["lines"]!.AsArray().Count);
+        Assert.True(first["truncated"]!.GetValue<bool>());
+        Assert.Equal(6000, first["totalLines"]!.GetValue<int>());
+        Assert.Equal(5000, first["to"]!.GetValue<int>());
+        Assert.Equal(1000, rest["lines"]!.AsArray().Count);
+        Assert.False(rest["truncated"]!.GetValue<bool>());
+        Assert.Equal(6000, rest["to"]!.GetValue<int>());
+        Assert.Equal(11, narrow["lines"]!.AsArray().Count);
+        Assert.False(narrow["truncated"]!.GetValue<bool>());
+        Assert.Equal(5000, capped["lines"]!.AsArray().Count);
+        Assert.True(capped["truncated"]!.GetValue<bool>());
+        Assert.Equal(5001, capped["to"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Hostile_file_text_is_sanitised_and_keeps_the_validators_line_count()
+    {
+        CacheContext("example-org", "example-repo", ExamplePrRef.HeadSha, "evil.txt", "a\u202Eb\u0007c\n\u2028d\u2029e\u0085f\n\u001b[31mred\r\nlast");
+
+        (HttpStatusCode status, JsonNode body, string raw) = await FileAsync("path=evil.txt");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(4, body["totalLines"]!.GetValue<int>());
+        Assert.Equal(["a\uFFFDb\uFFFDc", "\uFFFDd\uFFFDe\uFFFDf", "\uFFFD[31mred", "last"], body["lines"]!.AsArray().Select(l => l!["text"]!.GetValue<string>()));
+        Assert.DoesNotContain("\\u202E", raw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\\u001B", raw, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task An_empty_file_has_no_lines()
+    {
+        CacheContext("example-org", "example-repo", ExamplePrRef.HeadSha, "empty.txt", string.Empty);
+
+        (HttpStatusCode status, JsonNode body, _) = await FileAsync("path=empty.txt");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(0, body["totalLines"]!.GetValue<int>());
+        Assert.Empty(body["lines"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task A_tampered_cache_is_a_cache_error_with_no_content()
+    {
+        CacheContext("example-org", "example-repo", ExamplePrRef.HeadSha, "docs/Secret.md", "TAMPER-CANARY\n");
+        string stored = Path.Combine(SnapshotDirectory, "context", "example-org", "example-repo", ExamplePrRef.HeadSha, "docs", "Secret.md");
+        File.WriteAllText(stored, "FORGED-CANARY\n");
+
+        (HttpStatusCode status, JsonNode body, string raw) = await FileAsync("path=docs/Secret.md");
+
+        Assert.Equal(HttpStatusCode.InternalServerError, status);
+        Assert.Equal("cache-error", body["status"]!.GetValue<string>());
+        Assert.DoesNotContain("CANARY", raw, StringComparison.Ordinal);
+        Assert.Null(body["lines"]);
+    }
+
+    [Fact]
+    public async Task A_malformed_cache_index_is_a_cache_error_for_a_context_read_but_not_for_a_touched_file()
+    {
+        CacheContext("example-org", "example-repo", ExamplePrRef.HeadSha, "docs/A.md", "a\n");
+        File.WriteAllText(Path.Combine(SnapshotDirectory, "context", "index.json"), "{broken");
+
+        (HttpStatusCode context, JsonNode body, _) = await FileAsync("path=docs/A.md");
+        (HttpStatusCode touched, _, _) = await FileAsync($"path={Touched}");
+
+        Assert.Equal(HttpStatusCode.InternalServerError, context);
+        Assert.Equal("cache-error", body["status"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.OK, touched);
+    }
+
+    [Fact]
+    public async Task A_snapshot_that_was_not_fetched_has_no_files()
+    {
+        HttpResponseMessage response = await GetAsync($"/api/file/example-org/example-repo/7?path={Touched}", await LoginAsync());
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/s/example-org/example-repo/42/story.json/h/t1/0")]
+    [InlineData("/s/example-org/example-repo/42/story.json/h/t1/12")]
+    [InlineData("/s/example-org/example-repo/42/story.json/h/my.tour-2/3")]
+    [InlineData("/f/example-org/example-repo/42/story.json")]
+    [InlineData("/f/example-org/example-repo/42/story.json?path=a/b.cs&side=head&lines=1-2&repo=o/r&sha=5555555555555555555555555555555555555555")]
+    public async Task Deep_links_answer_the_app_shell_with_the_app_policy(string path)
+    {
+        HttpResponseMessage response = await GetAsync(path, await LoginAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("/assets/app.js", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        string policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("script-src 'self'", policy, StringComparison.Ordinal);
+        Assert.DoesNotContain("unsafe-inline", policy, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/s/example-org/example-repo/42/story.json/h")]
+    [InlineData("/s/example-org/example-repo/42/story.json/h/t1")]
+    [InlineData("/s/example-org/example-repo/42/story.json/h/t1/")]
+    [InlineData("/s/example-org/example-repo/42/story.json/h/t1/x")]
+    [InlineData("/s/example-org/example-repo/42/story.json/h/t1/0/extra")]
+    [InlineData("/s/example-org/example-repo/42/story.json/h/t1/123456")]
+    [InlineData("/s/example-org/example-repo/42/story.json/x/t1/0")]
+    [InlineData("/s/example-org/example-repo/42/story.json/h/../0")]
+    [InlineData("/s/example-org/example-repo/42/story.json/h/%2e%2e/0")]
+    [InlineData("/s/example-org/example-repo/42/story.txt/h/t1/0")]
+    [InlineData("/f/example-org/example-repo/42")]
+    [InlineData("/f/example-org/example-repo/42/story.txt")]
+    [InlineData("/f/example-org/example-repo/42/story.json/extra")]
+    [InlineData("/f/example-org/../42/story.json")]
+    [InlineData("/f/%2e%2e/example-repo/42/story.json")]
+    [InlineData("/x/example-org/example-repo/42/story.json")]
+    public async Task Other_deep_paths_are_not_found(string path)
+    {
+        HttpResponseMessage response = await GetAsync(path, await LoginAsync());
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Deep_links_need_the_cookie()
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/f/example-org/example-repo/42/story.json", cookie: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/s/example-org/example-repo/42/story.json/h/t1/0", cookie: null)).StatusCode);
+    }
+
     // ---- the app's static files ----
 
     [Fact]

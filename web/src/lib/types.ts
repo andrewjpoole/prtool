@@ -55,6 +55,48 @@ export interface Commit {
   date?: string;
 }
 
+export interface AnchorSource {
+  owner: string;
+  repo: string;
+  sha: string;
+}
+
+export interface StoryAnchor {
+  path: string;
+  side: string;
+  startLine?: number;
+  endLine?: number;
+  symbol?: string;
+  source?: AnchorSource;
+}
+
+/** A tour step has exactly one of commentId, groupId or anchor; depth and note can sit on any of them. */
+export interface TourStep {
+  commentId?: string;
+  groupId?: string;
+  anchor?: StoryAnchor;
+  depth?: number;
+  note?: string;
+}
+
+/** A tour is a rabbit hole in the UI. */
+export interface Tour {
+  id: string;
+  title: string;
+  summary?: string;
+  groupId?: string;
+  origin?: StoryAnchor;
+  steps: TourStep[];
+}
+
+/** The part of a story comment the viewer can show (the server may leave comments out of the payload). */
+export interface StoryComment {
+  id: string;
+  author?: { kind?: string; name?: string };
+  bodyMarkdown?: string;
+  anchor?: StoryAnchor;
+}
+
 export interface StoryPayload {
   pr: { owner: string; repo: string; number: number; title: string; body: string | null; commits: Commit[] };
   producer: { kind: string; model: string; promptVersion: string };
@@ -62,6 +104,10 @@ export interface StoryPayload {
   units: Unit[];
   groups: Group[];
   changes: Change[];
+  /** Schema 1.2 trails. Absent from older servers. */
+  tours?: Tour[];
+  /** Only used to show a comment step; not every server sends it. */
+  comments?: StoryComment[];
   reviewed: string[];
   stale: boolean;
 }

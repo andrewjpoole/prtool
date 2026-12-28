@@ -57,6 +57,7 @@ internal static class StoryApi
             ["units"] = units,
             ["groups"] = Cleaned(p.Story["groups"]),
             ["changes"] = Cleaned(p.Story["changes"]),
+            ["tours"] = Cleaned(p.Story["tours"]),
             ["reviewed"] = new JsonArray([.. reviewed.Order(StringComparer.Ordinal).Select(id => (JsonNode)JsonValue.Create(id)!)]),
             ["stale"] = stale,
         };

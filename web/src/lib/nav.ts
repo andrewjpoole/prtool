@@ -3,8 +3,9 @@ export function subscribeLocation(callback: () => void): () => void {
   return () => window.removeEventListener('popstate', callback);
 }
 
-export function pathSnapshot(): string {
-  return window.location.pathname;
+/** Path and query: a file view differs from another only by its query. */
+export function locationSnapshot(): string {
+  return window.location.pathname + window.location.search;
 }
 
 export function navigate(to: string): void {

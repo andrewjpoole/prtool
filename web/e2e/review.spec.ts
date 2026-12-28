@@ -2,7 +2,8 @@ import { expect, openStory, reviewedText, STORY, test, TOTAL } from './fixtures'
 
 test('index lists the story and opens it', async ({ app: page }) => {
   await expect(page.getByRole('heading', { name: 'Stories' })).toBeVisible();
-  await page.getByRole('link', { name: /example-org\/example-repo#42/ }).click();
+  // The fixture also holds the rabbit-hole story for the same PR, so pick the plain one by its file.
+  await page.locator(`a[href="${STORY}"]`).click();
   await expect(page).toHaveURL(new RegExp(`${STORY}$`));
   await expect(reviewedText(page, 0)).toBeVisible();
 });

@@ -304,6 +304,24 @@ public sealed class FilesShowCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Show_and_the_shared_file_text_helper_agree_on_lines_and_the_fetch_command()
+    {
+        string hostile = "a\u202Eb\u0007c\n\u2028d\u2029e\u0085f\n\u001b[31mred\r\nlast\n\n";
+        await Cache("evil.txt", hostile);
+        var file = Cli.Files.FileText.Of(Encoding.UTF8.GetBytes(hostile));
+
+        (_, string json, _) = await Show(null, "--path", "evil.txt", "--json");
+        (_, _, string error) = await Show(null, "--path", "lib/none.cs");
+        (_, _, string otherError) = await Show(null, "--path", "lib/none.cs", "--repo", "other-org/other-repo", "--sha", OtherSha);
+
+        JsonNode parsed = JsonNode.Parse(json)!;
+        Assert.Equal(file.TotalLines, parsed["totalLines"]!.GetValue<int>());
+        Assert.Equal(Enumerable.Range(1, file.TotalLines).Select(file.Line), parsed["lines"]!.AsArray().Select(l => l!["text"]!.GetValue<string>()));
+        Assert.Contains(Cli.Files.FileText.FetchCommand(_snapshot, null, null, "lib/none.cs"), error, StringComparison.Ordinal);
+        Assert.Contains(Cli.Files.FileText.FetchCommand(_snapshot, "other-org/other-repo", OtherSha, "lib/none.cs"), otherError, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Hostile_paths_are_echoed_sanitised_in_the_hint()
     {
         (int code, string output, string error) = await Show(null, "--path", "dir/\u202Eevil\nname.txt");

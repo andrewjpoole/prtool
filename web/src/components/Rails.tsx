@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react';
 import { buildFileTree, CLASS_ORDER, CLASS_TITLES, progressOf, type FileTreeDir, type GroupNode, type Model } from '../lib/model';
 import { useMemo } from 'react';
+import { trailPath } from '../lib/route';
+import { seenCount, toursByGroup } from '../lib/trail';
+import type { StoryRef, Tour } from '../lib/types';
+import { Link } from './Link';
 import { Counts } from './MarkButton';
 import { useActions } from './context';
 
@@ -23,22 +27,46 @@ function Row({ children }: { children: ReactNode }) {
   return <span className="rail-row">{children}</span>;
 }
 
-function GroupItem({ node, reviewed }: { node: GroupNode; reviewed: ReadonlySet<string> }) {
-  const p = progressOf(node.unitIds, reviewed);
-  const label = (
-    <Row>
-      <RailLink target={`g-${node.index}`} label={node.group.title} />
-      <Counts done={p.done} total={p.total} />
-    </Row>
-  );
-  if (node.children.length === 0) return <li>{label}</li>;
+export interface TourRailProps {
+  storyRef: StoryRef;
+  tours: readonly Tour[];
+  seen: ReadonlyMap<string, ReadonlySet<number>>;
+  /** The trail being viewed, if any. */
+  currentTourId: string | null;
+}
+
+function TourItem({ tour, tr }: { tour: Tour; tr: TourRailProps }) {
+  const n = tour.steps.length;
+  const done = seenCount(tr.seen.get(tour.id), n);
   return (
     <li>
+      <Row>
+        <Link to={trailPath(tr.storyRef, tour.id, 0)} className="rail-link" aria-current={tr.currentTourId === tour.id ? 'page' : undefined}>
+          {tour.title}
+        </Link>
+        <span className="badge">{n} {n === 1 ? 'stop' : 'stops'}</span>
+        <span className={`n ${n > 0 && done === n ? 'n-done' : ''}`} title={`${done} of ${n} stops seen`}>
+          {done}/{n}
+        </span>
+      </Row>
+    </li>
+  );
+}
+
+function RabbitHoles({ tours, tr }: { tours: readonly Tour[]; tr: TourRailProps }) {
+  if (tours.length === 0) return null;
+  return (
+    <li className="rail-holes">
       <details open>
-        <summary>{label}</summary>
-        <ul>
-          {node.children.map((c) => (
-            <GroupItem key={c.group.id} node={c} reviewed={reviewed} />
+        <summary>
+          <Row>
+            <span className="dir">Rabbit holes</span>
+            <span className="n">{tours.length}</span>
+          </Row>
+        </summary>
+        <ul aria-label="Rabbit holes">
+          {tours.map((t) => (
+            <TourItem key={t.id} tour={t} tr={tr} />
           ))}
         </ul>
       </details>
@@ -46,11 +74,37 @@ function GroupItem({ node, reviewed }: { node: GroupNode; reviewed: ReadonlySet<
   );
 }
 
-export function StoryRail({ model, reviewed }: RailProps) {
+function GroupItem({ node, reviewed, tr, byGroup }: { node: GroupNode; reviewed: ReadonlySet<string>; tr: TourRailProps; byGroup: Map<string, Tour[]> }) {
+  const p = progressOf(node.unitIds, reviewed);
+  const label = (
+    <Row>
+      <RailLink target={`g-${node.index}`} label={node.group.title} />
+      <Counts done={p.done} total={p.total} />
+    </Row>
+  );
+  const holes = byGroup.get(node.group.id) ?? [];
+  if (node.children.length === 0 && holes.length === 0) return <li>{label}</li>;
+  return (
+    <li>
+      <details open>
+        <summary>{label}</summary>
+        <ul>
+          {node.children.map((c) => (
+            <GroupItem key={c.group.id} node={c} reviewed={reviewed} tr={tr} byGroup={byGroup} />
+          ))}
+          <RabbitHoles tours={holes} tr={tr} />
+        </ul>
+      </details>
+    </li>
+  );
+}
+
+export function StoryRail({ model, reviewed, tr }: RailProps & { tr: TourRailProps }) {
+  const { byGroup, top } = useMemo(() => toursByGroup(tr.tours, new Set(model.groupsInOrder.map((n) => n.group.id))), [tr.tours, model.groupsInOrder]);
   return (
     <ul>
       {model.roots.map((n) => (
-        <GroupItem key={n.group.id} node={n} reviewed={reviewed} />
+        <GroupItem key={n.group.id} node={n} reviewed={reviewed} tr={tr} byGroup={byGroup} />
       ))}
       {model.ungrouped.length > 0 && (
         <li>
@@ -60,6 +114,7 @@ export function StoryRail({ model, reviewed }: RailProps) {
           </Row>
         </li>
       )}
+      <RabbitHoles tours={top} tr={tr} />
     </ul>
   );
 }

@@ -30,6 +30,13 @@ public sealed class FilesCommandAdversarialTests : IDisposable
         File.WriteAllText(Path.Combine(_bin, "gh"), string.Empty);
         _snapshot = Path.Combine(_tree.Root, "raw", "example-org", "example-repo", "42");
         CopyDirectory(Repo("fixtures/synthetic/viewer/fixtures/raw/example-org/example-repo/42"), _snapshot);
+
+        // The shared viewer fixture may carry a context cache (rabbit-hole demos); these tests start with none.
+        string demoCache = Path.Combine(_snapshot, "context");
+        if (Directory.Exists(demoCache))
+        {
+            Directory.Delete(demoCache, recursive: true);
+        }
     }
 
     public void Dispose() => _tree.Dispose();

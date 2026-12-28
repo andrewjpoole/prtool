@@ -55,6 +55,19 @@ The snapshot holds only changed files, and fetch is deliberately blobless with l
 - Each step change is a `pushState`, so Back climbs one step in time. A breadcrumb bar shows the stack from the origin to the current stop. "Up" and "Back to start" go to the stop that is up the stack, or to the origin.
 - The viewer serves file text only from the snapshot's touched files and from the context cache, through strict routes, with the same login, Host, Origin and fetch-metadata checks as the rest. A stop whose file is not available shows "not fetched" with the exact `prtool files fetch` command.
 
+### Server API as built
+
+All routes need the login cookie, the exact Host, our Origin (or none) and no cross-site fetch metadata; GET and HEAD only.
+
+- `GET /api/stories` lists only files that parse as a `PrStory` (spec, ops and other JSON in the folder are skipped, never an error). It lists stories that parse but do not validate; the story route reports those.
+- `GET /api/story/<o>/<r>/<n>/<file>.json` now also returns `tours` (the story's tours, strings cleaned of control and bidi characters, every other field untouched: `summary`, `groupId`, `origin`, step `depth` and `note`, `anchor.source`).
+- `GET /api/file/<o>/<r>/<n>?path=<p>[&side=head|base][&repo=<o/r>&sha=<40 or 64 hex>][&from=<a>&to=<b>]`, no other query keys, none twice. Same resolution as `files show`: a touched file (author-visible, `side` default head) first, then a cached context file (the PR's repository at `headSha` for a head-side path; `repo` + `sha` for another repository or commit). Never eval-only, never `gh`, never the network. Lines come from the shared `FileText` (the same split, sanitising and count as `files show`).
+  - 200: `{path, side, repo, sha, totalLines, from, to, truncated, lines:[{n, text}]}`. `repo` and `sha` are `null` for a touched file and the lower-case repository and commit for a context file. Default window is the whole file; at most 5000 lines per response, `truncated: true` when the window was cut (ask for `from=<to+1>` for the rest). An empty file has `totalLines: 0`, `from: 1`, `to: 0`, no lines.
+  - 404 `{status:"not-fetched", command:"prtool files fetch --snapshot <dir> [--repo o/r --ref sha] <path>"}` (the real snapshot directory; sanitised); 404 `{status:"not-found"}` for a snapshot that was not fetched.
+  - 400 `{status:"bad-request"}`: bad or unsafe path, side, repo or sha (`sha` needs `repo`; another repository needs `sha`; a context file has no base side), bad window (`from`/`to` are 1 to 9 digits, `from <= to`, `from` not after the last line), unknown or repeated query key.
+  - 500 `{status:"cache-error"}` (a tampered or malformed context cache) or `{status:"snapshot-error"}`, with no content. File content is never logged.
+- The app shell (`index.html`, the app CSP) is also served for `/s/<o>/<r>/<n>/<story>.json/h/<tour>/<step>` and `/f/<o>/<r>/<n>/<story>.json` (the file and lines are in the query, which the app reads). Other paths still 404.
+
 ## Review marks
 
 Each stop can be marked **Seen**, stored locally with the other review progress (ids only, never code). A stop whose range overlaps diff hunks also offers "Mark overlapping hunks reviewed". Line-level review tracking is Exp 3; until then marks are per stop and per unit.

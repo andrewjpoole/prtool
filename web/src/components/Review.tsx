@@ -5,14 +5,20 @@ import { captureAnchor, restoreDelta, type Anchor } from '../lib/anchor';
 import { commandFor, type Command } from '../lib/keys';
 import { applyMark, buildModel, nextUnreviewed, progressOf, resolveScope, rollback } from '../lib/model';
 import { clampWidth, initialCollapsed, KEY_COLLAPSED, KEY_WIDTH, KEY_WRAP, parseFlag, parseWidth, readPref, writePref } from '../lib/prefs';
+import { navigate } from '../lib/nav';
 import { buildQuery, parseQuery, type ViewName } from '../lib/query';
-import type { Scope, StoryPayload, StoryRef } from '../lib/types';
+import { storyPath, type Route } from '../lib/route';
+import { readSeen, seenKey, withSeen, writeSeen } from '../lib/seen';
+import { findUnitForAnchor } from '../lib/trail';
+import type { Scope, StoryAnchor, StoryPayload, StoryRef, Tour } from '../lib/types';
 import { ActionsContext, type Actions } from './context';
 import { Header } from './Header';
 import { Help } from './Help';
 import { RailHeader, RailStrip } from './RailControls';
 import { RailResizer } from './RailResizer';
+import { FilePage } from './FilePage';
 import { CategoryRail, FilesRail, StoryRail } from './Rails';
+import { TrailMissing, TrailView, type TrailActions } from './TrailView';
 import { CategoryView, FilesView, StoryView, type ViewProps } from './views';
 
 const AUTO_EXPAND_LIMIT = 60;
@@ -21,13 +27,16 @@ function cardElements(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>('[data-card]'));
 }
 
+const NO_TOURS: readonly Tour[] = [];
+
 function focusElement(el: HTMLElement): void {
   el.focus({ preventScroll: true });
   el.scrollIntoView({ block: 'nearest' });
 }
 
-export function Review({ story, storyRef }: { story: StoryPayload; storyRef: StoryRef }) {
+export function Review({ story, storyRef, route }: { story: StoryPayload; storyRef: StoryRef; route: Extract<Route, { kind: 'story' | 'trail' | 'file' }> }) {
   const model = useMemo(() => buildModel(story), [story]);
+  const tours = story.tours ?? NO_TOURS;
   const total = model.units.length;
 
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set(story.reviewed));
@@ -38,6 +47,33 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
 
   const [{ view, hide }, setViewState] = useState(() => parseQuery(window.location.search));
   const [helpOpen, setHelpOpen] = useState(false);
+
+  // Back and Forward between story entries restore the view and the hide flag that entry carried.
+  useEffect(() => {
+    if (route.kind !== 'story') return;
+    const q = parseQuery(window.location.search);
+    setViewState((s) => (s.view === q.view && s.hide === q.hide ? s : q));
+  }, [route]);
+
+  // Seen marks for rabbit-hole stops: step indexes in this browser's storage, one entry per trail. They never touch hunk review state.
+  const seenKeys = useMemo(() => new Map(tours.map((t) => [t.id, seenKey(story.pr, story.fingerprint, t.id)])), [tours, story.pr, story.fingerprint]);
+  const loadSeen = useCallback(() => new Map(tours.map((t) => [t.id, readSeen(seenKeys.get(t.id) ?? '', t.steps.length)] as const)), [tours, seenKeys]);
+  const [seen, setSeen] = useState<ReadonlyMap<string, ReadonlySet<number>>>(loadSeen);
+  useEffect(() => {
+    const onStorage = () => setSeen(loadSeen());
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [loadSeen]);
+  const setStopSeen = useCallback(
+    (tourId: string, index: number, to: boolean) => {
+      setSeen((m) => {
+        const next = withSeen(m.get(tourId) ?? new Set<number>(), index, to);
+        writeSeen(seenKeys.get(tourId) ?? '', next);
+        return new Map(m).set(tourId, next);
+      });
+    },
+    [seenKeys],
+  );
 
   // Tree panel preferences (local to this browser; never anything from the story).
   const [railCollapsed, setRailCollapsed] = useState(() => initialCollapsed(readPref(KEY_COLLAPSED), window.innerWidth));
@@ -76,15 +112,18 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
   const defaultFor = useCallback((unitId: string) => defaultExpanded && !initiallyReviewed.current.has(unitId), [defaultExpanded]);
   const expandedOf = useCallback((changeId: string, unitId: string) => overrides.get(changeId) ?? defaultFor(unitId), [overrides, defaultFor]);
 
+  const activeTour = route.kind === 'trail' ? tours.find((t) => t.id === route.tourId) : undefined;
   useEffect(() => {
-    document.title = `${story.pr.title} · prtool`;
-  }, [story.pr.title]);
+    document.title = activeTour ? `${activeTour.title} · ${story.pr.title} · prtool` : `${story.pr.title} · prtool`;
+  }, [story.pr.title, activeTour]);
 
-  // The URL carries the view and the hide flag; replaceState keeps history clean.
+  // The URL carries the view and the hide flag; replaceState keeps history clean. Only the story page carries them.
+  const onStory = route.kind === 'story';
   useEffect(() => {
+    if (!onStory) return;
     const next = `${window.location.pathname}${buildQuery({ view, hide })}`;
     if (next !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(null, '', next);
-  }, [view, hide]);
+  }, [view, hide, onStory]);
 
   // Sticky offsets follow the real header height (it grows when the description panel opens).
   const headerRef = useRef<HTMLElement>(null);
@@ -113,7 +152,7 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
     anchor.current = captureAnchor(cardBoxes(), headerBottom());
   };
 
-  const pending = useRef(0);
+  const inFlight = useRef(0);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
   const pushError = useCallback((message: string) => {
@@ -143,13 +182,13 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
         return next;
       });
 
-      pending.current++;
+      inFlight.current++;
       queue.current = queue.current.then(async () => {
         const r = await postReview(storyRef, scope, key, to);
-        pending.current--;
+        inFlight.current--;
         if (r.ok) {
           setStale(false);
-          if (pending.current === 0) {
+          if (inFlight.current === 0) {
             const confirmed = new Set(r.data.reviewed);
             reviewedRef.current = confirmed;
             setReviewed(confirmed);
@@ -181,8 +220,7 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
     [defaultFor],
   );
 
-  const scrollTo = useCallback((id: string) => {
-    const el = document.getElementById(id);
+  const reveal = useCallback((el: HTMLElement | null) => {
     if (!el) return;
     el.scrollIntoView({ block: 'start' });
     el.focus({ preventScroll: true });
@@ -195,6 +233,55 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
     };
     requestAnimationFrame(settle);
   }, []);
+
+  // Moving from a trail or a file back to the story: scroll to the target once the story is on screen again.
+  const pendingScroll = useRef<{ id?: string; unit?: string } | null>(null);
+  const routeKind = route.kind;
+  const doPending = useCallback(() => {
+    const p = pendingScroll.current;
+    pendingScroll.current = null;
+    if (!p) return;
+    if (p.id) return reveal(document.getElementById(p.id));
+    if (p.unit) return reveal(cardElements().find((c) => c.dataset['unit'] === p.unit) ?? null);
+  }, [reveal]);
+  useEffect(() => {
+    if (routeKind === 'story' && pendingScroll.current) requestAnimationFrame(doPending);
+  }, [routeKind, doPending]);
+  const toStory = useCallback(
+    (target: { id?: string; unit?: string } | null, asView: ViewName) => {
+      pendingScroll.current = target;
+      navigate(`${storyPath(storyRef)}${buildQuery({ view: asView, hide })}`);
+      if (routeKind === 'story') requestAnimationFrame(doPending);
+    },
+    [storyRef, hide, routeKind, doPending],
+  );
+
+  const scrollTo = useCallback(
+    (id: string) => {
+      if (routeKind !== 'story') return toStory({ id }, view);
+      reveal(document.getElementById(id));
+    },
+    [routeKind, toStory, view, reveal],
+  );
+
+  const trailActions = useMemo<TrailActions>(() => {
+    const showGroup = (groupId: string) => {
+      const g = model.groupById.get(groupId);
+      toStory(g ? { id: `g-${g.index}` } : null, 'story');
+    };
+    return {
+      showGroup,
+      showInDiff: (a: StoryAnchor) => {
+        const u = findUnitForAnchor(model.units, a);
+        toStory(u ? { unit: u.id } : null, 'story');
+      },
+      backToStart: (tour) => {
+        const u = tour.origin ? findUnitForAnchor(model.units, tour.origin) : null;
+        if (u) return toStory({ unit: u.id }, 'story');
+        showGroup(tour.groupId ?? '');
+      },
+    };
+  }, [model, toStory]);
 
   const focusIn = useCallback((key: string) => setFocusKey(key), []);
 
@@ -280,13 +367,18 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
   const changeView = (v: ViewName) => {
     setViewState((s) => ({ ...s, view: v }));
     setFocusKey(null);
-    window.scrollTo(0, 0);
+    // From a trail or a file, a view button goes back to the story in that view.
+    if (route.kind !== 'story') navigate(`${storyPath(storyRef)}${buildQuery({ view: v, hide })}`);
+    else window.scrollTo(0, 0);
   };
 
   /* ---------- render ---------- */
 
   const done = useMemo(() => progressOf(model.allIds, reviewed).done, [model, reviewed]);
   const viewProps: ViewProps = { model, reviewed, hide, expandedOf, focusKey };
+  // The tree shows the story's groups and rabbit holes while a trail or a file is open.
+  const shownView: ViewName = route.kind === 'story' ? view : 'story';
+  const tourRail = { storyRef, tours, seen, currentTourId: route.kind === 'trail' ? route.tourId : null };
 
   return (
     <ActionsContext.Provider value={actions}>
@@ -323,21 +415,37 @@ export function Review({ story, storyRef }: { story: StoryPayload; storyRef: Sto
         {!railCollapsed && (
           <div className="rail-wrap">
             <div className="rail-col">
-              <RailHeader view={view} onView={changeView} onToggle={toggleRail} />
-              <nav key={view} className="rail" aria-label={view === 'story' ? 'Groups' : view === 'files' ? 'Files' : 'Categories'}>
-                {view === 'story' && <StoryRail model={model} reviewed={reviewed} />}
-                {view === 'files' && <FilesRail model={model} reviewed={reviewed} />}
-                {view === 'cat' && <CategoryRail model={model} reviewed={reviewed} />}
+              <RailHeader view={shownView} onView={changeView} onToggle={toggleRail} />
+              <nav key={shownView} className="rail" aria-label={shownView === 'story' ? 'Groups' : shownView === 'files' ? 'Files' : 'Categories'}>
+                {shownView === 'story' && <StoryRail model={model} reviewed={reviewed} tr={tourRail} />}
+                {shownView === 'files' && <FilesRail model={model} reviewed={reviewed} />}
+                {shownView === 'cat' && <CategoryRail model={model} reviewed={reviewed} />}
               </nav>
             </div>
             <RailResizer width={railWidth} onChange={changeRailWidth} onDragging={setResizing} />
           </div>
         )}
-        {railCollapsed && <RailStrip view={view} onView={changeView} onToggle={toggleRail} />}
-        <main className="main" aria-label="Changes">
-          {view === 'story' && <StoryView {...viewProps} />}
-          {view === 'files' && <FilesView {...viewProps} />}
-          {view === 'cat' && <CategoryView {...viewProps} />}
+        {railCollapsed && <RailStrip view={shownView} onView={changeView} onToggle={toggleRail} />}
+        <main className="main" aria-label={route.kind === 'story' ? 'Changes' : route.kind === 'trail' ? 'Rabbit hole' : 'File'}>
+          {route.kind === 'story' && view === 'story' && <StoryView {...viewProps} />}
+          {route.kind === 'story' && view === 'files' && <FilesView {...viewProps} />}
+          {route.kind === 'story' && view === 'cat' && <CategoryView {...viewProps} />}
+          {route.kind === 'trail' &&
+            (activeTour ? (
+              <TrailView
+                story={story}
+                storyRef={storyRef}
+                model={model}
+                tour={activeTour}
+                step={route.step}
+                seen={seen.get(activeTour.id) ?? new Set<number>()}
+                onSeen={(i, to) => setStopSeen(activeTour.id, i, to)}
+                actions={trailActions}
+              />
+            ) : (
+              <TrailMissing storyRef={storyRef} what="tour" />
+            ))}
+          {route.kind === 'file' && <FilePage storyRef={storyRef} target={route.target} />}
         </main>
       </div>
       {helpOpen && <Help onClose={() => setHelpOpen(false)} />}

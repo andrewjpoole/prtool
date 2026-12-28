@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "owner": "example-org",
+      "repo": "example-repo",
+      "sha": "2222222222222222222222222222222222222222",
+      "path": "src/Widgets/Widget.cs",
+      "size": 231,
+      "sha256": "65fcce5dbe360190db5091b8d843b51ece29a67b8d36ac35e6172b1f83688a04",
+      "fetchedAt": "2026-12-09T12:00:00Z"
+    },
+    {
+      "owner": "example-org",
+      "repo": "example-repo",
+      "sha": "2222222222222222222222222222222222222222",
+      "path": "src/Widgets/WidgetDefaults.cs",
+      "size": 179,
+      "sha256": "26cb22878c7120203dd55d20b6eae203c751d5a9c84b7e2e042c48900b1bfa04",
+      "fetchedAt": "2026-12-09T12:00:00Z"
+    },
+    {
+      "owner": "example-org",
+      "repo": "example-repo",
+      "sha": "2222222222222222222222222222222222222222",
+      "path": "src/Widgets/IWidgetFactory.cs",
+      "size": 154,
+      "sha256": "090b4a9e8337890694dd3f0c068310e968d837e89d0787623e3c9b5e0df424d8",
+      "fetchedAt": "2026-12-09T12:00:00Z"
+    },
+    {
+      "owner": "example-org",
+      "repo": "shared-kit",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "src/Defaults/Colours.cs",
+      "size": 280,
+      "sha256": "45781f6c8c9e15fa8b487afd584a52b2342ec821c03d89395c478adb986b3c13",
+      "fetchedAt": "2026-12-09T12:00:00Z"
+    },
+    {
+      "owner": "example-org",
+      "repo": "shared-kit",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "src/Defaults/Palette.cs",
+      "size": 1715,
+      "sha256": "00a3ff1772353a1e578436e573c828c639dd6f7dfd52324b13d70d6f0722462a",
+      "fetchedAt": "2026-12-09T12:00:00Z"
+    }
+  ]
+}

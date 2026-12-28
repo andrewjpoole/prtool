@@ -4,6 +4,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using PrTooling.Cli.Authoring;
+using PrTooling.Cli.Files;
+using PrTooling.Core.Json;
+using PrTooling.Core.Model;
+using PrTooling.GitHub;
+using PrTooling.Store;
 
 namespace PrTooling.Cli.Stories;
 
@@ -18,7 +24,9 @@ namespace PrTooling.Cli.Stories;
 /// <item>Routes are a fixed grammar, every segment matched against a strict pattern, so there is no traversal:
 /// <c>GET /api/stories</c>, <c>GET /api/story/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;/&lt;file&gt;.json</c>,
 /// <c>POST /api/review/...</c> (the one write: local review progress), <c>GET /assets/&lt;file&gt;</c>, and the app's
-/// <c>index.html</c> for <c>/</c> and <c>/s/...</c>. Directories and files that are links are refused.</item>
+/// <c>index.html</c> for <c>/</c>, <c>/s/...</c> (a story, or a rabbit-hole stop under <c>.../h/&lt;tour&gt;/&lt;step&gt;</c>)
+/// and <c>/f/...</c> (a code view), so a refresh, Back or a shared link reaches the app. <c>GET /api/file/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;?path=..</c> serves
+/// a touched file or a cached context file as sanitised lines (never eval-only, never the network). Directories and files that are links are refused.</item>
 /// <item>A POST needs the cookie, an <c>Origin</c> that is ours, a same-origin fetch, a JSON content type and a
 /// small body; every field is matched against a fixed set or pattern. The scope is resolved on the server from
 /// the validated story, never from ids the client sends.</item>
@@ -209,6 +217,13 @@ internal sealed partial class StoryServer : IDisposable
             return;
         }
 
+        Match apiFile = ApiFilePath().Match(path);
+        if (apiFile.Success)
+        {
+            HandleFile(context, apiFile, head);
+            return;
+        }
+
         Match asset = AssetPath().Match(path);
         if (asset.Success)
         {
@@ -216,7 +231,7 @@ internal sealed partial class StoryServer : IDisposable
             return;
         }
 
-        if (path == "/" || StoryPagePath().IsMatch(path))
+        if (path == "/" || StoryPagePath().IsMatch(path) || TrailPagePath().IsMatch(path) || FilePagePath().IsMatch(path))
         {
             HandleApp(context, head);
             return;
@@ -406,7 +421,8 @@ internal sealed partial class StoryServer : IDisposable
                     {
                         string name = Path.GetFileName(file);
                         if (!SegmentPattern().IsMatch(owner) || !SegmentPattern().IsMatch(repo) || !NumberPattern().IsMatch(number)
-                            || !FilePattern().IsMatch(name) || !IsRealFile(file, _storiesRoot) || !IsRealDirectory(Path.Combine(_rawRoot, owner, repo, number), _rawRoot))
+                            || !FilePattern().IsMatch(name) || !IsRealFile(file, _storiesRoot) || !IsRealDirectory(Path.Combine(_rawRoot, owner, repo, number), _rawRoot)
+                            || !ParsesAsStory(file))
                         {
                             continue;
                         }
@@ -418,6 +434,235 @@ internal sealed partial class StoryServer : IDisposable
         }
 
         return new JsonObject { ["stories"] = items }.ToJsonString();
+    }
+
+    /// <summary>True when the file is a regular file within the size cap that parses as a PrStory. Spec, ops and other JSON in the folder do not.</summary>
+    private static bool ParsesAsStory(string file)
+    {
+        try
+        {
+            byte[]? bytes = UserFile.TryRead(file, ValidateCommand.MaxDocumentBytes);
+            if (bytes is null)
+            {
+                return false;
+            }
+
+            _ = PrToolJson.ReadPrStory(bytes);
+            return true;
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private const int MaxFileLines = 5000;
+
+    /// <summary>
+    /// GET /api/file/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;?path=&lt;p&gt;&amp;side=head|base[&amp;repo=&lt;o/r&gt;&amp;sha=&lt;sha&gt;][&amp;from=&lt;a&gt;&amp;to=&lt;b&gt;]: the text of a file the PR touched
+    /// (author-visible partition) or of a cached context file, as sanitised numbered lines. Same resolution as <c>prtool files show</c>:
+    /// never eval-only, never fetches. 404 <c>not-fetched</c> carries the command that would make the file available;
+    /// 400 <c>bad-request</c>; 500 <c>cache-error</c> (a tampered cache) carries no content. File content is never logged.
+    /// </summary>
+    private void HandleFile(HttpListenerContext context, Match match, bool head)
+    {
+        string owner = match.Groups["o"].Value;
+        string repoSegment = match.Groups["r"].Value;
+        string number = match.Groups["n"].Value;
+        System.Collections.Specialized.NameValueCollection query = context.Request.QueryString;
+        string[] known = ["path", "side", "repo", "sha", "from", "to"];
+        if (query.AllKeys.Any(k => k is null || !known.Contains(k, StringComparer.Ordinal)) || known.Any(k => (query.GetValues(k)?.Length ?? 0) > 1))
+        {
+            Respond(context, 400, Json, FileStatus("bad-request"), head);
+            return;
+        }
+
+        string? path = query["path"];
+        string side = query["side"] ?? "head";
+        string? repoArgument = query["repo"];
+        string? sha = query["sha"];
+        int from = 1;
+        int? to = null;
+        RepositoryName? repository = null;
+        if (path is null || path.Length is 0 or > 400 || side is not ("head" or "base")
+            || (sha is not null && (repoArgument is null || !FilesCommand.FullShaPattern().IsMatch(sha)))
+            || (repoArgument is not null && !RepositoryName.TryParse(repoArgument, out repository))
+            || (!RepoPath.IsValid(path) && ContextPath.Check(path) is not null)
+            || !TryWindow(query["from"], query["to"], ref from, ref to))
+        {
+            Respond(context, 400, Json, FileStatus("bad-request"), head);
+            return;
+        }
+
+        string snapshot = Path.Combine(_rawRoot, owner, repoSegment, number);
+        if (!IsRealDirectory(snapshot, _rawRoot))
+        {
+            Respond(context, 404, Json, FileStatus("not-found"), head);
+            return;
+        }
+
+        byte[]? content = null;
+        string? fileRepo = null;
+        string? fileSha = null;
+        string? commandRepo = null;
+        string? commandSha = null;
+        try
+        {
+            IAuthorVisibleSnapshotReader reader = AuthoringInput.OpenReader(_host, snapshot);
+            PrRef prRef = reader.PrRef;
+            bool prRepo = repository is null || (string.Equals(repository.Owner, prRef.Owner, StringComparison.OrdinalIgnoreCase) && string.Equals(repository.Repo, prRef.Repo, StringComparison.OrdinalIgnoreCase));
+            bool defaultMode = prRepo && (sha is null || string.Equals(sha, prRef.HeadSha, StringComparison.Ordinal));
+            if (defaultMode)
+            {
+                if (RepoPath.IsValid(path))
+                {
+                    content = reader.TryReadFile(side == "base" ? Side.Base : Side.Head, path);
+                }
+
+                if (content is null && side == "head" && ContextPath.Check(path) is null)
+                {
+                    content = ReadContext(snapshot, prRef.Owner, prRef.Repo, prRef.HeadSha, path);
+                    if (content is not null)
+                    {
+                        fileRepo = $"{prRef.Owner.ToLowerInvariant()}/{prRef.Repo.ToLowerInvariant()}";
+                        fileSha = prRef.HeadSha;
+                    }
+                }
+            }
+            else
+            {
+                if (side == "base" || sha is null)
+                {
+                    Respond(context, 400, Json, FileStatus("bad-request"), head);
+                    return;
+                }
+
+                commandRepo = $"{repository!.Owner}/{repository.Repo}";
+                commandSha = sha;
+                if (ContextPath.Check(path) is null)
+                {
+                    content = ReadContext(snapshot, repository.Owner, repository.Repo, sha, path);
+                    if (content is not null)
+                    {
+                        fileRepo = $"{repository.Owner.ToLowerInvariant()}/{repository.Repo.ToLowerInvariant()}";
+                        fileSha = sha;
+                    }
+                }
+            }
+        }
+        catch (CacheException)
+        {
+            Respond(context, 500, Json, FileStatus("cache-error"), head);
+            return;
+        }
+        catch (Exception ex) when (ex is AuthoringInputException or SnapshotException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Respond(context, 500, Json, FileStatus("snapshot-error"), head);
+            return;
+        }
+
+        if (content is null)
+        {
+            Respond(context, 404, Json, FileStatus("not-fetched", FileText.FetchCommand(snapshot, commandRepo, commandSha, path)), head);
+            return;
+        }
+
+        var file = FileText.Of(content);
+        int total = file.TotalLines;
+        if (total > 0 && from > total)
+        {
+            Respond(context, 400, Json, FileStatus("bad-request"), head);
+            return;
+        }
+
+        int wanted = Math.Min(to ?? int.MaxValue, total);
+        int last = total == 0 ? 0 : (int)Math.Min(wanted, (long)from + MaxFileLines - 1);
+        int first = total == 0 ? 1 : from;
+        var lines = new JsonArray();
+        for (int n = first; n <= last; n++)
+        {
+            lines.Add(new JsonObject { ["n"] = n, ["text"] = file.Line(n) });
+        }
+
+        var result = new JsonObject
+        {
+            ["path"] = ShowCommand.Clean(path),
+            ["side"] = fileRepo is null ? side : "head",
+            ["repo"] = fileRepo,
+            ["sha"] = fileSha,
+            ["totalLines"] = total,
+            ["from"] = first,
+            ["to"] = last,
+            ["truncated"] = last < wanted,
+            ["lines"] = lines,
+        };
+        Respond(context, 200, Json, result.ToJsonString(), head);
+    }
+
+    /// <summary>A failure of the context cache (tampered index or file, link, size or hash mismatch).</summary>
+    private sealed class CacheException : Exception
+    {
+        public CacheException()
+        {
+        }
+
+        public CacheException(string message)
+            : base(message)
+        {
+        }
+
+        public CacheException(string message, Exception innerException)
+            : base(message, innerException)
+        {
+        }
+    }
+
+    private static byte[]? ReadContext(string snapshot, string owner, string repo, string sha, string path)
+    {
+        try
+        {
+            return ContextFiles.Open(snapshot).TryRead(owner, repo, sha, path);
+        }
+        catch (Exception ex) when (ex is SnapshotException or IOException or UnauthorizedAccessException)
+        {
+            throw new CacheException("context cache refused", ex);
+        }
+    }
+
+    private static bool TryWindow(string? fromText, string? toText, ref int from, ref int? to)
+    {
+        if (fromText is not null)
+        {
+            if (!LineNumberPattern().IsMatch(fromText))
+            {
+                return false;
+            }
+
+            from = int.Parse(fromText, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (toText is not null)
+        {
+            if (!LineNumberPattern().IsMatch(toText))
+            {
+                return false;
+            }
+
+            to = int.Parse(toText, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return to is null || to >= from;
+    }
+
+    private static string FileStatus(string status, string? command = null)
+    {
+        var o = new JsonObject { ["status"] = status };
+        if (command is not null)
+        {
+            o["command"] = command;
+        }
+
+        return o.ToJsonString();
     }
 
     private static void Respond(HttpListenerContext context, int status, string contentType, string body, bool head = false, string? policy = null) =>
@@ -532,6 +777,20 @@ internal sealed partial class StoryServer : IDisposable
     /// <summary>The app's own route; the app reads the same path to know which story to ask the API for.</summary>
     [GeneratedRegex(@"^/s/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[0-9]{1,9}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json$")]
     private static partial Regex StoryPagePath();
+
+    [GeneratedRegex(@"^/api/file/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})$")]
+    private static partial Regex ApiFilePath();
+
+    /// <summary>A rabbit-hole stop: the story route plus <c>/h/&lt;tour&gt;/&lt;step&gt;</c>.</summary>
+    [GeneratedRegex(@"^/s/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[0-9]{1,9}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json/h/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[0-9]{1,5}$")]
+    private static partial Regex TrailPagePath();
+
+    /// <summary>A code view; the file and lines are in the query, which the app reads.</summary>
+    [GeneratedRegex(@"^/f/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[0-9]{1,9}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json$")]
+    private static partial Regex FilePagePath();
+
+    [GeneratedRegex(@"^[1-9][0-9]{0,8}$")]
+    private static partial Regex LineNumberPattern();
 
     [GeneratedRegex(@"^/assets/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,120})$")]
     private static partial Regex AssetPath();

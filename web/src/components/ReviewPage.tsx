@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { describeError, fetchStory, type ApiError } from '../lib/api';
+import { storyPath, type Route } from '../lib/route';
 import type { StoryPayload, StoryRef } from '../lib/types';
 import { Link } from './Link';
 import { Review } from './Review';
 
 type State = { s: 'loading' } | { s: 'error'; error: ApiError } | { s: 'ok'; story: StoryPayload };
 
-export function ReviewPage({ storyRef }: { storyRef: StoryRef }) {
+export function ReviewPage({ storyRef, route }: { storyRef: StoryRef; route: Extract<Route, { kind: 'story' | 'trail' | 'file' }> }) {
   const [state, setState] = useState<State>({ s: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => {
@@ -14,6 +15,8 @@ export function ReviewPage({ storyRef }: { storyRef: StoryRef }) {
     setAttempt((n) => n + 1);
   }, []);
 
+  // The story is loaded once per story; moving between its pages (story, trail stops, file view) does not reload it.
+  const key = storyPath(storyRef);
   useEffect(() => {
     let live = true;
     void fetchStory(storyRef).then((r) => {
@@ -22,9 +25,10 @@ export function ReviewPage({ storyRef }: { storyRef: StoryRef }) {
     return () => {
       live = false;
     };
-  }, [storyRef, attempt]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, attempt]);
 
-  if (state.s === 'ok') return <Review story={state.story} storyRef={storyRef} />;
+  if (state.s === 'ok') return <Review story={state.story} storyRef={storyRef} route={route} />;
   return <LoadMessage state={state} onRetry={retry} />;
 }
 

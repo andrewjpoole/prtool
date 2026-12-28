@@ -143,7 +143,7 @@ internal static partial class FilesShowCommand
 
                 if (content is null)
                 {
-                    error.WriteLine($"error: {echoPath} is not available on the {side} side: it is not a file this PR touched (or it was excluded) and it is not cached. If the PR did not change it: prtool files fetch --snapshot {FilesCommand.Echo(a.Snapshot)} {echoPath}");
+                    error.WriteLine($"error: {echoPath} is not available on the {side} side: it is not a file this PR touched (or it was excluded) and it is not cached. If the PR did not change it: {FileText.FetchCommand(a.Snapshot, null, null, a.Path)}");
                     return FilesCommand.RefusedExitCode;
                 }
             }
@@ -170,7 +170,7 @@ internal static partial class FilesShowCommand
 
                 if (content is null)
                 {
-                    error.WriteLine($"error: {echoPath} is not cached for {owner.ToLowerInvariant()}/{repoName.ToLowerInvariant()}@{sha}. Fetch it first: prtool files fetch --snapshot {FilesCommand.Echo(a.Snapshot)} --repo {owner}/{repoName} --ref {sha} {echoPath}");
+                    error.WriteLine($"error: {echoPath} is not cached for {owner.ToLowerInvariant()}/{repoName.ToLowerInvariant()}@{sha}. Fetch it first: {FileText.FetchCommand(a.Snapshot, $"{owner}/{repoName}", sha, a.Path)}");
                     return FilesCommand.RefusedExitCode;
                 }
             }
@@ -191,13 +191,9 @@ internal static partial class FilesShowCommand
 
     private static int Print(byte[] content, Args a, string side, string repo, string sha, int from, int? requestedTo, int max, TextWriter output, TextWriter error)
     {
-        long total = TextLines.Count(content);
-        string[] all = Encoding.UTF8.GetString(content).Split('\n');
-        int lineCount = (int)total;
-        if (all.Length > lineCount)
-        {
-            all = all[..lineCount];
-        }
+        var file = FileText.Of(content);
+        int lineCount = file.TotalLines;
+        long total = lineCount;
 
         if (lineCount > 0 && from > lineCount)
         {
@@ -212,13 +208,7 @@ internal static partial class FilesShowCommand
         var shown = new List<(int N, string Text)>();
         for (int n = first; n <= last; n++)
         {
-            string text = all[n - 1];
-            if (text.EndsWith('\r'))
-            {
-                text = text[..^1];
-            }
-
-            shown.Add((n, Sanitise(text)));
+            shown.Add((n, file.Line(n)));
         }
 
         if (a.Json)
@@ -269,24 +259,6 @@ internal static partial class FilesShowCommand
         }
 
         return 0;
-    }
-
-    /// <summary>
-    /// One line of untrusted file text: control (except tab), bidirectional and Unicode line-break characters become U+FFFD,
-    /// so a line can never carry an escape sequence, reorder what follows or start a line of its own. (Not <c>Echo</c>, which
-    /// would turn U+2028 into an escaped newline: the file's line numbering is by LF only.)
-    /// </summary>
-    private static string Sanitise(string line)
-    {
-        var sb = new StringBuilder(line.Length);
-        foreach (char ch in line)
-        {
-            bool control = char.IsControl(ch) && ch != '\t';
-            bool bidi = ch is (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069') or '\u200E' or '\u200F' or '\u061C';
-            sb.Append(control || bidi || ch is '\u2028' or '\u2029' ? '\uFFFD' : ch);
-        }
-
-        return sb.ToString();
     }
 
     private static int Usage(TextWriter error, string message)

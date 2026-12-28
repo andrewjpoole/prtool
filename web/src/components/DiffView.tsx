@@ -6,7 +6,7 @@ import { languageForUnit } from '../lib/language';
 import { plainLine, segmentClass, segmentVars, type TokenLine } from '../lib/tokens';
 import type { Unit } from '../lib/types';
 
-function Code({ tokens, code }: { tokens: TokenLine | null | undefined; code: string }) {
+export function Code({ tokens, code }: { tokens: TokenLine | null | undefined; code: string }) {
   const segs = tokens ?? plainLine(code);
   return (
     <span className="code">
