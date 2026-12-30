@@ -3,6 +3,7 @@ import { percent } from '../lib/model';
 import type { StoryPayload } from '../lib/types';
 import { Link } from './Link';
 import { Markdown } from './Markdown';
+import { MarkersToggle } from './Markers';
 
 interface Props {
   story: StoryPayload;
@@ -14,9 +15,11 @@ interface Props {
   onHelp: () => void;
   wrap: boolean;
   onWrap: () => void;
+  /** Present only when the story has rabbit holes. */
+  markers?: { show: boolean; onToggle: () => void };
 }
 
-export const Header = forwardRef<HTMLElement, Props>(function Header({ story, done, total, hide, onHide, onAll, onHelp, wrap, onWrap }, ref) {
+export const Header = forwardRef<HTMLElement, Props>(function Header({ story, done, total, hide, onHide, onAll, onHelp, wrap, onWrap, markers }, ref) {
   const pct = percent(done, total);
   const complete = total > 0 && done === total;
   const { pr, producer } = story;
@@ -46,6 +49,7 @@ export const Header = forwardRef<HTMLElement, Props>(function Header({ story, do
         <button type="button" className="toggle-btn" aria-pressed={wrap} onClick={onWrap}>
           Wrap lines
         </button>
+        {markers && <MarkersToggle show={markers.show} onToggle={markers.onToggle} name="Rabbit hole markers" />}
         <button type="button" onClick={() => onAll(!complete)} disabled={total === 0}>
           {complete ? 'Unmark everything' : 'Mark everything reviewed'}
         </button>

@@ -4,6 +4,7 @@ import { CLASS_ORDER, changeRank, shownPath } from '../lib/model';
 import type { Change, Unit } from '../lib/types';
 import { useActions } from './context';
 import { DiffView } from './DiffView';
+import { FileBadge } from './Markers';
 import { Markdown } from './Markdown';
 import { MarkButton } from './MarkButton';
 
@@ -58,6 +59,7 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
           {change.class ? '' : ' (unclassified)'}
         </span>
         <span className="path">{shown}</span>
+        <FileBadge path={unit.newPath ?? unit.path} />
         <span className="badge">{unit.kind}</span>
         {isHunk && (
           <>

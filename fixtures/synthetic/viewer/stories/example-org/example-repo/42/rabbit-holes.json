@@ -754,6 +754,15 @@
             "endLine": 8
           },
           "note": "The next feature repeats the shape."
+        },
+        {
+          "anchor": {
+            "path": "tests/Feature03/Feature03Tests.cs",
+            "side": "head",
+            "startLine": 10,
+            "endLine": 12
+          },
+          "note": "Back to the first feature: the act step."
         }
       ]
     }

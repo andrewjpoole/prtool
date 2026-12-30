@@ -8,6 +8,8 @@ import type { TokenLine } from '../lib/tokens';
 import type { StoryRef } from '../lib/types';
 import { BannerContext } from './context';
 import { Code } from './DiffView';
+import { MarkerCell, MarkersContext } from './Markers';
+import { markersAt, viewKeyOfFile, type MarkerStop } from '../lib/markers';
 import { LineNo, RangeBar, useLineSelection, type LineSelectionApi } from './Ranges';
 import { covers, type CodeFile, type Side } from '../lib/ranges';
 import { StopBanner } from './StopBanner';
@@ -65,6 +67,7 @@ const SnippetLine = memo(function SnippetLine({
   tokens,
   cls,
   side,
+  stops,
   reviewed,
   selected,
   tab,
@@ -77,6 +80,7 @@ const SnippetLine = memo(function SnippetLine({
   tokens: TokenLine | null | undefined;
   cls: string;
   side: Side;
+  stops?: readonly MarkerStop[] | undefined;
   reviewed: boolean;
   selected: boolean;
   tab: boolean;
@@ -86,6 +90,7 @@ const SnippetLine = memo(function SnippetLine({
 }) {
   return (
     <span className={`l${cls}${selected ? ' l-sel' : ''}`} data-line={n}>
+      <MarkerCell stops={stops} />
       <LineNo n={n} side={side} reviewed={reviewed} selected={selected} tab={tab} onDown={onDown} onEnter={onEnter} onKey={onKey} />
       <span className="mk" aria-hidden="true"></span>
       <Code tokens={tokens} code={text} />
@@ -136,6 +141,8 @@ export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, on
   const failed = state.s === 'done' && state.result.kind !== 'ok';
   // The file's identity for range marks is the one the server reports with the lines.
   const rangeFile = useMemo<CodeFile | null>(() => (data && (data.side === 'head' || data.side === 'base') ? { path: data.path, side: data.side, repo: data.repo, sha: data.sha } : null), [data]);
+  const mk = useContext(MarkersContext);
+  const markKey = mk && rangeFile ? viewKeyOfFile(rangeFile, mk.prRepo) : null;
   const sel = useLineSelection(rangeFile, 'file', highlight?.from ?? data?.lines[0]?.n ?? null);
   const unavailable = banner?.unavailable;
   useEffect(() => {
@@ -207,6 +214,7 @@ export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, on
                 tokens={tokens?.[i]}
                 cls={marked(l.n) ? ` l-hl${edge(l.n)}` : ''}
                 side={rangeFile?.side ?? 'head'}
+                stops={mk && mk.show && markKey ? markersAt(mk.index, markKey, l.n) : undefined}
                 reviewed={covers(sel.spans, l.n)}
                 selected={sel.span !== null && l.n >= sel.span[0] && l.n <= sel.span[1]}
                 tab={sel.tabLine === l.n}

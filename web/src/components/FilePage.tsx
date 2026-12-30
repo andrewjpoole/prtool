@@ -6,6 +6,7 @@ import type { FileData } from '../lib/api';
 import type { CodeFile } from '../lib/ranges';
 import { CodeSnippet } from './CodeSnippet';
 import { RangesCount } from './Ranges';
+import { FileBadge } from './Markers';
 import type { HlStyle } from '../lib/prefs';
 import { HighlightSelect } from './HighlightSelect';
 import { Link } from './Link';
@@ -41,6 +42,7 @@ export function FilePage({ storyRef, target, embedded = false, hl, onFile }: Pro
     <>
       {highlight && <span className="rng">{highlight.from === highlight.to ? `L${highlight.from}` : `L${highlight.from}-${highlight.to}`}</span>}
       {target.side === 'base' && <span className="badge">before the change</span>}
+      <FileBadge path={target.path} repo={target.repo ?? null} />
       <RangesCount file={rangeFile} total={loaded?.totalLines ?? 0} />
       {target.repo && target.sha && (
         <span className="badge" title={`${target.repo} at ${target.sha}`}>

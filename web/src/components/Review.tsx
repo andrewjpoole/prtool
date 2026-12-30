@@ -4,7 +4,7 @@ import { describeError, postReview } from '../lib/api';
 import { captureAnchor, restoreDelta, type Anchor } from '../lib/anchor';
 import { commandFor, type Command } from '../lib/keys';
 import { applyMark, buildModel, nextUnreviewed, progressOf, resolveScope, rollback } from '../lib/model';
-import { clampWidth, initialCollapsed, KEY_COLLAPSED, KEY_HEADER, KEY_HL, KEY_OPEN, KEY_TRAIL_NOTE, KEY_WIDTH, KEY_WRAP, parseFlag, parseHeaderMode, parseHl, parseOpenState, readWholeStops, writeWholeStops, type HeaderMode, type HlStyle, parseWidth, readPref, serializeOpenState, writePref } from '../lib/prefs';
+import { clampWidth, initialCollapsed, KEY_COLLAPSED, KEY_HEADER, KEY_HL, KEY_MARKERS, KEY_OPEN, KEY_TRAIL_NOTE, KEY_WIDTH, KEY_WRAP, parseFlag, parseHeaderMode, parseHl, parseOpenState, readWholeStops, writeWholeStops, type HeaderMode, type HlStyle, parseWidth, readPref, serializeOpenState, writePref } from '../lib/prefs';
 import { navigate } from '../lib/nav';
 import { buildQuery, parseQuery, type ViewName } from '../lib/query';
 import { storyPath, type Route } from '../lib/route';
@@ -14,6 +14,8 @@ import { ActionsContext, BannerContext, HighlightContext, type Actions, type Lin
 import { Header } from './Header';
 import { Help } from './Help';
 import { RangesProvider } from './Ranges';
+import { MarkersContext, type MarkersInfo } from './Markers';
+import { buildMarkers } from '../lib/markers';
 import type { CodeFile } from '../lib/ranges';
 import { RailHeader, RailStrip } from './RailControls';
 import { RailResizer } from './RailResizer';
@@ -66,6 +68,14 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
     setNoteOpen((o) => {
       writePref(KEY_TRAIL_NOTE, o ? '0' : '1');
       return !o;
+    });
+  }, []);
+  // Where rabbit holes start, marked in the code (on unless the reader hides them).
+  const [showMarkers, setShowMarkers] = useState(() => parseFlag(readPref(KEY_MARKERS)) ?? true);
+  const toggleMarkers = useCallback(() => {
+    setShowMarkers((v) => {
+      writePref(KEY_MARKERS, v ? '0' : '1');
+      return !v;
     });
   }, []);
   const [wholeStops, setWholeStops] = useState<ReadonlySet<string>>(readWholeStops);
@@ -352,6 +362,11 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
     }
     return stopFile ? { file: stopFile, from, to } : null;
   }, [target, diffAsFile, stopFile]);
+  const markerIndex = useMemo(() => buildMarkers(tours, comments), [tours, comments]);
+  const markersInfo = useMemo<MarkersInfo>(
+    () => ({ show: showMarkers, index: markerIndex, storyRef, prRepo: `${story.pr.owner}/${story.pr.repo}`.toLowerCase(), active: route.kind === 'trail' && activeTour ? { tourId: activeTour.id, step: route.step } : null }),
+    [showMarkers, markerIndex, storyRef, story.pr.owner, story.pr.repo, route, activeTour],
+  );
   const routeKey = useMemo(() => JSON.stringify(route), [route]);
   const stepText = trailStep && activeTour ? stepLabel(trailStep, comments, groupTitles) : '';
   const inCode = target?.kind === 'diff' ? (diffAsFile ? !!target.anchor.startLine : !!highlight) : target?.kind === 'file' ? !!target.anchor.startLine : false;
@@ -485,6 +500,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
 
   return (
     <ActionsContext.Provider value={actions}>
+      <MarkersContext.Provider value={markersInfo}>
       <RangesProvider storyRef={storyRef} initial={story.reviewedRanges} resetKey={routeKey}>
       <Header
         ref={headerRef}
@@ -496,6 +512,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
         onAll={(to) => mark('all', 'all', to)}
         onHelp={() => setHelpOpen(true)}
         wrap={wrap}
+        markers={tours.length > 0 ? { show: showMarkers, onToggle: toggleMarkers } : undefined}
         onWrap={toggleWrap}
       />
       {stale && (
@@ -546,6 +563,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
               note={{ open: noteOpen, toggle: toggleNote }}
               noteFallback={!!trailStep.note && !banner}
               stopRange={stopRange}
+              markers={{ show: showMarkers, onToggle: toggleMarkers }}
               whole={{ available: target?.kind === 'diff', on: diffAsFile, toggle: () => toggleWhole(stopKey) }}
             />
           )}
@@ -570,6 +588,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
       </div>
       {helpOpen && <Help onClose={() => setHelpOpen(false)} />}
       </RangesProvider>
+      </MarkersContext.Provider>
     </ActionsContext.Provider>
   );
 }

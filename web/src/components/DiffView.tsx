@@ -8,6 +8,8 @@ import type { Unit } from '../lib/types';
 import { BannerContext, HighlightContext } from './context';
 import { StopBanner } from './StopBanner';
 import { LineNo, RangeBar, useLineSelection } from './Ranges';
+import { MarkerCell, MarkersContext } from './Markers';
+import { markersAt, viewKey } from '../lib/markers';
 import { covers, type CodeFile } from '../lib/ranges';
 
 export function Code({ tokens, code }: { tokens: TokenLine | null | undefined; code: string }) {
@@ -75,6 +77,9 @@ const Hunk = memo(function Hunk({ unit, scope }: { unit: Unit; scope: string }) 
       base: [done(baseSel.spans, (l) => l.oldNo), total((l) => l.oldNo)] as const,
     };
   }, [lines, headSel.spans, baseSel.spans]);
+  const mk = useContext(MarkersContext);
+  const headKey = useMemo(() => viewKey('head', null, null, headFile.path), [headFile.path]);
+  const baseKey = useMemo(() => viewKey('base', null, null, baseFile.path), [baseFile.path]);
   const language = useMemo(() => (canHighlight(lines) ? languageForUnit(unit) : null), [lines, unit]);
   const [tokens, setTokens] = useState<(TokenLine | null)[] | null | undefined>(() => (language ? cachedHighlight(unit.id, unit.text, language) : null));
 
@@ -136,6 +141,7 @@ const Hunk = memo(function Hunk({ unit, scope }: { unit: Unit; scope: string }) 
             <Fragment key={i}>
               {banner && i === marks.first && <StopBanner info={banner} />}
               <span className={`l l-${l.kind}${marks.m[i] ? ` l-hl${i === marks.first ? ' l-hl-s' : ''}${i === marks.last ? ' l-hl-e' : ''}` : ''}${selected ? ' l-sel' : ''}`}>
+                <MarkerCell stops={mk && mk.show ? (markersAt(mk.index, headKey, l.newNo) ?? markersAt(mk.index, baseKey, l.oldNo)) : undefined} />
                 {l.oldNo !== null ? (
                   <LineNo n={l.oldNo} side="base" reviewed={covers(baseSel.spans, l.oldNo)} selected={inSel(baseSel, l.oldNo)} tab={baseSel.tabLine === l.oldNo} onDown={baseSel.onDown} onEnter={baseSel.onEnter} onKey={baseSel.onKey} />
                 ) : (

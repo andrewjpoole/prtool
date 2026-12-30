@@ -3,6 +3,7 @@ import { navigate } from '../lib/nav';
 import type { HeaderMode, HlStyle } from '../lib/prefs';
 import type { CodeFile } from '../lib/ranges';
 import { StopRangeButton } from './Ranges';
+import { MarkersToggle } from './Markers';
 import { HeaderSelect } from './HeaderSelect';
 import { HighlightSelect } from './HighlightSelect';
 import { trailPath, storyPath } from '../lib/route';
@@ -26,6 +27,7 @@ interface Props {
   noteFallback: boolean;
   /** The lines this stop points at (null when there is no code to mark). */
   stopRange: { file: CodeFile; from: number; to: number } | null;
+  markers: { show: boolean; onToggle: () => void };
   /** A stop inside a hunk can switch between the diff and the whole file. */
   whole: { available: boolean; on: boolean; toggle: () => void };
 }
@@ -51,7 +53,7 @@ export function TrailMissing({ storyRef, what, tour }: { storyRef: StoryRef; wha
  * Full: the accent band (summary always visible) with the stop's note in a block under it.
  * Slim and inline: one line; a chevron opens a dropdown with the summary (and, in slim, the note).
  */
-export function TrailBar({ story, storyRef, tour, step, onBackToStart, onClose, hl, header, note, noteFallback, stopRange, whole }: Props) {
+export function TrailBar({ story, storyRef, tour, step, onBackToStart, onClose, hl, header, note, noteFallback, stopRange, markers, whole }: Props) {
   const steps = tour.steps;
   const current = steps[step];
   const ref = useRef<HTMLDivElement>(null);
@@ -144,6 +146,7 @@ export function TrailBar({ story, storyRef, tour, step, onBackToStart, onClose, 
       )}
       <HighlightSelect value={hl.value} onChange={hl.onChange} />
       <HeaderSelect value={header.value} onChange={header.onChange} />
+      <MarkersToggle show={markers.show} onToggle={markers.onToggle} name="Markers" />
     </>
   );
   const noteLabel = `Note for stop ${step + 1}: ${label(step)}`;

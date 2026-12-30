@@ -56,6 +56,7 @@ export function writePref(key: string, value: string): void {
 }
 
 export const KEY_OPEN = 'prtool.rail.open';
+export const KEY_MARKERS = 'prtool.trail.markers';
 export const KEY_TRAIL_NOTE = 'prtool.trail.note';
 const MAX_OPEN_ENTRIES = 500;
 

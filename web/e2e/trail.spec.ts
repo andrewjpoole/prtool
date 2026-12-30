@@ -492,7 +492,7 @@ test.describe('routes', () => {
     await page.goto('/f/example-org/example-repo/42/rabbit-holes.json?path=src%2FWidgets%2FWidgetOptions.cs&side=head&lines=3-5');
     await expect(page.locator('pre.snippet-code .l-hl')).toHaveCount(3);
     await page.goto(`/f/example-org/example-repo/42/rabbit-holes.json?path=src%2FDefaults%2FColours.cs&side=head&lines=9&repo=example-org%2Fshared-kit&sha=${KIT_SHA}`);
-    await expect(page.locator('.stop-meta .badge')).toHaveText('shared-kit@aaaaaaa');
+    await expect(page.locator('.stop-meta .badge:not(.rhm-badge):not(.rv-count)')).toHaveText('shared-kit@aaaaaaa');
     await expect(page.locator('pre.snippet-code .l-hl')).toHaveCount(1);
     await expect(page.locator('pre.snippet-code .l-hl')).toContainText('Fallback');
   });
