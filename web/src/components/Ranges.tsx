@@ -1,3 +1,4 @@
+import { CommentLinesButton } from './Comments';
 import { BookmarkLinesButton } from './Bookmarks';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { postRanges, type RangesFailure } from '../lib/api';
@@ -58,7 +59,7 @@ interface PendingOp {
   to: number;
 }
 
-interface RangesState {
+export interface RangesState {
   /** Reviewed spans of a file: what the server last said, with the marks still being saved applied on top (optimistic). */
   spansOf: (f: CodeFile) => readonly Span[];
   sel: Selection | null;
@@ -70,7 +71,7 @@ interface DragStart {
   from: number;
 }
 
-interface RangesActions {
+export interface RangesActions {
   mark: (f: CodeFile, op: 'mark' | 'unmark', from: number, to: number) => Promise<RangeError | null>;
   setSel: (next: Selection | null) => void;
   getSel: () => Selection | null;
@@ -80,7 +81,13 @@ interface RangesActions {
 const StateContext = createContext<RangesState | null>(null);
 const ActionsContext = createContext<RangesActions | null>(null);
 
-export function RangesProvider({ storyRef, initial, resetKey, children }: { storyRef: StoryRef; initial: unknown; resetKey: string; children: ReactNode }) {
+export interface RangesStore {
+  state: RangesState;
+  actions: RangesActions;
+}
+
+/** The marked ranges of a story: held by the review page (it derives hunk marks from them) and provided to the code views. */
+export function useRangesStore(storyRef: StoryRef, initial: unknown, resetKey: string): RangesStore {
   const [server, setServer] = useState<ReadonlyMap<string, readonly Span[]>>(() => new Map(parseRangeFiles(initial).map((e) => [fileKey(e), normalise(e.ranges)] as const)));
   const [ops, setOps] = useState<ReadonlyMap<string, readonly PendingOp[]>>(() => new Map());
   const [sel, setSelState] = useState<Selection | null>(null);
@@ -143,9 +150,13 @@ export function RangesProvider({ storyRef, initial, resetKey, children }: { stor
   );
   const actions = useMemo<RangesActions>(() => ({ mark, setSel, getSel, drag }), [mark, setSel, getSel]);
 
+  return useMemo(() => ({ state, actions }), [state, actions]);
+}
+
+export function RangesProvider({ store, children }: { store: RangesStore; children: ReactNode }) {
   return (
-    <ActionsContext.Provider value={actions}>
-      <StateContext.Provider value={state}>{children}</StateContext.Provider>
+    <ActionsContext.Provider value={store.actions}>
+      <StateContext.Provider value={store.state}>{children}</StateContext.Provider>
     </ActionsContext.Provider>
   );
 }
@@ -354,6 +365,7 @@ export function RangeBar({ file, scope }: { file: CodeFile; scope: string }) {
           </button>
         )}
         <BookmarkLinesButton file={file} from={from} to={to} />
+        <CommentLinesButton file={file} from={from} to={to} />
         <button type="button" className="linkish" disabled={busy} onClick={() => actions.setSel(null)}>
           Clear selection
         </button>

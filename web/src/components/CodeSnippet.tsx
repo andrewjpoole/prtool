@@ -166,11 +166,11 @@ export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, on
   const info = useContext(ExpandContext);
   const anchors = useMemo(() => {
     if (!cm || !info || !data || !rangeFile) return null;
-    if (rangeFile.repo && rangeFile.repo.toLowerCase() !== `${info.storyRef.owner}/${info.storyRef.repo}`.toLowerCase()) return null;
+    const foreign = !!rangeFile.repo && rangeFile.repo.toLowerCase() !== `${info.storyRef.owner}/${info.storyRef.repo}`.toLowerCase();
     const texts = new Map(data.lines.map((l) => [l.n, l.text] as const));
     const gh = rangeFile.side === 'head' ? 'RIGHT' : 'LEFT';
     const textOf = (s: 'LEFT' | 'RIGHT', n: number) => (s === gh ? texts.get(n) : undefined);
-    return (n: number): LineAnchor => ({ paths: [rangeFile.path], rightPath: gh === 'RIGHT' ? rangeFile.path : null, leftPath: gh === 'LEFT' ? rangeFile.path : null, right: gh === 'RIGHT' ? n : null, left: gh === 'LEFT' ? n : null, canAdd: inDiff(info.units, rangeFile.path, gh, n), textOf });
+    return (n: number): LineAnchor => ({ paths: foreign ? [] : [rangeFile.path], rightPath: gh === 'RIGHT' ? rangeFile.path : null, leftPath: gh === 'LEFT' ? rangeFile.path : null, right: gh === 'RIGHT' ? n : null, left: gh === 'LEFT' ? n : null, canAdd: !foreign && inDiff(info.units, rangeFile.path, gh, n), textOf });
   }, [cm, info, data, rangeFile]);
   const unavailable = banner?.unavailable;
   useEffect(() => {

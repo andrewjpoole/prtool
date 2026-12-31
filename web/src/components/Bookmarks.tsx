@@ -8,6 +8,7 @@ import {
 import { navigate } from '../lib/nav';
 import type { StoryRef } from '../lib/types';
 import { BookmarkIcon } from './Icons';
+import { tipProps } from './GutterTips';
 
 interface Api {
   list: readonly Bookmark[];
@@ -221,7 +222,6 @@ function PositionVars({ root, top, left }: { root: React.RefObject<HTMLDivElemen
 export const BmCell = memo(function BmCell({ marks }: { marks?: readonly Bookmark[] | undefined }) {
   const api = useBookmarks();
   const first = marks?.[0];
-  const tip = useBookmarkTip(first, 'Click to edit', (marks?.length ?? 1) - 1);
   return (
     <span className="bm-cell">
       {api && first && (
@@ -229,69 +229,17 @@ export const BmCell = memo(function BmCell({ marks }: { marks?: readonly Bookmar
           type="button"
           className="bm-glyph"
           aria-label={marks.length > 1 ? `${marks.length} bookmarks start here: ${marks.map((m) => m.label).join('; ')}. Edit the first` : `Bookmark: ${first.label}, ${linesLabel(first.from, first.to)}. Edit`}
-          {...tip.props}
+          {...(first ? tipProps(first.label, { text: first.note, where: `${linesLabel(first.from, first.to)}${first.side === 'base' ? ' (old side)' : ''}${(marks?.length ?? 1) > 1 ? `, and ${marks!.length - 1} more here` : ''}`, hint: 'Click to edit' }) : {})}
           onClick={(e) => api.edit(first.id, e.currentTarget)}
         >
           <BookmarkIcon />
         </button>
       )}
-      {tip.node}
     </span>
   );
 });
 
 /* ---------- the tooltip: label, text, lines and a hint; on hover and on keyboard focus, Escape dismisses ---------- */
-
-let tipCounter = 0;
-
-/** Props for the element that shows the tooltip, and the tooltip itself (in a portal, so a code box never grows a scrollbar for it). */
-export function useBookmarkTip(b: Bookmark | undefined, hint: string, more = 0) {
-  const [id] = useState(() => `bm-tip-${++tipCounter}`);
-  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
-  const show = useCallback((el: HTMLElement) => {
-    const r = el.getBoundingClientRect();
-    setAt({ top: r.top + window.scrollY, left: r.right + window.scrollX + 6 });
-  }, []);
-  const hide = useCallback(() => setAt(null), []);
-  useEffect(() => {
-    if (!at) return;
-    // Escape closes it from wherever the pointer or focus is.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setAt(null);
-      }
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [at]);
-  const props = {
-    'aria-describedby': at ? id : undefined,
-    onMouseEnter: (e: React.MouseEvent<HTMLElement>) => show(e.currentTarget),
-    onMouseLeave: hide,
-    onFocus: (e: React.FocusEvent<HTMLElement>) => e.currentTarget.matches(':focus-visible') && show(e.currentTarget),
-    onBlur: hide,
-  };
-  const node = at && b ? createPortal(<BookmarkTip id={id} b={b} hint={hint} more={more} at={at} />, document.body) : null;
-  return { props, node };
-}
-
-function BookmarkTip({ id, b, hint, more, at }: { id: string; b: Bookmark; hint: string; more: number; at: { top: number; left: number } }) {
-  const root = useRef<HTMLDivElement>(null);
-  return (
-    <div ref={root} id={id} role="tooltip" className="bm-tip">
-      <PositionVars root={root} top={at.top} left={at.left} />
-      <strong className="bm-tip-label">{b.label}</strong>
-      {b.note && <span className="bm-tip-text">{b.note}</span>}
-      <span className="bm-tip-where">
-        {linesLabel(b.from, b.to)}
-        {b.side === 'base' ? ' (old side)' : ''}
-        {more > 0 ? `, and ${more} more here` : ''}
-      </span>
-      <span className="bm-tip-hint">{hint}</span>
-    </div>
-  );
-}
 
 /** The marks that start at a line, for a code view (a diff passes both of its sides). */
 export function useBookmarkLookup(): (f: BmFile | null, n: number | null) => readonly Bookmark[] | undefined {

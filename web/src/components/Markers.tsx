@@ -1,3 +1,4 @@
+import { tipProps } from './GutterTips';
 import { HoleIcon } from './Icons';
 import { createPortal } from 'react-dom';
 import { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
@@ -68,7 +69,7 @@ function RhMarker({ stops }: { stops: readonly MarkerStop[] }) {
         aria-label={label}
         aria-haspopup={many ? 'menu' : undefined}
         aria-expanded={many ? open : undefined}
-        data-tip={many ? `${holesLabel(stops.length)} start here` : describe(stops[0]!)}
+        {...tipProps(many ? `${holesLabel(stops.length)} start here` : describe(stops[0]!), { hint: many ? 'Click to choose' : 'Click to open' })}
         onClick={(e) => {
           if (!many) return go(stops[0]!);
           // The menu sits on the page at the marker, so the code box never grows a scrollbar for it.

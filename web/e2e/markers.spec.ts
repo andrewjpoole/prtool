@@ -145,8 +145,7 @@ test.describe('finding rabbit holes while reading', () => {
     await expect(many).toHaveAttribute('aria-haspopup', 'menu');
     await expect(many).toHaveAttribute('aria-expanded', 'false');
     await many.focus();
-    const tip = await many.evaluate((el) => getComputedStyle(el, '::after').display);
-    expect(tip).toBe('block');
+    await expect(page.getByRole('tooltip')).toContainText('2 rabbit holes start here');
     await page.keyboard.press('Enter');
     await expect(many).toHaveAttribute('aria-expanded', 'true');
     const unnamed = await page.locator('.rhm').evaluateAll((els) => els.filter((e) => !e.getAttribute('aria-label')).length);

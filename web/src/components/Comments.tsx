@@ -1,11 +1,14 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { fetchComments, postComments } from '../lib/api';
 import { agoText, extendRange, indexThreads, mayRefresh, nextDelay, outdatedFor, parseComments, REACTIONS, spanOfThread, splitSuggestions, suggestionBlock, threadsAt, type CommentItem, type CommentsDoc, type LineRange, type Thread, type ThreadIndex } from '../lib/comments';
 import { parseFlag, readPref, writePref } from '../lib/prefs';
 import type { StoryRef } from '../lib/types';
 import { CommentIcon } from './Icons';
+import { ExpandContext } from './context';
+import { inDiff } from '../lib/commentsDiff';
+import type { CodeFile } from '../lib/ranges';
 import { Markdown } from './Markdown';
+import { tipProps } from './GutterTips';
 
 const KEY_SHOW = 'prtool.comments.show';
 
@@ -25,9 +28,9 @@ export interface Target {
 
 interface WriteOpts {
   title: string;
-  /** The exact text that will be posted, shown in the confirm step. */
-  shown?: string;
 }
+
+export type WriteResult = { ok: true } | { ok: false; message: string };
 
 interface Api {
   storyRef: StoryRef;
@@ -44,8 +47,10 @@ interface Api {
   closeComposer: () => void;
   /** Counts editors and composers that hold text (the silent refresh waits for them). */
   dirty: (id: string, on: boolean) => void;
-  /** Preview, ask the reader to confirm, then post. Resolves true only when GitHub confirmed the write. */
-  write: (fields: Record<string, unknown>, opts: WriteOpts) => Promise<boolean>;
+  /** Preview, then post with the nonce, back to back. Resolves ok only when GitHub confirmed the write; nothing is shown as posted before that. */
+  write: (fields: Record<string, unknown>, opts: WriteOpts) => Promise<WriteResult>;
+  /** The same for actions with no editor to show an error in (resolve, react, delete): a failure shows in a banner. */
+  act: (fields: Record<string, unknown>, opts: WriteOpts) => void;
   announce: (text: string) => void;
   pendingCount: number;
   viewer: string | null;
@@ -54,18 +59,13 @@ interface Api {
 const Ctx = createContext<Api | null>(null);
 export const useComments = (): Api | null => useContext(Ctx);
 
-interface Confirm {
-  fields: Record<string, unknown>;
-  opts: WriteOpts;
-  resolve: (ok: boolean) => void;
-}
-
 export function CommentsProvider({ storyRef, children }: { storyRef: StoryRef; children: ReactNode }) {
   const [doc, setDoc] = useState<CommentsDoc | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [composer, setComposer] = useState<Target | null>(null);
-  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [posting, setPosting] = useState(0);
   const [announced, setAnnounced] = useState('');
   const [show, setShowState] = useState(() => parseFlag(readPref(KEY_SHOW)) ?? true);
   const [now, setNow] = useState(() => Date.now());
@@ -135,7 +135,39 @@ export function CommentsProvider({ storyRef, children }: { storyRef: StoryRef; c
     if (on) dirtySet.current.add(id);
     else dirtySet.current.delete(id);
   }, []);
-  const write = useCallback((fields: Record<string, unknown>, opts: WriteOpts) => new Promise<boolean>((resolve) => setConfirm({ fields, opts, resolve })), []);
+  const write = useCallback(
+    async (fields: Record<string, unknown>, opts: WriteOpts): Promise<WriteResult> => {
+      const ref = { owner: storyRef.owner, repo: storyRef.repo, number: storyRef.number };
+      busy.current = true;
+      setPosting((n) => n + 1);
+      try {
+        const p = await postComments(ref, 'preview', fields);
+        if (!p.ok) return { ok: false, message: p.message };
+        const nonce = (p.data as { nonce?: unknown }).nonce;
+        if (typeof nonce !== 'string') return { ok: false, message: 'The server sent a preview the viewer could not read.' };
+        const r = await postComments(ref, 'op', { ...fields, nonce });
+        if (!r.ok) return { ok: false, message: r.message };
+        const fresh = (r.data as { comments?: unknown }).comments ?? null;
+        if (fresh === null || !apply(fresh)) void load(true, true);
+        setNow(Date.now());
+        setAnnounced(`${opts.title}: done`);
+        return { ok: true };
+      } finally {
+        busy.current = false;
+        if (live.current) setPosting((n) => n - 1);
+      }
+    },
+    [storyRef, apply, load],
+  );
+  const act = useCallback(
+    (fields: Record<string, unknown>, opts: WriteOpts) => {
+      setToast(null);
+      void write(fields, opts).then((r) => {
+        if (!r.ok && live.current) setToast(`${opts.title}: ${r.message} Nothing was posted.`);
+      });
+    },
+    [write],
+  );
 
   const api = useMemo<Api>(
     () => ({
@@ -153,11 +185,12 @@ export function CommentsProvider({ storyRef, children }: { storyRef: StoryRef; c
       closeComposer: () => setComposer(null),
       dirty,
       write,
+      act,
       announce: setAnnounced,
       pendingCount: doc?.pending?.comments.length ?? 0,
       viewer: doc?.viewer ?? null,
     }),
-    [storyRef, doc, index, show, setShow, error, refreshing, load, now, composer, dirty, write],
+    [storyRef, doc, index, show, setShow, error, refreshing, load, now, composer, dirty, write, act],
   );
 
   return (
@@ -166,133 +199,20 @@ export function CommentsProvider({ storyRef, children }: { storyRef: StoryRef; c
       <div className="sr-only" role="status" aria-live="polite">
         {announced}
       </div>
-      {confirm && (
-        <ConfirmDialog
-          storyRef={storyRef}
-          req={confirm}
-          onBusy={(b) => void (busy.current = b)}
-          onDone={(ok, fresh) => {
-            if (ok) {
-              if (fresh === null || !apply(fresh)) void load(true, true);
-              setNow(Date.now());
-              setAnnounced(`${confirm.opts.title}: done`);
-            }
-            confirm.resolve(ok);
-            setConfirm(null);
-          }}
-        />
+      {posting > 0 && (
+        <div className="cm-posting" role="status">
+          Posting…
+        </div>
       )}
-    </Ctx.Provider>
-  );
-}
-
-/* ---------- the confirm step ---------- */
-
-type Phase = { s: 'loading' } | { s: 'ready'; nonce: string; repo: string; number: number; login: string; summary: string } | { s: 'posting'; summary: string } | { s: 'error'; message: string; posted: false };
-
-function ConfirmDialog({ storyRef, req, onBusy, onDone }: { storyRef: StoryRef; req: Confirm; onBusy: (b: boolean) => void; onDone: (ok: boolean, doc: unknown | null) => void }) {
-  const [phase, setPhase] = useState<Phase>({ s: 'loading' });
-  const root = useRef<HTMLDivElement>(null);
-  const ref = { owner: storyRef.owner, repo: storyRef.repo, number: storyRef.number };
-  useEffect(() => {
-    let live = true;
-    void postComments(ref, 'preview', req.fields).then((r) => {
-      if (!live) return;
-      if (!r.ok) return setPhase({ s: 'error', message: r.message, posted: false });
-      const d = r.data as { nonce?: string; target?: { repo?: string; number?: number; login?: string }; summary?: string };
-      if (typeof d.nonce !== 'string' || !d.target) return setPhase({ s: 'error', message: 'The server sent a preview the viewer could not read.', posted: false });
-      setPhase({ s: 'ready', nonce: d.nonce, repo: String(d.target.repo ?? ''), number: Number(d.target.number ?? 0), login: String(d.target.login ?? ''), summary: String(d.summary ?? req.opts.title) });
-    });
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => {
-    root.current?.querySelector<HTMLElement>('button.primary, button')?.focus();
-  }, [phase.s]);
-  const cancel = () => onDone(false, null);
-  const confirm = async () => {
-    if (phase.s !== 'ready') return;
-    setPhase({ s: 'posting', summary: phase.summary });
-    onBusy(true);
-    const r = await postComments(ref, 'op', { ...req.fields, nonce: phase.nonce });
-    onBusy(false);
-    if (!r.ok) return setPhase({ s: 'error', message: r.message, posted: false });
-    onDone(true, (r.data as { comments?: unknown }).comments ?? null);
-  };
-  const shown = req.opts.shown ?? (typeof req.fields['body'] === 'string' ? (req.fields['body'] as string) : '');
-  return createPortal(
-    <div className="cm-backdrop">
-      <div
-        ref={root}
-        className="cm-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Confirm: ${req.opts.title}`}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && phase.s !== 'posting') {
-            e.stopPropagation();
-            cancel();
-          }
-          if (e.key === 'Tab') {
-            const f = [...(root.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? [])];
-            if (f.length === 0) return;
-            const first = f[0]!;
-            const last = f[f.length - 1]!;
-            if (e.shiftKey && document.activeElement === first) {
-              e.preventDefault();
-              last.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
-              e.preventDefault();
-              first.focus();
-            }
-          }
-        }}
-      >
-        <h2>{req.opts.title}</h2>
-        {phase.s === 'loading' && <p role="status">Checking with GitHub…</p>}
-        {(phase.s === 'ready' || phase.s === 'posting') && (
-          <>
-            <dl className="cm-target">
-              <dt>Repository</dt>
-              <dd>{phase.s === 'ready' ? phase.repo : `${storyRef.owner}/${storyRef.repo}`}</dd>
-              <dt>Pull request</dt>
-              <dd>#{phase.s === 'ready' ? phase.number : storyRef.number}</dd>
-              {phase.s === 'ready' && (
-                <>
-                  <dt>Signed in as</dt>
-                  <dd>{phase.login}</dd>
-                </>
-              )}
-            </dl>
-            <p>{phase.summary}</p>
-            {shown && (
-              <>
-                <p className="muted">Exactly this text will be sent:</p>
-                <pre className="cm-exact">{shown}</pre>
-              </>
-            )}
-          </>
-        )}
-        {phase.s === 'error' && (
-          <p role="alert" className="notice notice-error">
-            {phase.message} Nothing was posted.
-          </p>
-        )}
-        <div className="cm-actions">
-          {(phase.s === 'ready' || phase.s === 'posting') && (
-            <button type="button" className="primary" disabled={phase.s === 'posting'} onClick={() => void confirm()}>
-              {phase.s === 'posting' ? 'Posting…' : 'Confirm and post to GitHub'}
-            </button>
-          )}{' '}
-          <button type="button" disabled={phase.s === 'posting'} onClick={cancel}>
-            {phase.s === 'error' ? 'Close' : 'Cancel'}
+      {toast && (
+        <div className="cm-toast" role="alert">
+          {toast}{' '}
+          <button type="button" onClick={() => setToast(null)}>
+            Dismiss
           </button>
         </div>
-      </div>
-    </div>,
-    document.body,
+      )}
+    </Ctx.Provider>
   );
 }
 
@@ -306,7 +226,7 @@ interface ComposerProps {
   initial?: string;
   /** Lines the comment is about (for the suggestion button). */
   original?: readonly string[];
-  onSubmit: (body: string, pending: boolean) => Promise<boolean>;
+  onSubmit: (body: string, pending: boolean) => Promise<WriteResult>;
   onCancel?: () => void;
   autoFocus?: boolean;
   submitLabel?: string;
@@ -318,6 +238,7 @@ export function Composer({ id, kind, initial = '', original, onSubmit, onCancel,
   const [body, setBody] = useState(initial);
   const [tab, setTab] = useState<'write' | 'preview'>('write');
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     api?.dirty(id, body.trim() !== '' && body !== initial);
@@ -331,9 +252,11 @@ export function Composer({ id, kind, initial = '', original, onSubmit, onCancel,
   const submit = async (pending: boolean) => {
     if (blank || busy) return;
     setBusy(true);
-    const ok = await onSubmit(body, pending);
+    setFailure(null);
+    const r = await onSubmit(body, pending);
     setBusy(false);
-    if (ok) {
+    if (!r.ok) setFailure(r.message);
+    if (r.ok) {
       setBody('');
       onCancel?.();
     }
@@ -392,6 +315,16 @@ export function Composer({ id, kind, initial = '', original, onSubmit, onCancel,
           </div>
         )}
       </div>
+      {busy && (
+        <p className="muted" role="status">
+          Posting…
+        </p>
+      )}
+      {failure && (
+        <p role="alert" className="notice notice-error">
+          {failure} Nothing was posted.
+        </p>
+      )}
       <div className="cm-actions">
         {onCancel && (
           <button type="button" onClick={onCancel} disabled={busy}>
@@ -464,6 +397,7 @@ export function CommentView({ c, where, original }: { c: CommentItem; where: Whe
   const api = useComments()!;
   const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [asking, setAsking] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
@@ -506,7 +440,7 @@ export function CommentView({ c, where, original }: { c: CommentItem; where: Whe
                       role="menuitem"
                       onClick={() => {
                         setMenu(false);
-                        void api.write({ op: op('delete'), commentId: c.id }, { title: 'Delete comment', shown: c.body });
+                        setAsking(true);
                       }}
                     >
                       Delete
@@ -531,6 +465,24 @@ export function CommentView({ c, where, original }: { c: CommentItem; where: Whe
       ) : (
         <CommentBody body={c.body} original={original} />
       )}
+      {asking && (
+        <p className="cm-delete-ask" role="alert">
+          Delete this comment?{' '}
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              setAsking(false);
+              api.act({ op: op('delete'), commentId: c.id }, { title: 'Delete comment' });
+            }}
+          >
+            Delete
+          </button>{' '}
+          <button type="button" onClick={() => setAsking(false)}>
+            Cancel
+          </button>
+        </p>
+      )}
       {!c.pending && <Reactions c={c} />}
     </div>
   );
@@ -539,7 +491,7 @@ export function CommentView({ c, where, original }: { c: CommentItem; where: Whe
 function Reactions({ c }: { c: CommentItem }) {
   const api = useComments()!;
   const [pick, setPick] = useState(false);
-  const toggle = (content: string, on: boolean) => void api.write({ op: on ? 'react-remove' : 'react-add', subjectId: c.id, content }, { title: on ? 'Remove reaction' : 'Add reaction', shown: '' });
+  const toggle = (content: string, on: boolean) => void api.act({ op: on ? 'react-remove' : 'react-add', subjectId: c.id, content }, { title: on ? 'Remove reaction' : 'Add reaction' });
   return (
     <div className="cm-reactions" role="group" aria-label="Reactions">
       {c.reactions
@@ -616,12 +568,12 @@ export function ThreadCard({ t, original }: { t: Thread; original?: readonly str
           </button>
         )}{' '}
         {t.canResolve && !t.resolved && (
-          <button type="button" onClick={() => void api.write({ op: 'resolve', threadId: t.id }, { title: 'Resolve conversation', shown: '' })}>
+          <button type="button" onClick={() => api.act({ op: 'resolve', threadId: t.id }, { title: 'Resolve conversation' })}>
             Resolve conversation
           </button>
         )}
         {t.canUnresolve && t.resolved && (
-          <button type="button" onClick={() => void api.write({ op: 'unresolve', threadId: t.id }, { title: 'Unresolve conversation', shown: '' })}>
+          <button type="button" onClick={() => api.act({ op: 'unresolve', threadId: t.id }, { title: 'Unresolve conversation' })}>
             Unresolve conversation
           </button>
         )}
@@ -643,6 +595,8 @@ export interface LineAnchor {
   canAdd: boolean;
   textOf: (side: 'LEFT' | 'RIGHT', n: number) => string | undefined;
 }
+
+export const NOT_IN_DIFF = 'GitHub only allows comments on lines in the diff.';
 
 const dragStart: { current: { side: 'LEFT' | 'RIGHT'; n: number; path: string } | null } = { current: null };
 
@@ -668,11 +622,24 @@ export const CmCell = memo(function CmCell({ a }: { a: LineAnchor }) {
           type="button"
           className="cm-glyph"
           aria-label={`Conversation: ${first.comments[0]!.author}, ${text}`}
-          title={`${first.comments[0]!.author}: ${first.comments[0]!.body.split('\n')[0]!.slice(0, 80)} (${text})`}
+          {...tipProps(`${first.comments[0]!.author}: ${first.comments[0]!.body.split('\n')[0]!.slice(0, 80)}`, { where: text, hint: 'Click to open the conversation' })}
           onClick={(e) => {
             const row = e.currentTarget.closest('.l')?.nextElementSibling;
             row?.querySelector<HTMLElement>('button, textarea')?.focus();
           }}
+        >
+          <CommentIcon filled />
+        </button>
+      )}
+      {!first && !a.canAdd && n !== null && (
+        <button
+          type="button"
+          className="cm-add cm-off"
+          tabIndex={-1}
+          aria-disabled="true"
+          aria-label={`Add comment (unavailable): ${NOT_IN_DIFF}`}
+          {...tipProps('Add comment', { text: NOT_IN_DIFF })}
+          onClick={() => api.announce(NOT_IN_DIFF)}
         >
           <CommentIcon />
         </button>
@@ -681,25 +648,25 @@ export const CmCell = memo(function CmCell({ a }: { a: LineAnchor }) {
         <button
           type="button"
           className="cm-add"
+          tabIndex={-1}
           data-n={n}
           data-side={side}
           data-path={path}
-          aria-label={`Add a comment on ${side === 'RIGHT' ? 'line' : 'old line'} ${n}`}
-          title="Add a comment (shift-click or drag to include more lines)"
+          aria-label="Add comment"
+          {...tipProps('Add comment', { hint: 'Shift-click or drag to include more lines' })}
           onMouseDown={(e) => {
             if (e.button === 0) dragStart.current = { side, n, path };
           }}
           onClick={open}
-          onMouseUp={(e) => {
-            const s = dragStart.current;
+          onMouseUp={() => {
+            // The pointer was pressed on another "+" of the same file and side and released on this one: that is a range.
+            const st = dragStart.current;
             dragStart.current = null;
-            if (!s) return;
-            const end = document.elementFromPoint(e.clientX, e.clientY)?.closest('.l')?.querySelector<HTMLElement>('.cm-add');
-            if (!end || end === e.currentTarget || end.dataset['side'] !== s.side || end.dataset['path'] !== s.path) return;
-            api.openComposer(targetFor(a, s.path, extendRange({ side: s.side, n: s.n }, { side: s.side, n: Number(end.dataset['n']) }, true)));
+            if (!st || st.side !== side || st.path !== path || st.n === n) return;
+            api.openComposer(targetFor(a, st.path, extendRange({ side: st.side, n: st.n }, { side, n }, true)));
           }}
         >
-          +
+          <CommentIcon />
         </button>
       )}
     </span>
@@ -779,5 +746,42 @@ export function OutdatedGroup({ paths }: { paths: readonly (string | null | unde
         <ThreadCard key={t.id} t={t} />
       ))}
     </details>
+  );
+}
+
+/** The text of lines on screen, for a suggestion made from a selection. */
+function linesOnScreen(side: 'head' | 'base', from: number, to: number): string[] {
+  const out: string[] = [];
+  for (let n = from; n <= to; n++) {
+    const cell = document.querySelector(`.gut-btn[data-n="${n}"][data-side="${side}"]`);
+    const code = cell?.closest('.l')?.querySelector('.code');
+    if (!code) return [];
+    out.push(code.textContent ?? '');
+  }
+  return out;
+}
+
+/** "Comment" in the toolbar of selected lines (next to Mark reviewed and Bookmark): the same side and line meaning as the "+". */
+export function CommentLinesButton({ file, from, to }: { file: CodeFile; from: number; to: number }) {
+  const api = useComments();
+  const info = useContext(ExpandContext);
+  if (!api || !info) return null;
+  const side = file.side === 'head' ? 'RIGHT' : 'LEFT';
+  const own = !file.repo || file.repo.toLowerCase() === `${info.storyRef.owner}/${info.storyRef.repo}`.toLowerCase();
+  const ok = own && inDiff(info.units, file.path, side, from) && inDiff(info.units, file.path, side, to);
+  const what = from === to ? `line ${from}` : `lines ${from}-${to}`;
+  return (
+    <button
+      type="button"
+      className="cm-sel-btn"
+      aria-disabled={!ok}
+      title={ok ? `Comment on ${what}` : NOT_IN_DIFF}
+      onClick={() => {
+        if (!ok) return api.announce(NOT_IN_DIFF);
+        api.openComposer({ paths: [file.path], path: file.path, side, from, to, original: linesOnScreen(file.side, from, to) });
+      }}
+    >
+      <CommentIcon size={14} /> Comment on {what}
+    </button>
   );
 }

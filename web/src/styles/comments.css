@@ -42,16 +42,72 @@
 }
 
 .cm-add {
-  color: #fff;
-  background: var(--comment-mark);
-  font: 700 14px/1 system-ui, sans-serif;
+  color: var(--comment-mark);
+  background: none;
   inset: 3px 4px;
   opacity: 0;
 }
 
-.l:hover .cm-add,
-.cm-add:focus-visible {
+.l:hover .cm-add {
+  opacity: 0.5;
+}
+
+.l .cm-add:hover,
+.l .cm-add:focus-visible {
   opacity: 1;
+}
+
+/* No hover on touch: the "+" stays faintly visible. */
+@media (hover: none) {
+  .cm-add {
+    opacity: 0.45;
+  }
+}
+
+.cm-add.cm-off {
+  color: var(--mut);
+  cursor: not-allowed;
+}
+
+.l:hover .cm-add.cm-off {
+  opacity: 0.35;
+}
+
+.l .cm-add.cm-off:hover,
+.l .cm-add.cm-off:focus-visible {
+  opacity: 0.8;
+}
+
+.cm-sel-btn[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cm-posting,
+.cm-toast {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 120;
+  max-width: min(480px, calc(100vw - 24px));
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.3);
+  font-size: 13px;
+}
+
+.cm-toast {
+  border-color: #b42318;
+}
+
+.cm-delete-ask {
+  margin: 4px 0;
+  padding: 4px 8px;
+  border: 1px solid #b42318;
+  border-radius: 6px;
 }
 
 .cm-glyph:hover,
@@ -377,35 +433,6 @@
 .cm-dialog h2 {
   margin: 0 0 8px;
   font-size: 16px;
-}
-
-.cm-target {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 2px 12px;
-  margin: 0 0 8px;
-}
-
-.cm-target dt {
-  color: var(--mut);
-}
-
-.cm-target dd {
-  margin: 0;
-  font-weight: 600;
-}
-
-.cm-exact {
-  margin: 0 0 8px;
-  padding: 6px 8px;
-  max-height: 30vh;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--fg) 5%, var(--bg));
-  font: 12px/1.45 var(--mono);
 }
 
 .cm-events {

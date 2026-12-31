@@ -19,11 +19,13 @@ import { setJumpNote } from '../lib/jumpNote';
 import type { Reveal } from '../lib/expand';
 import { ExpandContext, type ExpandInfo } from './context';
 import { Header } from './Header';
+import { GutterTips } from './GutterTips';
 import { PrStats } from './PrStats';
 import { CommentsProvider } from './Comments';
 import { ConversationSection } from './CommentsPanel';
 import { Help } from './Help';
-import { RangesProvider } from './Ranges';
+import { RangesProvider, useRangesStore } from './Ranges';
+import { changedOf, clearOps, coveredUnits, unitFiles } from '../lib/coverage';
 import { MarkersContext, type MarkersInfo } from './Markers';
 import { buildMarkers } from '../lib/markers';
 import type { CodeFile } from '../lib/ranges';
@@ -52,8 +54,25 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
   const tours = story.tours ?? NO_TOURS;
   const total = model.units.length;
 
-  const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set(story.reviewed));
-  const reviewedRef = useRef(reviewed);
+  // `explicit` is what the server holds (hunk marks). `reviewed` adds the hunks whose changed lines are all covered by marked ranges.
+  const [explicit, setReviewed] = useState<ReadonlySet<string>>(() => new Set(story.reviewed));
+  const reviewedRef = useRef(explicit);
+  const routeKey = useMemo(() => JSON.stringify(route), [route]);
+  const ranges = useRangesStore(storyRef, story.reviewedRanges, routeKey);
+  const changed = useMemo(() => changedOf(model.units), [model]);
+  const covered = useMemo(() => coveredUnits(model.units, changed, ranges.state.spansOf), [model, changed, ranges.state]);
+  const effective = useRef<ReadonlySet<string>>(explicit);
+  const coveredRef = useRef(covered);
+  coveredRef.current = covered;
+  const reviewed = useMemo<ReadonlySet<string>>(() => {
+    const all = new Set(explicit);
+    for (const id of covered) all.add(id);
+    const prev = effective.current;
+    // Keep the same set while nothing changed, so a selection change does not redraw every card.
+    if (prev.size === all.size && [...all].every((id) => prev.has(id))) return prev;
+    return all;
+  }, [explicit, covered]);
+  effective.current = reviewed;
   const [stale, setStale] = useState(story.stale);
   const [errors, setErrors] = useState<{ id: number; message: string }[]>([]);
   const errorId = useRef(0);
@@ -232,6 +251,21 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
         return next;
       });
 
+      // Un-reviewing a hunk that is reviewed by its lines clears those marked lines too.
+      if (!to) {
+        for (const id of ids) {
+          const unit = model.units.find((u) => u.id === id);
+          const ch = changed.get(id);
+          if (!unit || !ch || !coveredRef.current.has(id)) continue;
+          const f = unitFiles(unit);
+          for (const o of clearOps(ch)) {
+            void ranges.actions.mark(o.side === 'head' ? f.head : f.base, 'unmark', o.from, o.to).then((e) => {
+              if (e) pushError(`Could not save that change, so it was undone. ${e.message}`);
+            });
+          }
+        }
+      }
+
       inFlight.current++;
       queue.current = queue.current.then(async () => {
         const r = await postReview(storyRef, scope, key, to);
@@ -256,7 +290,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
         pushError(`Could not save that change, so it was undone. ${describeError(r.error)}`);
       });
     },
-    [model, storyRef, defaultExpanded, pushError],
+    [model, storyRef, defaultExpanded, pushError, changed, ranges.actions],
   );
 
   const toggleExpand = useCallback(
@@ -484,7 +518,6 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
     () => ({ show: showMarkers, index: markerIndex, storyRef, prRepo: `${story.pr.owner}/${story.pr.repo}`.toLowerCase(), active: route.kind === 'trail' && activeTour ? { tourId: activeTour.id, step: route.step } : null }),
     [showMarkers, markerIndex, storyRef, story.pr.owner, story.pr.repo, route, activeTour],
   );
-  const routeKey = useMemo(() => JSON.stringify(route), [route]);
   const stepText = trailStep && activeTour ? stepLabel(trailStep, comments, groupTitles) : '';
   const inCode = target?.kind === 'diff' ? (diffAsFile ? !!target.anchor.startLine : !!highlight) : target?.kind === 'file' ? !!target.anchor.startLine : false;
   const bannerWanted = headerMode === 'inline' && route.kind === 'trail' && !!trailStep?.note && inCode;
@@ -571,9 +604,9 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
         const changeId = el?.dataset['change'];
         if (!el || !unitId || !changeId) return;
         if (command === 'toggle') return toggleExpand(changeId, unitId);
-        const to = !reviewedRef.current.has(unitId);
+        const to = !effective.current.has(unitId);
         const order = cards.map((c) => ({ key: c.dataset['card'] ?? '', unitId: c.dataset['unit'] ?? '' }));
-        const next = to ? nextUnreviewed(order, focusKey ?? '', reviewedRef.current) : null;
+        const next = to ? nextUnreviewed(order, focusKey ?? '', effective.current) : null;
         mark('hunk', unitId, to);
         if (next) {
           const target = cards.find((c) => c.dataset['card'] === next);
@@ -622,7 +655,8 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
     <ActionsContext.Provider value={actions}>
       <MarkersContext.Provider value={markersInfo}>
       <BookmarksProvider storyRef={storyRef} initial={story.bookmarks} onJump={goBookmark}>
-      <RangesProvider storyRef={storyRef} initial={story.reviewedRanges} resetKey={routeKey}>
+      <RangesProvider store={ranges}>
+      <GutterTips />
       <Header
         ref={headerRef}
         story={story}

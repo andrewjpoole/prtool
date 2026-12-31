@@ -308,7 +308,7 @@ test.describe('accessibility and looks', () => {
     const row = card.locator('.l', { has: page.locator('.bm-glyph') });
     await expect(row.locator('.rhm')).toBeVisible();
     await expect(row.locator('.bm-glyph')).toBeVisible();
-    const sizes = await row.locator('svg.icn').evaluateAll((els) => els.map((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height]));
+    const sizes = await row.locator('svg.icn-hole, svg.icn-bm').evaluateAll((els) => els.map((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height]));
     expect(sizes).toEqual([[16, 16], [16, 16]]);
     const [hole, bm] = await Promise.all([row.locator('.rhm').boundingBox(), row.locator('.bm-glyph').boundingBox()]);
     expect(hole!.width).toBe(24);

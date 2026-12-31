@@ -33,6 +33,7 @@ function SubmitReview({ onClose }: { onClose: () => void }) {
   const [event, setEvent] = useState<'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES'>('COMMENT');
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     api.dirty('submit-review', body.trim() !== '');
@@ -43,9 +44,11 @@ function SubmitReview({ onClose }: { onClose: () => void }) {
   }, []);
   const submit = async () => {
     setBusy(true);
-    const ok = await api.write({ op: 'review-submit', event, ...(body.trim() ? { body } : {}) }, { title: 'Submit review', shown: body });
+    setFailure(null);
+    const r = await api.write({ op: 'review-submit', event, ...(body.trim() ? { body } : {}) }, { title: 'Submit review' });
     setBusy(false);
-    if (ok) onClose();
+    if (r.ok) onClose();
+    else setFailure(r.message);
   };
   const pending = api.doc?.pending?.comments ?? [];
   return (
@@ -71,6 +74,16 @@ function SubmitReview({ onClose }: { onClose: () => void }) {
           ))}
         </fieldset>
         <p className="muted">{pending.length === 0 ? 'No pending comments.' : `${pending.length} pending ${pending.length === 1 ? 'comment' : 'comments'} will be submitted with this review.`}</p>
+        {busy && (
+          <p className="muted" role="status">
+            Posting…
+          </p>
+        )}
+        {failure && (
+          <p role="alert" className="notice notice-error">
+            {failure} Nothing was posted.
+          </p>
+        )}
         <div className="cm-actions">
           <button type="button" className="primary" disabled={busy} onClick={() => void submit()}>
             Submit review
