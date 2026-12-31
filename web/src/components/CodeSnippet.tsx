@@ -8,6 +8,8 @@ import type { TokenLine } from '../lib/tokens';
 import type { StoryRef } from '../lib/types';
 import { BannerContext } from './context';
 import { Code } from './DiffView';
+import { MdBar, MdDoc, renderable, useMdPrefs } from './MarkdownView';
+import { isMarkdownPath } from '../lib/md/build';
 import { MarkerCell, MarkersContext } from './Markers';
 import { markersAt, viewKeyOfFile, type MarkerStop } from '../lib/markers';
 import { LineNo, RangeBar, useLineSelection, type LineSelectionApi } from './Ranges';
@@ -141,6 +143,7 @@ export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, on
   const failed = state.s === 'done' && state.result.kind !== 'ok';
   // The file's identity for range marks is the one the server reports with the lines.
   const rangeFile = useMemo<CodeFile | null>(() => (data && (data.side === 'head' || data.side === 'base') ? { path: data.path, side: data.side, repo: data.repo, sha: data.sha } : null), [data]);
+  const md = useMdPrefs();
   const mk = useContext(MarkersContext);
   const markKey = mk && rangeFile ? viewKeyOfFile(rangeFile, mk.prRepo) : null;
   const sel = useLineSelection(rangeFile, 'file', highlight?.from ?? data?.lines[0]?.n ?? null);
@@ -198,8 +201,20 @@ export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, on
   const above = f.lines.length > 0 ? (f.lines[0]?.n ?? 1) - 1 : 0;
   const lastShown = f.lines.length > 0 ? (f.lines[f.lines.length - 1]?.n ?? 0) : 0;
   const below = f.totalLines - lastShown;
+  // Markdown: rendered by default. A link to lines (a rabbit-hole stop) stays raw, so its marked lines work.
+  const isMd = isMarkdownPath(f.path);
+  const text = isMd && md.view === 'rendered' && !highlight ? f.lines.map((l) => l.text).join('\n') : '';
+  if (isMd && md.view === 'rendered' && !highlight && !f.truncated && f.lines.length > 0 && renderable(text, f.lines.length)) {
+    return (
+      <div className="snippet">
+        <MdBar diff={false} />
+        <MdDoc text={text} />
+      </div>
+    );
+  }
   return (
     <div className="snippet">
+      {isMd && <MdBar diff={false} note={highlight ? 'Showing raw: this link points at lines.' : md.view === 'rendered' ? 'Too large to render: showing raw.' : undefined} />}
       {f.lines.length === 0 ? (
         <p className="muted">This file is empty.</p>
       ) : (

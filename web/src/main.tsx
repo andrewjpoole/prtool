@@ -10,6 +10,7 @@ import './styles/tokens.css';
 import './styles/overlay.css';
 import './styles/trail.css';
 import './styles/ranges.css';
+import './styles/md.css';
 
 const root = document.getElementById('root');
 if (root) {

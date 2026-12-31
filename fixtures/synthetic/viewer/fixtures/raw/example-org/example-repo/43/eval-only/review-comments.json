@@ -1,0 +1,27 @@
+[
+  {
+    "id": 1,
+    "pull_request_review_id": null,
+    "in_reply_to_id": null,
+    "user": {
+      "login": "synthetic-reviewer",
+      "type": null
+    },
+    "created_at": "2026-12-02T13:00:00Z",
+    "updated_at": null,
+    "path": "a.cs",
+    "commit_id": null,
+    "original_commit_id": null,
+    "diff_hunk": null,
+    "line": 1,
+    "original_line": null,
+    "start_line": null,
+    "original_start_line": null,
+    "side": null,
+    "start_side": null,
+    "position": null,
+    "original_position": null,
+    "subject_type": null,
+    "body": "CANARY-EVAL-ONLY-TEXT"
+  }
+]

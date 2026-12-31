@@ -1,0 +1,413 @@
+/* Rendered markdown and its change view. Changes are never colour alone: a gutter glyph, underline for added words,
+   strike-through for removed ones. */
+
+.md-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.md-seg {
+  display: inline-flex;
+}
+
+.md-seg button {
+  padding: 1px 8px;
+  border-radius: 0;
+  font-size: 12px;
+}
+
+.md-seg button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.md-seg button:last-child {
+  border-radius: 0 6px 6px 0;
+  border-left-width: 0;
+}
+
+.md-seg button[aria-pressed='true'] {
+  background: var(--acc);
+  color: var(--acc-fg);
+  border-color: var(--acc);
+}
+
+.md-stats {
+  font-weight: 600;
+}
+
+.md-rendered {
+  padding: 4px 12px 12px;
+  font-size: 14px;
+  line-height: 1.55;
+  --md-add: #1a7f37;
+  --md-add-bg: #dafbe1;
+  --md-del: #cf222e;
+  --md-del-bg: #ffebe9;
+  --md-chg-bg: #fff8c5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .md-rendered {
+    --md-add: #3fb950;
+    --md-add-bg: #12261e;
+    --md-del: #ff7b72;
+    --md-del-bg: #2d1517;
+    --md-chg-bg: #2a2410;
+  }
+}
+
+.md-rendered h1,
+.md-rendered h2,
+.md-rendered h3,
+.md-rendered h4 {
+  margin: 12px 0 6px;
+  line-height: 1.25;
+}
+
+.md-rendered h1 {
+  font-size: 1.6em;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 4px;
+}
+
+.md-rendered h2 {
+  font-size: 1.3em;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 3px;
+}
+
+.md-rendered p,
+.md-rendered ul,
+.md-rendered ol,
+.md-rendered blockquote,
+.md-rendered pre {
+  margin: 6px 0;
+}
+
+.md-rendered ul,
+.md-rendered ol {
+  padding-left: 24px;
+}
+
+.md-rendered blockquote {
+  padding: 0 12px;
+  border-left: 3px solid var(--line);
+  color: var(--mut);
+}
+
+.md-rendered code {
+  font: 12px var(--mono);
+  background: var(--rail);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.md-rendered pre.md-code {
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--rail);
+  font: 12px/1.45 var(--mono);
+  white-space: pre;
+}
+
+.md-rendered pre.md-code code {
+  padding: 0;
+  background: none;
+}
+
+.md-rendered .md-link {
+  color: var(--acc);
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
+.md-rendered .md-img {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  color: var(--mut);
+  font-size: 12px;
+}
+
+.md-rendered .md-rawhtml {
+  font: 12px var(--mono);
+  color: var(--mut);
+}
+
+.md-rendered .md-task {
+  font-size: 1.1em;
+}
+
+.md-rendered table {
+  border-collapse: collapse;
+  margin: 6px 0;
+}
+
+.md-rendered th,
+.md-rendered td {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.md-rendered th {
+  background: var(--rail);
+  text-align: left;
+}
+
+.md-rendered [data-align='right'] {
+  text-align: right;
+}
+
+.md-rendered [data-align='center'] {
+  text-align: center;
+}
+
+/* A whole document has no change column. */
+.md-doc .md-rm {
+  display: none;
+}
+
+/* ---------- changes ---------- */
+.md-rendered ins {
+  background: var(--md-add-bg);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--md-add);
+  text-underline-offset: 2px;
+}
+
+.md-rendered del {
+  background: var(--md-del-bg);
+  color: inherit;
+  text-decoration: line-through;
+  text-decoration-color: var(--md-del);
+}
+
+/* Spacing that changed is invisible once rendered: show it. */
+.md-rendered ins.md-ws,
+.md-rendered del.md-ws {
+  display: inline-block;
+  min-width: 0.6em;
+  outline: 1px dotted currentColor;
+}
+
+.md-rendered ins.md-ws::before,
+.md-rendered del.md-ws::before {
+  content: '·';
+  color: var(--mut);
+}
+
+.md-rendered .md-linkchg {
+  text-decoration: underline wavy var(--md-chg-bg);
+  outline: 2px solid var(--md-del);
+  outline-offset: 1px;
+}
+
+.md-row {
+  display: flex;
+  gap: 0;
+  border-radius: 4px;
+}
+
+.md-gutter {
+  flex: none;
+  width: 22px;
+  text-align: center;
+  font: 700 13px/1.55 var(--mono);
+  user-select: none;
+}
+
+.md-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.md-added {
+  background: color-mix(in srgb, var(--md-add-bg) 60%, transparent);
+  box-shadow: inset 3px 0 0 var(--md-add);
+}
+
+.md-added .md-glyph {
+  color: var(--md-add);
+}
+
+.md-removed {
+  background: color-mix(in srgb, var(--md-del-bg) 60%, transparent);
+  box-shadow: inset 3px 0 0 var(--md-del);
+}
+
+.md-removed .md-glyph {
+  color: var(--md-del);
+}
+
+.md-removed .md-body {
+  text-decoration: line-through;
+  text-decoration-color: var(--md-del);
+}
+
+.md-changed {
+  box-shadow: inset 3px 0 0 #bf8700;
+}
+
+.md-changed .md-glyph {
+  color: #9a6700;
+}
+
+.md-ws {
+  box-shadow: inset 3px 0 0 var(--mut);
+}
+
+.md-note {
+  display: inline-block;
+  margin: 2px 0;
+  padding: 0 8px;
+  border: 1px dotted var(--mut);
+  border-radius: 10px;
+  color: var(--mut);
+  font-size: 12px;
+}
+
+/* side by side: each row is two cells, so the blocks line up */
+.md-side .md-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.md-side .md-cell {
+  display: flex;
+  min-width: 0;
+}
+
+.md-side .md-heads .md-head {
+  font-weight: 700;
+  color: var(--mut);
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 2px 22px;
+}
+
+.md-side .md-spacer {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 50%, transparent) 6px 7px);
+}
+
+.md-side .md-row.md-added,
+.md-side .md-row.md-removed,
+.md-side .md-row.md-changed,
+.md-side .md-row.md-ws {
+  background: none;
+  box-shadow: none;
+}
+
+.md-side .md-added .md-new,
+.md-side .md-removed .md-old,
+.md-side .md-changed .md-cell:not(.md-spacer),
+.md-side .md-ws .md-cell {
+  border-radius: 4px;
+}
+
+.md-side .md-added .md-new {
+  background: color-mix(in srgb, var(--md-add-bg) 60%, transparent);
+  box-shadow: inset 3px 0 0 var(--md-add);
+}
+
+.md-side .md-removed .md-old {
+  background: color-mix(in srgb, var(--md-del-bg) 60%, transparent);
+  box-shadow: inset 3px 0 0 var(--md-del);
+}
+
+.md-side .md-changed .md-cell:not(.md-spacer) {
+  box-shadow: inset 3px 0 0 #bf8700;
+}
+
+.md-side .md-ws .md-cell {
+  box-shadow: inset 3px 0 0 var(--mut);
+}
+
+.md-side .md-removed .md-old .md-body {
+  text-decoration: line-through;
+  text-decoration-color: var(--md-del);
+}
+
+.md-side .md-removed .md-body {
+  text-decoration: none;
+}
+
+/* tables in a change view */
+.md-table .md-rm {
+  width: 22px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  text-align: center;
+  font: 700 13px var(--mono);
+}
+
+.md-table tr.md-added td:not(.md-rm),
+.md-table tr.md-added th:not(.md-rm) {
+  background: var(--md-add-bg);
+  box-shadow: none;
+}
+
+.md-table tr.md-removed td:not(.md-rm),
+.md-table tr.md-removed th:not(.md-rm) {
+  background: var(--md-del-bg);
+  text-decoration: line-through;
+  text-decoration-color: var(--md-del);
+}
+
+.md-table tr.md-added,
+.md-table tr.md-removed {
+  box-shadow: none;
+  background: none;
+}
+
+.md-table tr.md-added .md-glyph {
+  color: var(--md-add);
+}
+
+.md-table tr.md-removed .md-glyph {
+  color: var(--md-del);
+}
+
+.md-table td.md-cell-changed,
+.md-table th.md-cell-changed {
+  background: var(--md-chg-bg);
+}
+
+.md-table td.md-cell-added {
+  background: var(--md-add-bg);
+}
+
+.md-table td.md-cell-removed {
+  background: var(--md-del-bg);
+  text-decoration: line-through;
+}
+
+.md-table tr.md-gaprow td,
+.md-table tr.md-gaprow th {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 50%, transparent) 6px 7px);
+  /* the other side's text sets the height, but is not shown */
+  visibility: hidden;
+}
+
+.md-table tr.md-gaprow {
+  background: none;
+}
+
+.md-table td.md-gap,
+.md-table th.md-gap {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 50%, transparent) 6px 7px);
+}
+
+.md-table tr.md-ws,
+.md-table tr.md-changed {
+  box-shadow: none;
+}

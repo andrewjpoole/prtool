@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampWidth, initialCollapsed, parseFlag, parseHeaderMode, DEFAULT_HEADER, parseHl, parseOpenState, parseStopSet, DEFAULT_HL, parseWidth, railMax, RAIL_DEFAULT, serializeOpenState } from './prefs';
+import { clampWidth, initialCollapsed, parseFlag, parseMdLayout, parseMdView, parseHeaderMode, DEFAULT_HEADER, parseHl, parseOpenState, parseStopSet, DEFAULT_HL, parseWidth, railMax, RAIL_DEFAULT, serializeOpenState } from './prefs';
 
 describe('rail width', () => {
   it('caps at 60% of the viewport or 700px, never below 240', () => {
@@ -77,5 +77,16 @@ describe('highlight style and whole-file stops', () => {
     expect([...parseStopSet('rh1/7,rh2/0,bad,1x/2,rh1/99999,../x/1,rh1/7')].sort()).toEqual(['rh1/7', 'rh2/0']);
     expect(parseStopSet(null).size).toBe(0);
     expect(parseStopSet('x'.repeat(30_000)).size).toBe(0);
+  });
+});
+
+describe('markdown view preferences', () => {
+  it('default to rendered and side-by-side; only the exact other value changes them', () => {
+    expect(parseMdView(null)).toBe('rendered');
+    expect(parseMdView('raw')).toBe('raw');
+    for (const bad of ['', 'Raw', 'x', undefined]) expect(parseMdView(bad)).toBe('rendered');
+    expect(parseMdLayout(null)).toBe('side');
+    expect(parseMdLayout('inline')).toBe('inline');
+    for (const bad of ['', 'Inline', 'x', undefined]) expect(parseMdLayout(bad)).toBe('side');
   });
 });

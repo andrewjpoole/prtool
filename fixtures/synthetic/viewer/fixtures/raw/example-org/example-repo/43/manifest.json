@@ -1,0 +1,78 @@
+{
+  "snapshotFormatVersion": "1",
+  "prRef": {
+    "owner": "example-org",
+    "repo": "example-repo",
+    "number": 43,
+    "baseSha": "3333333333333333333333333333333333333333",
+    "headSha": "4444444444444444444444444444444444444444"
+  },
+  "diffSha256": "feb30b784a6915f4ebe170622494cc976adc8f8ecf7ce32bfd83382eabff3c0b",
+  "fetchedAt": "2026-12-09T12:00:00Z",
+  "toolVersion": "0.1.0",
+  "diffSource": {
+    "method": "gh-pr-diff"
+  },
+  "emailsDropped": true,
+  "firstReviewAt": "2026-12-02T13:00:00Z",
+  "bodyEditedAfterReview": null,
+  "issueCommentTimeline": [],
+  "files": [
+    {
+      "path": "author-visible/commits.json",
+      "partition": "author-visible",
+      "sha256": "4aea98ccd995e179fb2072303bd5eb9bb219c18ef005f5cce1528dc5857a701f"
+    },
+    {
+      "path": "author-visible/diff.patch",
+      "partition": "author-visible",
+      "sha256": "feb30b784a6915f4ebe170622494cc976adc8f8ecf7ce32bfd83382eabff3c0b"
+    },
+    {
+      "path": "author-visible/files/head/docs/guide.md",
+      "partition": "author-visible",
+      "sha256": "58f9a18775dbe9e7d78c16d35d90086573aaf10f6e20be8c1dd7f13a18e2b077"
+    },
+    {
+      "path": "author-visible/files/head/docs/pricing.md",
+      "partition": "author-visible",
+      "sha256": "9d238c77c39ad159333ebf2c2ed36c5e34ba50ba91e292cac3d955e4dbdbc8d1"
+    },
+    {
+      "path": "author-visible/files/head/docs/release-notes.md",
+      "partition": "author-visible",
+      "sha256": "2e0fb12bcc84b268fa84b540184ba6295b579b2791cff5966bf2c2b11d941ed3"
+    },
+    {
+      "path": "author-visible/pr.json",
+      "partition": "author-visible",
+      "sha256": "ffa4acffacc5c764f557bd712b520d7f1dd220e4ac9c12b4c92f594b68675b04"
+    },
+    {
+      "path": "eval-only/issue-comments.json",
+      "partition": "eval-only",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "path": "eval-only/post-review-commits.json",
+      "partition": "eval-only",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "path": "eval-only/pr-raw.json",
+      "partition": "eval-only",
+      "sha256": "e6af10e2a29fe22cd63baca73fc50f23a07dc617a44f52cd257179a9fd62658c"
+    },
+    {
+      "path": "eval-only/review-comments.json",
+      "partition": "eval-only",
+      "sha256": "f2becfdd37b11b87f81692f26e20fea2363cfbabf0b95722862027b732def7cb"
+    },
+    {
+      "path": "eval-only/reviews.json",
+      "partition": "eval-only",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    }
+  ],
+  "excludedFiles": []
+}

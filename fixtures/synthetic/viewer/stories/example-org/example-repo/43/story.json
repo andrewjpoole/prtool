@@ -1,0 +1,322 @@
+{
+  "$schema": "../prstory.v1.schema.json",
+  "schemaVersion": "1.1",
+  "prRef": {
+    "owner": "example-org",
+    "repo": "example-repo",
+    "number": 43,
+    "baseSha": "3333333333333333333333333333333333333333",
+    "headSha": "4444444444444444444444444444444444444444"
+  },
+  "diffFingerprint": "dfp1-453fc2b9763470e44d990a8ec051c4beaf093256bee8f4bd87500b5d3a53878c",
+  "producer": {
+    "kind": "retroAuthor",
+    "model": "example-model",
+    "promptVersion": "retro-author/0.1.0"
+  },
+  "generatedAt": "2026-12-09T12:00:00Z",
+  "changes": [
+    {
+      "id": "c1",
+      "hunkRef": "h1-7e74760300578e63",
+      "selection": [
+        {
+          "side": "base",
+          "startLine": 5,
+          "endLine": 5
+        },
+        {
+          "side": "base",
+          "startLine": 7,
+          "endLine": 7
+        },
+        {
+          "side": "head",
+          "startLine": 5,
+          "endLine": 5
+        },
+        {
+          "side": "head",
+          "startLine": 7,
+          "endLine": 7
+        }
+      ],
+      "kind": "modify",
+      "class": "supporting",
+      "tags": [
+        "docs"
+      ],
+      "reason": "Heading and paragraph wording edited.",
+      "anchor": {
+        "path": "docs/guide.md",
+        "side": "head",
+        "startLine": 2,
+        "endLine": 10
+      }
+    },
+    {
+      "id": "c2",
+      "hunkRef": "h1-076401736379c427",
+      "selection": [
+        {
+          "side": "base",
+          "startLine": 21,
+          "endLine": 21
+        },
+        {
+          "side": "head",
+          "startLine": 21,
+          "endLine": 21
+        }
+      ],
+      "kind": "modify",
+      "class": "trivial",
+      "tags": [
+        "docs"
+      ],
+      "reason": "Whitespace only: a double space became a single space.",
+      "anchor": {
+        "path": "docs/guide.md",
+        "side": "head",
+        "startLine": 18,
+        "endLine": 24
+      }
+    },
+    {
+      "id": "c3",
+      "hunkRef": "h1-b62ebf6d5d9591b9",
+      "selection": [
+        {
+          "side": "base",
+          "startLine": 38,
+          "endLine": 38
+        },
+        {
+          "side": "head",
+          "startLine": 38,
+          "endLine": 38
+        },
+        {
+          "side": "head",
+          "startLine": 40,
+          "endLine": 40
+        }
+      ],
+      "kind": "modify",
+      "class": "supporting",
+      "tags": [
+        "docs"
+      ],
+      "reason": "List changed: an item edited, an item added.",
+      "anchor": {
+        "path": "docs/guide.md",
+        "side": "head",
+        "startLine": 35,
+        "endLine": 43
+      }
+    },
+    {
+      "id": "c4",
+      "hunkRef": "h1-4981bbdd940200e8",
+      "selection": [
+        {
+          "side": "base",
+          "startLine": 54,
+          "endLine": 54
+        },
+        {
+          "side": "head",
+          "startLine": 55,
+          "endLine": 55
+        }
+      ],
+      "kind": "modify",
+      "class": "supporting",
+      "tags": [
+        "docs"
+      ],
+      "reason": "Code fence changed: the example passes a colour.",
+      "anchor": {
+        "path": "docs/guide.md",
+        "side": "head",
+        "startLine": 52,
+        "endLine": 58
+      }
+    },
+    {
+      "id": "c5",
+      "hunkRef": "h1-ef605dd60de4a93f",
+      "selection": [
+        {
+          "side": "base",
+          "startLine": 70,
+          "endLine": 72
+        },
+        {
+          "side": "head",
+          "startLine": 71,
+          "endLine": 71
+        }
+      ],
+      "kind": "modify",
+      "class": "supporting",
+      "tags": [
+        "docs"
+      ],
+      "reason": "The image was removed and a link now points at v2.",
+      "anchor": {
+        "path": "docs/guide.md",
+        "side": "head",
+        "startLine": 68,
+        "endLine": 73
+      }
+    },
+    {
+      "id": "c6",
+      "hunkRef": "h1-3503b09a3c293fac",
+      "selection": [
+        {
+          "side": "base",
+          "startLine": 1,
+          "endLine": 6
+        }
+      ],
+      "kind": "delete",
+      "class": "supporting",
+      "tags": [
+        "docs"
+      ],
+      "reason": "The old notes file is deleted.",
+      "anchor": {
+        "path": "docs/old-notes.md",
+        "side": "base",
+        "startLine": 1,
+        "endLine": 6
+      }
+    },
+    {
+      "id": "c7",
+      "hunkRef": "h1-02751cd7e7537cf1",
+      "selection": [
+        {
+          "side": "base",
+          "startLine": 8,
+          "endLine": 9
+        },
+        {
+          "side": "head",
+          "startLine": 8,
+          "endLine": 9
+        }
+      ],
+      "kind": "modify",
+      "class": "supporting",
+      "tags": [
+        "docs"
+      ],
+      "reason": "Pricing table: a cell changed, a row removed, a row added.",
+      "anchor": {
+        "path": "docs/pricing.md",
+        "side": "head",
+        "startLine": 5,
+        "endLine": 12
+      }
+    },
+    {
+      "id": "c8",
+      "hunkRef": "h1-39dcbd6fb7375ab2",
+      "selection": [
+        {
+          "side": "base",
+          "startLine": 22,
+          "endLine": 22
+        },
+        {
+          "side": "base",
+          "startLine": 24,
+          "endLine": 27
+        },
+        {
+          "side": "head",
+          "startLine": 22,
+          "endLine": 22
+        },
+        {
+          "side": "head",
+          "startLine": 24,
+          "endLine": 27
+        }
+      ],
+      "kind": "modify",
+      "class": "supporting",
+      "tags": [
+        "docs"
+      ],
+      "reason": "A table removed and another table added.",
+      "anchor": {
+        "path": "docs/pricing.md",
+        "side": "head",
+        "startLine": 19,
+        "endLine": 30
+      }
+    },
+    {
+      "id": "c9",
+      "hunkRef": "h1-e0bc4f57a3b4ca9a",
+      "selection": [
+        {
+          "side": "head",
+          "startLine": 1,
+          "endLine": 21
+        }
+      ],
+      "kind": "add",
+      "class": "supporting",
+      "tags": [
+        "docs"
+      ],
+      "reason": "New release notes with a list, table, code, image and link.",
+      "anchor": {
+        "path": "docs/release-notes.md",
+        "side": "head",
+        "startLine": 1,
+        "endLine": 21
+      }
+    }
+  ],
+  "groups": [
+    {
+      "id": "g1",
+      "title": "Guide edits",
+      "order": 0,
+      "changeIds": [
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5"
+      ]
+    },
+    {
+      "id": "g2",
+      "title": "Pricing tables",
+      "order": 1,
+      "changeIds": [
+        "c7",
+        "c8"
+      ]
+    },
+    {
+      "id": "g3",
+      "title": "Release notes",
+      "order": 2,
+      "changeIds": [
+        "c9",
+        "c6"
+      ]
+    }
+  ],
+  "ungroupedChangeIds": [],
+  "comments": [],
+  "tours": []
+}

@@ -1,0 +1,127 @@
+diff --git a/docs/guide.md b/docs/guide.md
+index 1e0ce65..3de3dd5 100644
+--- a/docs/guide.md
++++ b/docs/guide.md
+@@ -2,9 +2,9 @@
+ 
+ Widgets are small, **named** things that you create through the service.
+ 
+-## Getting started
++## Quick start
+ 
+-Install the package and call `Create` with a name. It returns a widget.
++Install the package and call `Create` with a name. It returns a ready-to-use widget.
+ 
+ Setup note 1: this line stays the same in the change.
+ Setup note 2: this line stays the same in the change.
+@@ -18,7 +18,7 @@ Setup note 9: this line stays the same in the change.
+ 
+ ## Naming rules
+ 
+-Names must not be blank.  They are trimmed before use.
++Names must not be blank. They are trimmed before use.
+ 
+ Naming note 1: this line stays the same in the change.
+ Naming note 2: this line stays the same in the change.
+@@ -35,8 +35,9 @@ Naming note 9: this line stays the same in the change.
+ You can set these options:
+ 
+ - colour: the default colour
+-- size: small or large
++- size: small, medium or large
+ - label: shown under the widget
++- tags: free-form labels
+ 
+ Options note 1: this line stays the same in the change.
+ Options note 2: this line stays the same in the change.
+@@ -51,7 +52,7 @@ Options note 9: this line stays the same in the change.
+ ## Example
+ 
+ ```csharp
+-var widget = service.Create("sprocket");
++var widget = service.Create("sprocket", Colour.Teal);
+ Console.WriteLine(widget.Colour);
+ ```
+ 
+@@ -67,8 +68,6 @@ Example note 9: this line stays the same in the change.
+ 
+ ## More
+ 
+-![Architecture diagram](https://img.example.org/architecture.png)
+-
+-See the [design notes](https://docs.example.org/design/v1) for the background.
++See the [design notes](https://docs.example.org/design/v2) for the background.
+ 
+ The end.
+diff --git a/docs/old-notes.md b/docs/old-notes.md
+deleted file mode 100644
+index efa395a..0000000
+--- a/docs/old-notes.md
++++ /dev/null
+@@ -1,6 +0,0 @@
+-# Old notes
+-
+-These notes are obsolete.
+-
+-- first
+-- second
+diff --git a/docs/pricing.md b/docs/pricing.md
+index d9d8002..451e4ca 100644
+--- a/docs/pricing.md
++++ b/docs/pricing.md
+@@ -5,8 +5,8 @@ Our plans, by size.
+ | Plan | Price | Seats | Support |
+ |------|------:|------:|---------|
+ | Free | 0 | 1 | Community |
+-| Pro | 12 | 5 | Email |
+-| Legacy | 9 | 3 | Email |
++| Pro | 14 | 5 | Email |
++| Team | 25 | 20 | Chat |
+ | Business | 40 | 50 | Phone |
+ 
+ Plans note 1: this line stays the same in the change.
+@@ -19,12 +19,12 @@ Plans note 7: this line stays the same in the change.
+ Plans note 8: this line stays the same in the change.
+ Plans note 9: this line stays the same in the change.
+ 
+-## Deprecated limits
++## Add-ons
+ 
+-| Limit | Value |
+-|-------|-------|
+-| Widgets | 10 |
+-| Requests | 100 |
++| Add-on | Price |
++|--------|------:|
++| Extra seats | 2 |
++| Priority support | 15 |
+ 
+ Limits note 1: this line stays the same in the change.
+ Limits note 2: this line stays the same in the change.
+diff --git a/docs/release-notes.md b/docs/release-notes.md
+new file mode 100644
+index 0000000..132d9f8
+--- /dev/null
++++ b/docs/release-notes.md
+@@ -0,0 +1,21 @@
++# Release notes
++
++## 1.2.0
++
++- **Added** tags on widgets
++- ~~Removed~~ the old colour list
++- [x] Docs updated
++- [ ] Blog post
++
++| Area | Change |
++|------|--------|
++| API | New `tags` field |
++| UI | Rendered markdown |
++
++```json
++{ "tags": ["a", "b"] }
++```
++
++![Screenshot](https://img.example.org/shot.png)
++
++Read the [changelog](https://docs.example.org/changelog).

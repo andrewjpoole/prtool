@@ -139,3 +139,20 @@ export function writeWholeStops(set: ReadonlySet<string>): void {
     /* storage unavailable: the choice lasts for this page only */
   }
 }
+
+/* ---------- rendered markdown ---------- */
+
+export const KEY_MD_VIEW = 'prtool.md.view';
+export const KEY_MD_LAYOUT = 'prtool.md.layout';
+export type MdView = 'raw' | 'rendered';
+export type MdLayout = 'side' | 'inline';
+
+/** Rendered unless the reader chose raw; anything unknown is the default. */
+export function parseMdView(raw: string | null | undefined): MdView {
+  return raw === 'raw' ? 'raw' : 'rendered';
+}
+
+/** Side-by-side unless the reader chose inline. */
+export function parseMdLayout(raw: string | null | undefined): MdLayout {
+  return raw === 'inline' ? 'inline' : 'side';
+}

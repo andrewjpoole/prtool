@@ -7,6 +7,8 @@ import { plainLine, segmentClass, segmentVars, type TokenLine } from '../lib/tok
 import type { Unit } from '../lib/types';
 import { BannerContext, HighlightContext } from './context';
 import { StopBanner } from './StopBanner';
+import { isMarkdownPath } from '../lib/md/build';
+import { MdHunk } from './MarkdownView';
 import { LineNo, RangeBar, useLineSelection } from './Ranges';
 import { MarkerCell, MarkersContext } from './Markers';
 import { markersAt, viewKey } from '../lib/markers';
@@ -166,5 +168,6 @@ const Hunk = memo(function Hunk({ unit, scope }: { unit: Unit; scope: string }) 
 
 /** `scope` names the card, so a hunk that sits in two cards keeps one selection per card. */
 export function DiffView({ unit, scope }: { unit: Unit; scope: string }) {
+  if (unit.unit === 'hunk' && isMarkdownPath(unit.newPath ?? unit.oldPath ?? unit.path)) return <MdHunk unit={unit} raw={<Hunk unit={unit} scope={scope} />} />;
   return unit.unit === 'hunk' ? <Hunk unit={unit} scope={scope} /> : <HeaderText text={unit.text} />;
 }
