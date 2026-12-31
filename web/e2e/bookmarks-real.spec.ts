@@ -40,7 +40,7 @@ test('add, edit and remove a bookmark end to end; kept after reload; listed on t
   const ed = page.getByRole('dialog', { name: 'Edit bookmark' });
   await expect(ed.getByLabel('Label')).toHaveValue('src/Widgets/Widget.cs:3-5');
   await ed.getByLabel('Label').fill('Constructor');
-  await ed.getByLabel('Note').fill('Look at the guard');
+  await ed.getByLabel('Text (shown in the list, optional)').fill('Look at the guard');
   await ed.getByLabel('Label').press('Enter');
   await expect(ed).toHaveCount(0);
 

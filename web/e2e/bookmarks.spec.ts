@@ -107,7 +107,7 @@ test.describe('bookmarks of lines', () => {
     await expect(glyph(page, 4)).toHaveCount(0);
     // Edit: Enter in the label saves, and closes.
     await editor(page).getByLabel('Label').fill('Widget guard');
-    await editor(page).getByLabel('Note').fill('Why is this null?');
+    await editor(page).getByLabel('Text (shown in the list, optional)').fill('Why is this null?');
     await editor(page).getByLabel('Label').press('Enter');
     await expect(editor(page)).toHaveCount(0);
     expect(m.posts.at(-1)).toEqual({ op: 'update', id: 'b1', label: 'Widget guard', note: 'Why is this null?' });
@@ -127,7 +127,7 @@ test.describe('bookmarks of lines', () => {
     await glyph(page, 6).press('Enter');
     await expect(editor(page)).toBeVisible();
     await expect(editor(page).getByLabel('Label')).toHaveValue('Seeded bookmark');
-    await expect(editor(page).getByLabel('Note')).toHaveValue('Check the null case\nsecond line');
+    await expect(editor(page).getByLabel('Text (shown in the list, optional)')).toHaveValue('Check the null case\nsecond line');
     await editor(page).getByLabel('Label').fill('changed but not saved');
     await page.keyboard.press('Escape');
     await expect(editor(page)).toHaveCount(0);
@@ -298,7 +298,7 @@ test.describe('accessibility and looks', () => {
     await g.click();
     await expect(editor(page)).toBeVisible();
     await expect(editor(page).getByLabel('Label')).toHaveAttribute('maxlength', '200');
-    await expect(editor(page).getByLabel('Note')).toHaveAttribute('maxlength', '2000');
+    await expect(editor(page).getByLabel('Text (shown in the list, optional)')).toHaveAttribute('maxlength', '2000');
   });
 
   test('a line with a bookmark and a rabbit hole shows both, same size, same centre, same cell width on every line', async ({ app: page }) => {
