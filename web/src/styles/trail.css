@@ -746,7 +746,7 @@ pre.cmd {
 .rhm-cell {
   position: relative;
   flex: none;
-  width: 22px;
+  width: 24px;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -762,9 +762,8 @@ pre.cmd {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1px;
   margin: 0;
-  padding: 0 0 0 5px;
+  padding: 0;
   border: 0;
   border-radius: 3px;
   background: none;
@@ -774,8 +773,12 @@ pre.cmd {
 }
 
 .rhm .rhm-n {
+  position: absolute;
+  top: 0;
+  right: 0;
   font-size: 9px;
-  padding: 0 2px;
+  line-height: 11px;
+  padding: 0 3px;
   border-radius: 6px;
   background: var(--trail-mark);
   color: var(--on-mark);
@@ -853,5 +856,5 @@ pre.cmd {
 /* The outline style's end markers sit after the marker cell. */
 [data-hl='D'] .l-hl-s::before,
 [data-hl='D'] .l-hl-e::after {
-  left: 25px;
+  left: 51px;
 }

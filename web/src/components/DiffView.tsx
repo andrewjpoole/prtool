@@ -149,8 +149,8 @@ const Hunk = memo(function Hunk({ unit, scope }: { unit: Unit; scope: string }) 
             <Fragment key={i}>
               {banner && i === marks.first && <StopBanner info={banner} />}
               <span className={`l l-${l.kind}${marks.m[i] ? ` l-hl${i === marks.first ? ' l-hl-s' : ''}${i === marks.last ? ' l-hl-e' : ''}` : ''}${selected ? ' l-sel' : ''}`}>
-                <BmCell marks={bothSides(bmAt(headFile, l.newNo), bmAt(baseFile, l.oldNo))} />
                 <MarkerCell stops={mk && mk.show ? (markersAt(mk.index, headKey, l.newNo) ?? markersAt(mk.index, baseKey, l.oldNo)) : undefined} />
+                <BmCell marks={bothSides(bmAt(headFile, l.newNo), bmAt(baseFile, l.oldNo))} />
                 {l.oldNo !== null ? (
                   <LineNo n={l.oldNo} side="base" reviewed={covers(baseSel.spans, l.oldNo)} selected={inSel(baseSel, l.oldNo)} tab={baseSel.tabLine === l.oldNo} onDown={baseSel.onDown} onEnter={baseSel.onEnter} onKey={baseSel.onKey} />
                 ) : (

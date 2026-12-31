@@ -1,3 +1,4 @@
+import { HoleIcon } from './Icons';
 import { BookmarksRail } from './Bookmarks';
 import type { ReactNode } from 'react';
 import { buildFileTree, CLASS_ORDER, CLASS_TITLES, groupOwnFiles, progressOf, type FileTreeDir, type GroupNode, type Model } from '../lib/model';
@@ -61,7 +62,7 @@ function Pip() {
   return (
     <>
       <span className="trail-pip" aria-hidden="true" title="Visited by the open rabbit hole">
-        ◆
+        <HoleIcon size={10} />
       </span>
       <span className="sr-only"> (visited by the open rabbit hole)</span>
     </>

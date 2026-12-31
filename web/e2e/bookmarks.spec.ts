@@ -292,12 +292,47 @@ test.describe('accessibility and looks', () => {
     const g = glyph(page, 6);
     await expect(g).toHaveJSProperty('tagName', 'BUTTON');
     await expect(g).toHaveAttribute('aria-label', /Bookmark: Seeded bookmark, lines 6-8\. Edit/);
-    await expect(g.locator('[aria-hidden="true"]')).toHaveText('★');
+    await expect(g.locator('svg.icn-bm[aria-hidden="true"]')).toHaveCount(1);
     await g.click();
     await expect(editor(page)).toBeVisible();
     await expect(editor(page).getByLabel('Label')).toHaveAttribute('maxlength', '200');
     await expect(editor(page).getByLabel('Note')).toHaveAttribute('maxlength', '2000');
   });
+
+  test('a line with a bookmark and a rabbit hole shows both, same size, same centre, same cell width on every line', async ({ app: page }) => {
+    await mock(page, [wire({ id: 'b-both', path: 'src/Widgets/WidgetService.cs', repo: null, sha: null, from: 12, to: 12, label: 'On the marker line', note: undefined as never })]);
+    await page.goto(STORY);
+    const card = page.getByRole('article').first();
+    const row = card.locator('.l', { has: page.locator('.bm-glyph') });
+    await expect(row.locator('.rhm')).toBeVisible();
+    await expect(row.locator('.bm-glyph')).toBeVisible();
+    const sizes = await row.locator('svg.icn').evaluateAll((els) => els.map((e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height]));
+    expect(sizes).toEqual([[16, 16], [16, 16]]);
+    const [hole, bm] = await Promise.all([row.locator('.rhm').boundingBox(), row.locator('.bm-glyph').boundingBox()]);
+    expect(hole!.width).toBe(24);
+    expect(bm!.width).toBe(24);
+    expect(Math.abs(hole!.y + hole!.height / 2 - (bm!.y + bm!.height / 2))).toBeLessThan(1);
+    expect(hole!.x + hole!.width).toBeLessThanOrEqual(bm!.x + 0.5);
+    // Every line has the same two cells, so the line numbers are in one column.
+    const xs = await card.locator('.gut-btn').evaluateAll((els) => [...new Set(els.map((e) => Math.round(e.getBoundingClientRect().x)))]);
+    expect(xs.length).toBeLessThanOrEqual(2);
+    // Different shapes, and both keep their names.
+    await expect(row.locator('svg.icn-hole')).toHaveCount(1);
+    await expect(row.locator('svg.icn-bm')).toHaveCount(1);
+    await expect(row.locator('.rhm')).toHaveAttribute('aria-label', /Rabbit hole/);
+    await expect(row.locator('.bm-glyph')).toHaveAttribute('aria-label', /Bookmark: On the marker line/);
+  });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`both markers on one line (${scheme})`, async ({ app: page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await mock(page, [wire({ id: 'b-both', path: 'src/Widgets/WidgetService.cs', repo: null, sha: null, from: 12, to: 12, label: 'On the marker line', note: undefined as never })]);
+      await page.goto(STORY);
+      const card = page.getByRole('article').first();
+      await expect(card.locator('.bm-glyph')).toBeVisible();
+      await card.locator('pre.diff').screenshot({ path: `test-results/bookmarks-both-${scheme}.png` });
+    });
+  }
 
   for (const scheme of ['light', 'dark'] as const) {
     test(`screenshots (${scheme})`, async ({ app: page }) => {

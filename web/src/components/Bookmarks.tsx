@@ -7,6 +7,7 @@ import {
 } from '../lib/bookmarks';
 import { navigate } from '../lib/nav';
 import type { StoryRef } from '../lib/types';
+import { BookmarkIcon } from './Icons';
 import { Link } from './Link';
 
 interface Api {
@@ -229,7 +230,7 @@ export const BmCell = memo(function BmCell({ marks }: { marks?: readonly Bookmar
           title={`${first.label}${first.note ? ` — ${noteSnippet(first.note)}` : ''}`}
           onClick={(e) => api.edit(first.id, e.currentTarget)}
         >
-          <span aria-hidden="true">★</span>
+          <BookmarkIcon />
         </button>
       )}
     </span>
@@ -250,7 +251,7 @@ export function BookmarkLinesButton({ file, from, to }: { file: BmFile & { side:
   const what = linesLabel(from, to);
   return (
     <button type="button" aria-pressed={have} className="bm-btn" onClick={(e) => api.toggle(file, from, to, e.currentTarget)}>
-      <span aria-hidden="true">{have ? '★' : '☆'}</span> {have ? `Bookmarked ${what}` : `Bookmark ${what}`}
+      <BookmarkIcon filled={have} size={14} /> {have ? `Bookmarked ${what}` : `Bookmark ${what}`}
     </button>
   );
 }
@@ -283,7 +284,7 @@ export function BookmarksRail({ open }: { open: { isOpen: (k: string, d: boolean
                   }}
                 >
                   <span className="bm-label">
-                    <span aria-hidden="true">★</span> {b.label}
+                    <BookmarkIcon size={12} /> {b.label}
                   </span>
                   <span className="bm-range muted">{rangeText(b.path, b.from, b.to)}{b.side === 'base' ? ' (old)' : ''}</span>
                   {b.note && <span className="bm-note muted">{noteSnippet(b.note)}</span>}
@@ -328,7 +329,7 @@ export function BookmarksPanel({ reload }: { reload: number }) {
             {p.bookmarks.map((b) => (
               <li key={b.id}>
                 <Link to={hrefOf(b, { owner: p.owner, repo: p.repo, number: p.number, file: b.story ?? 'story.json' })}>
-                  <span aria-hidden="true">★</span> {b.label}
+                  <BookmarkIcon size={12} /> {b.label}
                 </Link>{' '}
                 <span className="muted">{rangeText(b.path, b.from, b.to)}</span>
                 {b.note && <span className="muted"> — {noteSnippet(b.note)}</span>}

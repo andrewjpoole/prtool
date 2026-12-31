@@ -1,32 +1,47 @@
 /* Bookmarks: lines to come back to. The glyph is a star (a shape, not a colour), in its own fixed cell. */
 .bm-cell {
+  position: relative;
   flex: none;
-  display: inline-block;
-  width: 16px;
-  text-align: center;
+  width: 24px;
   user-select: none;
   -webkit-user-select: none;
 }
 
 .bm-glyph {
-  border: 0;
-  background: none;
+  --bm: #9a6700;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
   padding: 0;
-  line-height: 1;
-  font-size: 13px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--bm);
   cursor: pointer;
-  color: var(--bm, #9a6700);
-}
-
-.bm-glyph:hover,
-.bm-glyph:focus-visible {
-  transform: scale(1.2);
 }
 
 @media (prefers-color-scheme: dark) {
   .bm-glyph {
-    color: #e3b341;
+    --bm: #e3b341;
   }
+}
+
+.bm-glyph:hover,
+.bm-glyph:focus-visible {
+  background: color-mix(in srgb, var(--bm) 22%, transparent);
+}
+
+.bm-glyph:focus-visible {
+  outline: 2px solid var(--bm);
+  outline-offset: -2px;
+}
+
+.icn {
+  flex: none;
+  vertical-align: -2px;
 }
 
 .bm-btn[aria-pressed='true'] {

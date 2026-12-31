@@ -96,8 +96,8 @@ const SnippetLine = memo(function SnippetLine({
 }) {
   return (
     <span className={`l${cls}${selected ? ' l-sel' : ''}`} data-line={n}>
-      <BmCell marks={marks} />
       <MarkerCell stops={stops} />
+      <BmCell marks={marks} />
       <LineNo n={n} side={side} reviewed={reviewed} selected={selected} tab={tab} onDown={onDown} onEnter={onEnter} onKey={onKey} />
       <span className="mk" aria-hidden="true"></span>
       <Code tokens={tokens} code={text} />

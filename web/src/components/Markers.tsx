@@ -1,3 +1,4 @@
+import { HoleIcon } from './Icons';
 import { createPortal } from 'react-dom';
 import { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
 import { holesLabel, toursInFile, type MarkerIndex, type MarkerStop } from '../lib/markers';
@@ -80,7 +81,7 @@ function RhMarker({ stops }: { stops: readonly MarkerStop[] }) {
           if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
         }}
       >
-        <span aria-hidden="true">◆</span>
+        <HoleIcon />
         {many && <span className="rhm-n" aria-hidden="true">{stops.length}</span>}
       </button>
       {many &&
@@ -109,7 +110,7 @@ export function FileBadge({ path, repo }: { path: string | null | undefined; rep
   if (tours.length === 0) return null;
   return (
     <span className="badge rhm-badge" title={tours.map((t) => t.title).join('\n')}>
-      <span aria-hidden="true">◆ </span>
+      <HoleIcon size={12} />{' '}
       {holesLabel(tours.length)}
     </span>
   );
