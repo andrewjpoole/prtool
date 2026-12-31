@@ -9,6 +9,7 @@ prtool has no LLM client and never holds a GitHub token. Your approved host agen
 - **Fetch:** `prtool fetch owner/repo#n` snapshots a PR through `git` and the `gh` CLI. Only repositories on your local allowlist can be read.
 - **Story grouping:** related hunks in an ordered narrative across files, each class-tagged. `prtool validate` and `prtool coverage` enforce a versioned schema and 100% hunk coverage.
 - **Local viewer:** `prtool serve` on `127.0.0.1`, with a React app that has a story tree, diffs with syntax highlighting, and light and dark themes.
+- **PR stats:** a collapsible table at the top of the story showing changed lines per class (significant, supporting, trivial), files changed and share of the PR for each directory, with a depth setting, so you can see the split between `src/`, `tests/`, `docs/` and so on at a glance.
 - **Review marking:** mark hunks reviewed, or any range of lines in a file. Progress is saved locally and is never sent anywhere.
 - **Rendered markdown:** `.md` files show rendered, side by side or inline, with the changed words, whitespace and table cells highlighted. A switch gets you back to raw. The content is sanitised and images are never loaded.
 - **Rabbit holes:** agent-made trails through code, including files the PR did not change, with a way back up. `prtool rabbit-hole` and `prtool files` manage them.
