@@ -7,8 +7,28 @@
   -webkit-user-select: none;
 }
 
+/* One bookmark colour everywhere (gutter, button, tree list, landing list, editor): light #9a6700 is 5.3:1 on white, dark #e3b341 is 10:1 on the page.
+   Filled or outline is the on/off cue. The rabbit-hole icon does the same with --trail-mark (trail.css). */
+:root {
+  --bookmark-mark: #9a6700;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bookmark-mark: #e3b341;
+  }
+}
+
+.icn-bm {
+  color: var(--bookmark-mark);
+}
+
+.icn-hole {
+  color: var(--trail-mark);
+}
+
 .bm-glyph {
-  --bm: #9a6700;
+  --bm: var(--bookmark-mark);
   position: absolute;
   inset: 0;
   display: flex;
@@ -21,12 +41,6 @@
   background: none;
   color: var(--bm);
   cursor: pointer;
-}
-
-@media (prefers-color-scheme: dark) {
-  .bm-glyph {
-    --bm: #e3b341;
-  }
 }
 
 .bm-glyph:hover,
@@ -175,4 +189,19 @@
 .bm-pr ul {
   margin: 0;
   padding-left: 18px;
+}
+
+.inline-file {
+  margin: 8px 0 0;
+  border-top: 1px dashed var(--border, currentColor);
+  padding-top: 6px;
+}
+
+.inline-file-head {
+  margin: 0 0 6px;
+  font-size: 0.9em;
+}
+
+.jump-note {
+  margin: 8px 0;
 }

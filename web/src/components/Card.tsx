@@ -4,6 +4,7 @@ import { CLASS_ORDER, changeRank, shownPath } from '../lib/model';
 import type { Change, Unit } from '../lib/types';
 import { useActions } from './context';
 import { DiffView } from './DiffView';
+import { InlineFile } from './InlineFile';
 import { FileBadge } from './Markers';
 import { Markdown } from './Markdown';
 import { MarkButton } from './MarkButton';
@@ -88,6 +89,7 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
             </p>
           )}
           <DiffView unit={unit} scope={`card:${cardKey}`} />
+          <InlineFile unitId={unit.id} />
         </div>
       )}
     </article>

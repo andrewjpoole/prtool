@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { filePath, storyPath, type FileTarget } from '../lib/route';
+import { takeJumpNote } from '../lib/jumpNote';
 import { shortSha } from '../lib/trail';
 import type { StoryRef } from '../lib/types';
 import type { FileData } from '../lib/api';
@@ -24,6 +25,7 @@ interface Props {
 
 /** The standard file view: the whole file (any file the snapshot has), scrolled to the highlighted range if there is one. */
 export function FilePage({ storyRef, target, embedded = false, hl, onFile }: Props) {
+  const [arrivalNote] = useState(() => (embedded ? null : takeJumpNote()));
   const headingRef = useRef<HTMLHeadingElement>(null);
   const key = filePath(storyRef, target);
   useEffect(() => {
@@ -68,6 +70,11 @@ export function FilePage({ storyRef, target, embedded = false, hl, onFile }: Pro
             <code className="path">{target.path}</code>
           </h2>
         </>
+      )}
+      {arrivalNote && (
+        <p className="notice jump-note" role="status">
+          {arrivalNote}
+        </p>
       )}
       <p className="stop-meta">
         {embedded ? meta : metaRest}

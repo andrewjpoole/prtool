@@ -1,9 +1,10 @@
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { buildDiff, buildDoc, isMarkdownPath, MAX_RENDER_BYTES, MAX_RENDER_LINES, type DiffStats, type Layout } from '../lib/md/build';
 import { highlightFences } from '../lib/md/fences';
 import { parseHunk } from '../lib/hunk';
 import { KEY_MD_LAYOUT, KEY_MD_VIEW, parseMdLayout, parseMdView, readPref, writePref, type MdLayout, type MdView } from '../lib/prefs';
 import type { Unit } from '../lib/types';
+import { HighlightContext } from './context';
 
 /* ---------- the two switches (kept in this browser, shared by every markdown view) ---------- */
 
@@ -125,10 +126,12 @@ export function hunkTexts(text: string): { oldText: string; newText: string } {
 /** A hunk of a markdown file: Raw (the usual diff) or Rendered (blocks with the changes marked). */
 export function MdHunk({ unit, raw }: { unit: Unit; raw: ReactNode }) {
   const p = useMdPrefs();
+  // A bookmark jump into this hunk needs the lines: show Raw for now, without changing the saved choice.
+  const jumpHere = useContext(HighlightContext)?.unitId === unit.id;
   const [stats, setStats] = useState<DiffStats | null>(null);
   const { oldText, newText } = useMemo(() => hunkTexts(unit.text), [unit.text]);
   const ok = renderable(oldText) && renderable(newText);
-  if (p.view === 'raw') return <><MdBar diff />{raw}</>;
+  if (p.view === 'raw' || jumpHere) return <><MdBar diff note={jumpHere && p.view === 'rendered' ? 'Showing raw to show the bookmarked lines.' : undefined} />{raw}</>;
   if (!ok) return <><MdBar diff note="This change is too large to render (over 2000 lines): showing the raw diff." />{raw}</>;
   return (
     <>

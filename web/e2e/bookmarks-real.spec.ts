@@ -62,6 +62,7 @@ test('add, edit and remove a bookmark end to end; kept after reload; listed on t
   await expect(link).toBeVisible();
   await link.click();
   await expect(code.locator('.l-hl').first()).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'This file is not part of the diff.' })).toBeVisible();
 
   // Remove through the editor.
   await code.locator('.bm-glyph').first().click();

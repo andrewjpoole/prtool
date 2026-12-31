@@ -12,6 +12,10 @@ import { fileTargetOf, findUnitForAnchor, stepLabel, stopTarget, type StopTarget
 import type { Scope, StoryComment, StoryPayload, StoryRef, Tour } from '../lib/types';
 import { ActionsContext, BannerContext, HighlightContext, type Actions, type LineHighlight, type StopBannerInfo } from './context';
 import { BookmarksProvider } from './Bookmarks';
+import { InlineFileContext, type InlineFileInfo } from './InlineFile';
+import { resolveBookmark, jumpedText } from '../lib/bookmarkTarget';
+import { hrefOf, parseBookmarks, type Bookmark } from '../lib/bookmarks';
+import { setJumpNote } from '../lib/jumpNote';
 import { Header } from './Header';
 import { PrStats } from './PrStats';
 import { Help } from './Help';
@@ -298,6 +302,87 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
     [storyRef, hide, routeKind, doPending],
   );
 
+  /* ---------- bookmarks: jump to the lines in the normal story view ---------- */
+
+  const [jump, setJump] = useState<LineHighlight | null>(null);
+  const [inline, setInline] = useState<Omit<InlineFileInfo, 'storyRef' | 'close'> | null>(null);
+  const [announce, setAnnounce] = useState('');
+  const [jumpTick, setJumpTick] = useState(0);
+  const pendingJump = useRef<{ unitId: string; whole: boolean; from: number; side: 'head' | 'base' } | null>(null);
+  const jumpTimer = useRef<number | undefined>(undefined);
+  const goBookmark = useCallback(
+    (b: Bookmark) => {
+      const res = resolveBookmark(b, model.units, story.pr);
+      if (res.kind === 'page') {
+        setJumpNote('This file is not part of the diff.');
+        navigate(hrefOf(b, storyRef));
+        return;
+      }
+      // Whatever hides the card: the hide-reviewed filter, a collapsed card, another view or page.
+      const cid = model.changesByUnit.get(res.unitId)?.[0]?.id;
+      if (cid) setOverrides((m) => new Map(m).set(cid, true));
+      window.clearTimeout(jumpTimer.current);
+      if (res.kind === 'hunk') {
+        setInline(null);
+        setJump({ unitId: res.unitId, side: res.side, from: res.from, to: res.to });
+        jumpTimer.current = window.setTimeout(() => setJump(null), 6000);
+      } else {
+        setJump(null);
+        setInline({ unitId: res.unitId, path: b.path, side: b.side, repo: b.repo, sha: b.sha, from: b.from, to: b.to });
+      }
+      pendingJump.current = { unitId: res.unitId, whole: res.kind === 'whole', from: b.from, side: b.side };
+      setAnnounce(jumpedText(b.path, b.from, b.to));
+      if (routeKind !== 'story' || view !== 'story' || hide) navigate(`${storyPath(storyRef)}${buildQuery({ view: 'story', hide: false })}`);
+      setViewState({ view: 'story', hide: false });
+      setJumpTick((t) => t + 1);
+    },
+    [model, story.pr, storyRef, routeKind, view, hide],
+  );
+  const inlineInfo = useMemo<InlineFileInfo | null>(() => (inline ? { ...inline, storyRef, close: () => setInline(null) } : null), [inline, storyRef]);
+  useEffect(() => {
+    const p = pendingJump.current;
+    if (!p || routeKind !== 'story') return;
+    let frames = 0;
+    let dead = false;
+    const attempt = () => {
+      if (dead) return;
+      const card = cardElements().find((c) => c.dataset['unit'] === p.unitId);
+      const el = card ? (p.whole ? card.querySelector<HTMLElement>('.inline-file') : card.querySelector<HTMLElement>(`.gut-btn[data-n="${p.from}"][data-side="${p.side}"]`)) : null;
+      if (el) {
+        el.scrollIntoView({ block: p.whole ? 'start' : 'center' });
+        if (!p.whole) el.focus({ preventScroll: true });
+        // Cards skipped by content-visibility get their real height as they are passed: align again.
+        let again = 0;
+        const settle = () => {
+          if (dead || !el.isConnected) return;
+          el.scrollIntoView({ block: p.whole ? 'start' : 'center' });
+          if (++again < 3) requestAnimationFrame(settle);
+        };
+        requestAnimationFrame(settle);
+        pendingJump.current = null;
+        return;
+      }
+      if (++frames < 120) requestAnimationFrame(attempt);
+      else {
+        reveal(card ?? null);
+        pendingJump.current = null;
+      }
+    };
+    requestAnimationFrame(attempt);
+    return () => {
+      dead = true;
+    };
+  }, [jumpTick, routeKind, view, hide, reveal]);
+  // Opened from the landing page: ?bm=<id> names the bookmark to jump to.
+  const initialBm = useRef(new URLSearchParams(window.location.search).get('bm'));
+  useEffect(() => {
+    const id = initialBm.current;
+    if (!id || routeKind !== 'story') return;
+    initialBm.current = null;
+    const b = parseBookmarks(story.bookmarks).find((x) => x.id === id);
+    if (b) goBookmark(b);
+  }, [routeKind, story.bookmarks, goBookmark]);
+
   const scrollTo = useCallback(
     (id: string) => {
       const el = document.getElementById(id);
@@ -501,9 +586,10 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
   const tourRail = { storyRef, tours, currentTourId: route.kind === 'trail' ? route.tourId : null, activeTour: activeTour ?? null, open: railOpen };
 
   return (
+    <InlineFileContext.Provider value={inlineInfo}>
     <ActionsContext.Provider value={actions}>
       <MarkersContext.Provider value={markersInfo}>
-      <BookmarksProvider storyRef={storyRef} initial={story.bookmarks}>
+      <BookmarksProvider storyRef={storyRef} initial={story.bookmarks} onJump={goBookmark}>
       <RangesProvider storyRef={storyRef} initial={story.reviewedRanges} resetKey={routeKey}>
       <Header
         ref={headerRef}
@@ -581,7 +667,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
                 target={{ ...fileTargetOf(target.anchor), ...(target.anchor.startLine ? { from: target.anchor.startLine, to: target.anchor.endLine ?? target.anchor.startLine } : {}) }}
               />
             )}
-            <HighlightContext.Provider value={highlight}>
+            <HighlightContext.Provider value={jump ?? highlight}>
               {((route.kind === 'story' && view === 'story') || (trailStep && target?.kind !== 'file' && !diffAsFile)) && <StoryView {...viewProps} />}
               {route.kind === 'story' && view === 'files' && <FilesView {...viewProps} />}
               {route.kind === 'story' && view === 'cat' && <CategoryView {...viewProps} />}
@@ -590,10 +676,14 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
           {route.kind === 'file' && <FilePage storyRef={storyRef} target={route.target} hl={{ value: hlStyle, onChange: changeHl }} />}
         </main>
       </div>
+      <p className="sr-only" role="status" aria-live="polite">
+        {announce}
+      </p>
       {helpOpen && <Help onClose={() => setHelpOpen(false)} />}
       </RangesProvider>
       </BookmarksProvider>
       </MarkersContext.Provider>
     </ActionsContext.Provider>
+    </InlineFileContext.Provider>
   );
 }

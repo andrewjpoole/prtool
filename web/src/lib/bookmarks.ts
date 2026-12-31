@@ -1,5 +1,5 @@
 import type { FileTarget } from './route';
-import { filePath } from './route';
+import { filePath, storyPath } from './route';
 import type { StoryRef } from './types';
 
 /** A bookmark is a line or a range of lines in a file, for this reader only. */
@@ -94,6 +94,11 @@ export function fileTargetOf(b: Bookmark): FileTarget {
 /** The file view at the bookmarked lines, under the story file it was made in (or the one given). */
 export function hrefOf(b: Bookmark, ref: StoryRef): string {
   return filePath({ ...ref, file: b.story ?? ref.file }, fileTargetOf(b));
+}
+
+/** The story page that jumps to the bookmark (?bm=<id>): the lines in the normal diff or file view. */
+export function storyLinkOf(b: Bookmark, ref: StoryRef): string {
+  return `${storyPath({ ...ref, file: b.story ?? ref.file })}?bm=${encodeURIComponent(b.id)}`;
 }
 
 /** The first non-empty line of a note, cut, for a list. */

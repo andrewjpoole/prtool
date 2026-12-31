@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addBody, bookmarkOf, defaultLabel, findExact, hrefOf, indexBookmarks, linesLabel, noteSnippet, parseAll, parseBookmark, parseBookmarks, startingAt, withAdded, withPatched, withReplaced, withoutId, type Bookmark } from './bookmarks';
+import { addBody, bookmarkOf, defaultLabel, findExact, hrefOf, storyLinkOf, indexBookmarks, linesLabel, noteSnippet, parseAll, parseBookmark, parseBookmarks, startingAt, withAdded, withPatched, withReplaced, withoutId, type Bookmark } from './bookmarks';
 
 const ref = { owner: 'o', repo: 'r', number: 7, file: 'story.json' };
 const wire = (over: Record<string, unknown> = {}) => ({ id: 'b1', path: 'src/a.cs', side: 'head', repo: null, sha: null, from: 4, to: 9, label: 'l', createdAt: 't', ...over });
@@ -85,5 +85,11 @@ describe('optimistic list steps and requests', () => {
     expect(addBody({ path: 'a', side: 'head', repo: null, sha: null }, 3, 5, 'L', 'story.json')).toEqual({ op: 'add', bookmark: { path: 'a', side: 'head', repo: null, sha: null, from: 3, to: 5, label: 'L', story: 'story.json' } });
     expect(bookmarkOf({ bookmark: wire(), total: 1 })?.id).toBe('b1');
     expect(bookmarkOf({})).toBeNull();
+  });
+
+  it('storyLinkOf points at the story page with the bookmark id', () => {
+    const b = { id: 'b 1', path: 'a.cs', side: 'head' as const, repo: null, sha: null, from: 1, to: 1, label: 'x', story: 'other.json', createdAt: '' };
+    expect(storyLinkOf(b, { owner: 'o', repo: 'r', number: 3, file: 'story.json' })).toBe('/s/o/r/3/other.json?bm=b%201');
+    expect(storyLinkOf({ ...b, story: undefined }, { owner: 'o', repo: 'r', number: 3, file: 'story.json' })).toBe('/s/o/r/3/story.json?bm=b%201');
   });
 });

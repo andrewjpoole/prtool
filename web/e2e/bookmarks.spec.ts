@@ -184,7 +184,7 @@ test.describe('bookmarks of lines', () => {
 });
 
 test.describe('bookmark list in the tree', () => {
-  test('lists this PR, opens the file at the lines, removes, and remembers collapsed', async ({ app: page }) => {
+  test('lists this PR, opens a context file at the lines (with a note), removes, and remembers collapsed', async ({ app: page }) => {
     const m = await mock(page, [wire(), wire({ id: 'b-2', label: 'Old side', side: 'base', from: 2, to: 2, note: undefined as never })]);
     await page.goto(STORY);
     const section = page.locator('.rail-bookmarks');
@@ -200,6 +200,7 @@ test.describe('bookmark list in the tree', () => {
     await expect(page).toHaveURL(new RegExp(`/f/example-org/example-repo/42/rabbit-holes\\.json\\?path=src%2FWidgets%2FWidget\\.cs&side=head&lines=6-8&repo=example-org%2Fexample-repo&sha=${SHA}$`));
     await expect(code(page)).toBeVisible();
     await expect(code(page).locator('.l-hl').first()).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'This file is not part of the diff.' })).toBeVisible();
     await expect(glyph(page, 6)).toBeVisible();
     // Remove from the list, no confirmation.
     await page.goto(STORY);
@@ -223,7 +224,7 @@ test.describe('bookmark list in the tree', () => {
 });
 
 test.describe('landing page panel', () => {
-  test('lists bookmarks of every PR as links into the file view; hidden when there are none', async ({ app: page }) => {
+  test('lists bookmarks of every PR as links into the story view; hidden when there are none', async ({ app: page }) => {
     await mock(page);
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Stories' })).toBeVisible();
@@ -234,9 +235,10 @@ test.describe('landing page panel', () => {
     await expect(panel).toBeVisible();
     await expect(panel.getByRole('heading', { name: /example-org\/example-repo#42/ })).toBeVisible();
     const link = panel.getByRole('link', { name: /Seeded bookmark/ });
-    await expect(link).toHaveAttribute('href', `/f/example-org/example-repo/42/rabbit-holes.json?path=src%2FWidgets%2FWidget.cs&side=head&lines=6-8&repo=example-org%2Fexample-repo&sha=${SHA}`);
+    await expect(link).toHaveAttribute('href', '/s/example-org/example-repo/42/rabbit-holes.json?bm=b-seed');
     await expect(panel).toContainText(`${PATH}:6-8`);
     await link.click();
+    await expect(page).toHaveURL(/\/f\/example-org\/example-repo\/42\/rabbit-holes\.json\?path=src%2FWidgets%2FWidget\.cs/);
     await expect(code(page)).toBeVisible();
     expect(m.list).toHaveLength(1);
   });

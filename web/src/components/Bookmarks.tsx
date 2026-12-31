@@ -2,7 +2,7 @@ import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffec
 import { createPortal } from 'react-dom';
 import { describeBookmarkError, fetchAllBookmarks, postBookmarks } from '../lib/api';
 import {
-  addBody, bookmarkOf, defaultLabel, findExact, hrefOf, indexBookmarks, linesLabel, MAX_BOOKMARKS, MAX_LABEL, MAX_NOTE, noteSnippet, parseAll, parseBookmarks, rangeText, withAdded, withPatched, withReplaced, withoutId,
+  addBody, bookmarkOf, defaultLabel, findExact, indexBookmarks, linesLabel, MAX_BOOKMARKS, MAX_LABEL, MAX_NOTE, noteSnippet, parseAll, parseBookmarks, rangeText, storyLinkOf, withAdded, withPatched, withReplaced, withoutId,
   type BmFile, type Bookmark, type PrBookmarks,
 } from '../lib/bookmarks';
 import { navigate } from '../lib/nav';
@@ -18,6 +18,8 @@ interface Api {
   edit: (id: string, anchor: HTMLElement) => void;
   remove: (id: string) => void;
   storyRef: StoryRef;
+  /** Go to a bookmark in the story view: scroll to its lines in place (or open its file). */
+  go: (b: Bookmark) => void;
 }
 
 const Ctx = createContext<Api | null>(null);
@@ -29,7 +31,7 @@ export function useBookmarks(): Api | null {
 let tmpCounter = 0;
 
 /** This reader's bookmarks of the PR. Changes show at once and are put back if the server refuses them. */
-export function BookmarksProvider({ storyRef, initial, children }: { storyRef: StoryRef; initial: unknown; children: ReactNode }) {
+export function BookmarksProvider({ storyRef, initial, onJump, children }: { storyRef: StoryRef; initial: unknown; onJump?: (b: Bookmark) => void; children: ReactNode }) {
   const [list, setList] = useState<Bookmark[]>(() => parseBookmarks(initial));
   const listRef = useRef(list);
   listRef.current = list;
@@ -94,7 +96,7 @@ export function BookmarksProvider({ storyRef, initial, children }: { storyRef: S
   );
 
   const at = useMemo(() => indexBookmarks(list), [list]);
-  const api = useMemo<Api>(() => ({ list, at, toggle, edit: (id, anchor) => setEditing({ id, anchor }), remove, storyRef }), [list, at, toggle, remove, storyRef]);
+  const api = useMemo<Api>(() => ({ list, at, toggle, edit: (id, anchor) => setEditing({ id, anchor }), remove, storyRef, go: (b) => (onJump && (b.story ?? storyRef.file) === storyRef.file ? onJump(b) : navigate(storyLinkOf(b, storyRef))) }), [list, at, toggle, remove, storyRef, onJump]);
   const current = editing ? list.find((b) => b.id === editing.id) : undefined;
 
   return (
@@ -275,12 +277,12 @@ export function BookmarksRail({ open }: { open: { isOpen: (k: string, d: boolean
             {api.list.map((b) => (
               <li key={b.id} className="bm-item">
                 <a
-                  href={hrefOf(b, api.storyRef)}
+                  href={storyLinkOf(b, api.storyRef)}
                   className="bm-link"
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
                     e.preventDefault();
-                    navigate(hrefOf(b, api.storyRef));
+                    api.go(b);
                   }}
                 >
                   <span className="bm-label">
@@ -328,7 +330,7 @@ export function BookmarksPanel({ reload }: { reload: number }) {
           <ul>
             {p.bookmarks.map((b) => (
               <li key={b.id}>
-                <Link to={hrefOf(b, { owner: p.owner, repo: p.repo, number: p.number, file: b.story ?? 'story.json' })}>
+                <Link to={storyLinkOf(b, { owner: p.owner, repo: p.repo, number: p.number, file: b.story ?? 'story.json' })}>
                   <BookmarkIcon size={12} /> {b.label}
                 </Link>{' '}
                 <span className="muted">{rangeText(b.path, b.from, b.to)}</span>
