@@ -207,3 +207,20 @@
 .empty {
   margin: 8px 0;
 }
+
+.gh-btn {
+  flex: none;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 10px;
+  text-decoration: none;
+}
+
+.gh-btn:hover {
+  border-color: var(--acc);
+  text-decoration: underline;
+}

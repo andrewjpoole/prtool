@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import { githubPrUrl } from '../lib/github';
 import { percent } from '../lib/model';
 import type { StoryPayload } from '../lib/types';
 import { Link } from './Link';
@@ -23,6 +24,7 @@ export const Header = forwardRef<HTMLElement, Props>(function Header({ story, do
   const pct = percent(done, total);
   const complete = total > 0 && done === total;
   const { pr, producer } = story;
+  const ghUrl = githubPrUrl(pr.owner, pr.repo, pr.number);
   return (
     <header className="top" ref={ref}>
       <div className="top-row">
@@ -32,6 +34,11 @@ export const Header = forwardRef<HTMLElement, Props>(function Header({ story, do
             <Link to="/">← Stories</Link> · {pr.owner}/{pr.repo}#{pr.number} · {producer.kind} {producer.model} {producer.promptVersion}
           </div>
         </div>
+        {ghUrl && (
+          <a className="gh-btn" href={ghUrl} target="_blank" rel="noopener noreferrer" aria-label="Open in GitHub (opens in a new tab)">
+            Open in GitHub <span aria-hidden="true">↗</span>
+          </a>
+        )}
       </div>
       <div className="top-row progress-row">
         <div className="progress-text" role="status" aria-live="polite">
