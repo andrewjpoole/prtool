@@ -1,10 +1,13 @@
 import type { Bookmark } from './bookmarks';
+import { revealFor, type Reveal } from './expand';
 import type { Unit } from './types';
 
 export type Resolved =
   /** The lines are inside a hunk of the story: scroll to them in that card's diff. */
   | { kind: 'hunk'; unitId: string; side: 'head' | 'base'; from: number; to: number }
-  /** A file the PR changed, but these lines are outside every hunk: show the whole file inside that file's card. */
+  /** A modified file, lines outside every hunk: reveal them as context lines next to the nearest hunk, in place. */
+  | ({ kind: 'reveal'; side: 'head' | 'base'; from: number; to: number } & Reveal)
+  /** A touched file with no lines to reveal from (binary, rename only): show the whole file inside its card. */
   | { kind: 'whole'; unitId: string }
   /** A file the PR did not change, or another repository's: the whole-file page. */
   | { kind: 'page' };
@@ -22,6 +25,8 @@ export function resolveBookmark(b: Pick<Bookmark, 'path' | 'side' | 'repo' | 'fr
     const last = r.start + r.count - 1;
     if (b.from >= r.start && b.from <= last) return { kind: 'hunk', unitId: u.id, side: b.side, from: b.from, to: Math.min(b.to, last) };
   }
+  const rv = revealFor(b.side, b.from, b.to, ofFile);
+  if (rv) return { kind: 'reveal', side: b.side, from: b.from, to: b.to, ...rv };
   return { kind: 'whole', unitId: ofFile[0]!.id };
 }
 

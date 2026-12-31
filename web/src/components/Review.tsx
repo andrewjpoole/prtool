@@ -16,6 +16,8 @@ import { InlineFileContext, type InlineFileInfo } from './InlineFile';
 import { resolveBookmark, jumpedText } from '../lib/bookmarkTarget';
 import { hrefOf, parseBookmarks, type Bookmark } from '../lib/bookmarks';
 import { setJumpNote } from '../lib/jumpNote';
+import type { Reveal } from '../lib/expand';
+import { ExpandContext, type ExpandInfo } from './context';
 import { Header } from './Header';
 import { PrStats } from './PrStats';
 import { Help } from './Help';
@@ -307,6 +309,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
   const [jump, setJump] = useState<LineHighlight | null>(null);
   const [inline, setInline] = useState<Omit<InlineFileInfo, 'storyRef' | 'close'> | null>(null);
   const [announce, setAnnounce] = useState('');
+  const [revealReq, setRevealReq] = useState<Reveal | null>(null);
   const [jumpTick, setJumpTick] = useState(0);
   const pendingJump = useRef<{ unitId: string; whole: boolean; from: number; side: 'head' | 'base' } | null>(null);
   const jumpTimer = useRef<number | undefined>(undefined);
@@ -322,8 +325,9 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
       const cid = model.changesByUnit.get(res.unitId)?.[0]?.id;
       if (cid) setOverrides((m) => new Map(m).set(cid, true));
       window.clearTimeout(jumpTimer.current);
-      if (res.kind === 'hunk') {
+      if (res.kind === 'hunk' || res.kind === 'reveal') {
         setInline(null);
+        if (res.kind === 'reveal') setRevealReq({ unitId: res.unitId, dir: res.dir, count: res.count });
         setJump({ unitId: res.unitId, side: res.side, from: res.from, to: res.to });
         jumpTimer.current = window.setTimeout(() => setJump(null), 6000);
       } else {
@@ -338,6 +342,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
     },
     [model, story.pr, storyRef, routeKind, view, hide],
   );
+  const expandInfo = useMemo<ExpandInfo>(() => ({ units: model.units, storyRef, reveal: revealReq }), [model.units, storyRef, revealReq]);
   const inlineInfo = useMemo<InlineFileInfo | null>(() => (inline ? { ...inline, storyRef, close: () => setInline(null) } : null), [inline, storyRef]);
   // Scrolls to the jump target once the layout has settled. Cards far from the viewport are skipped by the browser
   // (content-visibility) and have only an estimated height, so a target inside one has no real position until the card is drawn.
@@ -610,6 +615,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
 
   return (
     <InlineFileContext.Provider value={inlineInfo}>
+    <ExpandContext.Provider value={expandInfo}>
     <ActionsContext.Provider value={actions}>
       <MarkersContext.Provider value={markersInfo}>
       <BookmarksProvider storyRef={storyRef} initial={story.bookmarks} onJump={goBookmark}>
@@ -707,6 +713,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
       </BookmarksProvider>
       </MarkersContext.Provider>
     </ActionsContext.Provider>
+    </ExpandContext.Provider>
     </InlineFileContext.Provider>
   );
 }

@@ -52,20 +52,6 @@ const hunkOf = async (page: Page, n: number, pick: (u: Unit) => boolean = (u) =>
 const cardOf = (page: Page, u: Unit) => page.locator(`[data-card][data-unit="${u.id}"]`).first();
 const status = (page: Page) => page.locator('p.sr-only[role="status"]');
 
-/** Waits until the page has stopped scrolling (code loads and cards settle after a jump). */
-async function scrollSettled(page: Page): Promise<void> {
-  let last = -1;
-  let same = 0;
-  await expect
-    .poll(async () => {
-      const y = await page.evaluate(() => scrollY);
-      same = y === last ? same + 1 : 0;
-      last = y;
-      return same;
-    }, { intervals: [100] })
-    .toBeGreaterThanOrEqual(5);
-}
-
 async function expectBelowHeader(page: Page, line: ReturnType<Page['locator']>): Promise<void> {
   await expect(line).toBeVisible();
   const header = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 0);
@@ -120,7 +106,7 @@ test.describe('bookmark jumps stay in the story view', () => {
     await expectBelowHeader(page, cardOf(page, u).locator(`.gut-btn[data-n="${line}"][data-side="base"]`));
   });
 
-  test('a changed file, lines outside every hunk: the whole file opens inside its card', async ({ app: page }) => {
+  test('a modified file, lines outside every hunk: revealed as context lines in the diff card, in place', async ({ app: page }) => {
     const u = await hunkOf(page, 42, (x) => x.unit === 'hunk' && x.kind === 'modify' && !!x.new && x.new.start > 3);
     await seed(page, 42, [wire({ path: u.path, from: 1, to: 2 })]);
     // The synthetic snapshot holds no full text of this file, so the file API is stubbed.
@@ -128,14 +114,10 @@ test.describe('bookmark jumps stay in the story view', () => {
     await page.goto(storyUrl(42));
     await page.locator('.rail-bookmarks').getByRole('link', { name: /Jump me/ }).click();
     await expect(page).toHaveURL(new RegExp(`${storyUrl(42)}$`));
-    const whole = cardOf(page, u).locator('.inline-file');
-    await expect(whole).toBeVisible();
-    await expect(page.locator('.inline-file')).toHaveCount(1);
-    await expect(whole.locator('.l-hl').first()).toBeVisible();
+    const line = cardOf(page, u).locator('.gut-btn[data-n="1"][data-side="head"]');
+    await expectBelowHeader(page, line);
+    await expect(cardOf(page, u).locator('.l-hl').first()).toBeVisible();
     await expect(status(page)).toHaveText(`Jumped to ${u.path}:1-2`);
-    await scrollSettled(page);
-    await whole.getByRole('button', { name: 'Close whole file' }).click();
-    await expect(whole).toHaveCount(0);
   });
 
   test('a context file the PR did not change falls back to the file page, with a note', async ({ app: page }) => {

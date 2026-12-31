@@ -9,6 +9,7 @@ import { BannerContext, HighlightContext } from './context';
 import { StopBanner } from './StopBanner';
 import { isMarkdownPath } from '../lib/md/build';
 import { MdHunk } from './MarkdownView';
+import { Expandable, useWholeDoc, type ViewText } from './Expand';
 import { LineNo, RangeBar, useLineSelection } from './Ranges';
 import { BmCell, useBookmarkLookup } from './Bookmarks';
 import { MarkerCell, MarkersContext } from './Markers';
@@ -56,8 +57,11 @@ function isMarked(l: { kind: string; oldNo: number | null; newNo: number | null 
   return n !== null && n >= hl.from && n <= hl.to;
 }
 
-const Hunk = memo(function Hunk({ unit, scope }: { unit: Unit; scope: string }) {
-  const lines = useMemo(() => parseHunk(unit.text), [unit.text]);
+const Hunk = memo(function Hunk({ unit, scope, view }: { unit: Unit; scope: string; view?: ViewText | undefined }) {
+  // `view` is the hunk with revealed context lines added; everything else about the unit stays as it is.
+  const text = view?.text ?? unit.text;
+  const hlKey = view?.key ?? unit.id;
+  const lines = useMemo(() => parseHunk(text), [text]);
   const hlAll = useContext(HighlightContext);
   const hl = hlAll && hlAll.unitId === unit.id ? hlAll : null;
   const bannerAll = useContext(BannerContext);
@@ -89,7 +93,7 @@ const Hunk = memo(function Hunk({ unit, scope }: { unit: Unit; scope: string }) 
   const headKey = useMemo(() => viewKey('head', null, null, headFile.path), [headFile.path]);
   const baseKey = useMemo(() => viewKey('base', null, null, baseFile.path), [baseFile.path]);
   const language = useMemo(() => (canHighlight(lines) ? languageForUnit(unit) : null), [lines, unit]);
-  const [tokens, setTokens] = useState<(TokenLine | null)[] | null | undefined>(() => (language ? cachedHighlight(unit.id, unit.text, language) : null));
+  const [tokens, setTokens] = useState<(TokenLine | null)[] | null | undefined>(() => (language ? cachedHighlight(hlKey, text, language) : null));
 
   useLayoutEffect(() => {
     const card = ref.current?.closest('[data-card]');
@@ -102,14 +106,14 @@ const Hunk = memo(function Hunk({ unit, scope }: { unit: Unit; scope: string }) 
   const ref = useRef<HTMLPreElement>(null);
   useEffect(() => {
     if (!language) return;
-    const cached = cachedHighlight(unit.id, unit.text, language);
+    const cached = cachedHighlight(hlKey, text, language);
     if (cached !== undefined) {
       setTokens(cached);
       return;
     }
     let live = true;
     const request = (high: boolean) =>
-      void highlightUnit(unit.id, unit.text, language, high).then((t) => {
+      void highlightUnit(hlKey, text, language, high).then((t) => {
         if (live) setTokens(t);
       });
     request(false);
@@ -131,7 +135,7 @@ const Hunk = memo(function Hunk({ unit, scope }: { unit: Unit; scope: string }) 
       live = false;
       io?.disconnect();
     };
-  }, [language, unit.id, unit.text]);
+  }, [language, hlKey, text]);
 
   const inSel = (sel: { span: readonly [number, number] | null }, n: number | null) => sel.span !== null && n !== null && n >= sel.span[0] && n <= sel.span[1];
   return (
@@ -175,6 +179,12 @@ const Hunk = memo(function Hunk({ unit, scope }: { unit: Unit; scope: string }) 
 
 /** `scope` names the card, so a hunk that sits in two cards keeps one selection per card. */
 export function DiffView({ unit, scope }: { unit: Unit; scope: string }) {
-  if (unit.unit === 'hunk' && isMarkdownPath(unit.newPath ?? unit.oldPath ?? unit.path)) return <MdHunk unit={unit} raw={<Hunk unit={unit} scope={scope} />} />;
-  return unit.unit === 'hunk' ? <Hunk unit={unit} scope={scope} /> : <HeaderText text={unit.text} />;
+  const doc = useWholeDoc(unit);
+  if (unit.unit !== 'hunk') return <HeaderText text={unit.text} />;
+  if (doc) return <>{doc}</>;
+  const raw = (
+    <Expandable unit={unit}>{(view) => <Hunk unit={unit} scope={scope} view={view} />}</Expandable>
+  );
+  // In a markdown file the rendered view (the default) is of the change itself; the expanders belong to the raw lines.
+  return isMarkdownPath(unit.newPath ?? unit.oldPath ?? unit.path) ? <MdHunk unit={unit} raw={raw} /> : raw;
 }

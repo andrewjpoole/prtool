@@ -42,3 +42,13 @@ export interface StopBannerInfo {
 }
 
 export const BannerContext = createContext<StopBannerInfo | null>(null);
+
+/** What a diff card needs to show more of its file: all the units (for the room between hunks), the story, and a jump asking for lines. */
+export interface ExpandInfo {
+  units: readonly import('../lib/types').Unit[];
+  storyRef: import('../lib/types').StoryRef;
+  /** A bookmark jump into unchanged lines: the card of this hunk reveals them. Each request is a new object. */
+  reveal: import('../lib/expand').Reveal | null;
+}
+
+export const ExpandContext = createContext<ExpandInfo | null>(null);

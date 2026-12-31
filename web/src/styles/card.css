@@ -174,3 +174,50 @@
 .card[data-jump] {
   content-visibility: visible;
 }
+
+/* Per-file "whole file" switch and the rows that reveal unchanged lines next to a hunk. */
+.whole-btn {
+  font: inherit;
+  font-size: 12px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.whole-btn[aria-pressed='true'] {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.expander {
+  display: flex;
+  gap: 8px;
+  padding: 2px 8px;
+  background: color-mix(in srgb, var(--fg) 6%, var(--bg));
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.expander button {
+  font: inherit;
+  border: 0;
+  background: none;
+  color: var(--link, #0969da);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.expander button:hover,
+.expander button:focus-visible {
+  text-decoration: underline;
+}
+
+.expander-note {
+  margin: 4px 8px;
+  font-size: 12px;
+}

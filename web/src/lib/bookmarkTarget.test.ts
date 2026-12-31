@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { jumpedText, resolveBookmark } from './bookmarkTarget';
 import type { Unit } from './types';
 
-const hunk = (id: string, path: string, over: Partial<Unit> = {}): Unit => ({ id, unit: 'hunk', fileId: `f:${path}`, path, oldPath: path, newPath: path, kind: 'modify', old: { start: 10, count: 6 }, new: { start: 10, count: 8 }, added: 3, removed: 1, text: '', ...over });
+const body = (o: { start: number; count: number } | null, n: { start: number; count: number } | null): string => {
+  const oc = o?.count ?? 0;
+  const nc = n?.count ?? 0;
+  const c = Math.min(oc, nc);
+  return [`@@ -${o?.start ?? 0},${oc} +${n?.start ?? 0},${nc} @@`, ...Array(c).fill(' x'), ...Array(oc - c).fill('-x'), ...Array(nc - c).fill('+x')].join('\n');
+};
+const hunk = (id: string, path: string, over: Partial<Unit> = {}): Unit => {
+  const u = { id, unit: 'hunk', fileId: `f:${path}`, path, oldPath: path, newPath: path, kind: 'modify', old: { start: 10, count: 6 }, new: { start: 10, count: 8 }, added: 3, removed: 1, text: '', ...over } as Unit;
+  return { ...u, text: body(u.old, u.new) };
+};
 const units: Unit[] = [
   hunk('h1', 'src/a.cs'),
   hunk('h2', 'src/a.cs', { old: { start: 40, count: 3 }, new: { start: 42, count: 5 } }),
@@ -25,18 +34,19 @@ describe('resolveBookmark', () => {
   it('the other side uses the old line numbers', () => {
     expect(resolveBookmark(b({ side: 'base', from: 11, to: 11 }), units, pr)).toMatchObject({ kind: 'hunk', unitId: 'h1', side: 'base' });
     // new line 17 is in h1 on the head side but past its old range (10-15)
-    expect(resolveBookmark(b({ side: 'base', from: 17, to: 17 }), units, pr)).toEqual({ kind: 'whole', unitId: 'h1' });
+    expect(resolveBookmark(b({ side: 'base', from: 17, to: 17 }), units, pr)).toMatchObject({ kind: 'reveal', unitId: 'h1', dir: 'after', side: 'base' });
     expect(resolveBookmark(b({ side: 'base', path: 'old/gone.md', from: 2, to: 2 }), units, pr)).toMatchObject({ kind: 'hunk', unitId: 'h4' });
   });
-  it('a touched file, lines outside every hunk: its whole file, in place', () => {
-    expect(resolveBookmark(b({ from: 1, to: 3 }), units, pr)).toEqual({ kind: 'whole', unitId: 'h1' });
-    expect(resolveBookmark(b({ from: 30, to: 31 }), units, pr)).toEqual({ kind: 'whole', unitId: 'h1' });
+  it('a modified file, lines outside every hunk: revealed as context next to the nearest hunk', () => {
+    expect(resolveBookmark(b({ from: 1, to: 3 }), units, pr)).toEqual({ kind: 'reveal', unitId: 'h1', dir: 'before', count: 9, side: 'head', from: 1, to: 3 });
+    expect(resolveBookmark(b({ from: 30, to: 31 }), units, pr)).toMatchObject({ kind: 'reveal', unitId: 'h1', dir: 'after' });
+    expect(resolveBookmark(b({ from: 50, to: 51 }), units, pr)).toMatchObject({ kind: 'reveal', unitId: 'h2', dir: 'after', count: 51 - 47 + 1 });
   });
   it('an added file and a deleted file (head side of a deleted file has nothing)', () => {
     expect(resolveBookmark(b({ path: 'docs/g.md', from: 2, to: 3 }), units, pr)).toMatchObject({ kind: 'hunk', unitId: 'h3' });
     expect(resolveBookmark(b({ path: 'old/gone.md', from: 1, to: 1 }), units, pr)).toEqual({ kind: 'page' });
   });
-  it('a file the PR touches without lines (binary, rename) is shown whole in its card', () => {
+  it('a file the PR touches without lines (binary, rename) is shown whole in its card, as before', () => {
     expect(resolveBookmark(b({ path: 'bin/logo.png' }), units, pr)).toEqual({ kind: 'whole', unitId: 'f1' });
     expect(resolveBookmark(b({ path: 'lib/new.cs' }), units, pr)).toEqual({ kind: 'whole', unitId: 'r1' });
   });

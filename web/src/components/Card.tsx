@@ -5,6 +5,7 @@ import type { Change, Unit } from '../lib/types';
 import { useActions } from './context';
 import { DiffView } from './DiffView';
 import { InlineFile } from './InlineFile';
+import { WholeToggle } from './Expand';
 import { FileBadge } from './Markers';
 import { Markdown } from './Markdown';
 import { MarkButton } from './MarkButton';
@@ -78,6 +79,7 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
           </span>
         ))}
         <span className="spacer" />
+        <WholeToggle unit={unit} />
         <MarkButton complete={reviewed} onToggle={(to) => actions.mark('hunk', unit.id, to)} />
       </div>
       {expanded && (
