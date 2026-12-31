@@ -169,3 +169,8 @@
 .l-noeol .code {
   font-style: italic;
 }
+
+/* A card a bookmark jump is going to: drawn at its real size while the page is moved to the target inside it. */
+.card[data-jump] {
+  content-visibility: visible;
+}

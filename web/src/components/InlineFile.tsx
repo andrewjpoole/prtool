@@ -43,7 +43,7 @@ export function InlineFile({ unitId }: { unitId: string }) {
           Close whole file
         </button>
       </p>
-      <CodeSnippet storyRef={info.storyRef} target={target} highlight={highlight} scrollToHighlight />
+      <CodeSnippet storyRef={info.storyRef} target={target} highlight={highlight} />
     </section>
   );
 }

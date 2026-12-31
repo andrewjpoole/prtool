@@ -339,40 +339,63 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
     [model, story.pr, storyRef, routeKind, view, hide],
   );
   const inlineInfo = useMemo<InlineFileInfo | null>(() => (inline ? { ...inline, storyRef, close: () => setInline(null) } : null), [inline, storyRef]);
+  // Scrolls to the jump target once the layout has settled. Cards far from the viewport are skipped by the browser
+  // (content-visibility) and have only an estimated height, so a target inside one has no real position until the card is drawn.
+  // The target card is therefore forced to draw first, then the page is moved until the target sits in the middle of the
+  // space below the sticky bars and stays there for a while. It stops at once if the reader scrolls themselves.
   useEffect(() => {
     const p = pendingJump.current;
     if (!p || routeKind !== 'story') return;
-    let frames = 0;
     let dead = false;
+    let frames = 0;
+    let stable = 0;
+    let card: HTMLElement | null = null;
+    let last: HTMLElement | null = null;
+    const stop = () => {
+      dead = true;
+      if (card) delete card.dataset['jump'];
+      for (const t of ['wheel', 'touchmove', 'keydown', 'mousedown'] as const) window.removeEventListener(t, stop, true);
+    };
+    for (const t of ['wheel', 'touchmove', 'keydown', 'mousedown'] as const) window.addEventListener(t, stop, { capture: true, once: true });
+    const bars = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 0) + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--trail-h')) || 0);
     const attempt = () => {
       if (dead) return;
-      const card = cardElements().find((c) => c.dataset['unit'] === p.unitId);
-      const el = card ? (p.whole ? card.querySelector<HTMLElement>('.inline-file') : card.querySelector<HTMLElement>(`.gut-btn[data-n="${p.from}"][data-side="${p.side}"]`)) : null;
-      if (el) {
-        el.scrollIntoView({ block: p.whole ? 'start' : 'center' });
-        if (!p.whole) el.focus({ preventScroll: true });
-        // Cards skipped by content-visibility get their real height as they are passed: align again.
-        let again = 0;
-        const settle = () => {
-          if (dead || !el.isConnected) return;
-          el.scrollIntoView({ block: p.whole ? 'start' : 'center' });
-          if (++again < 3) requestAnimationFrame(settle);
-        };
-        requestAnimationFrame(settle);
-        pendingJump.current = null;
-        return;
+      frames++;
+      card = cardElements().find((c) => c.dataset['unit'] === p.unitId) ?? null;
+      let el: HTMLElement | null = null;
+      if (card) {
+        card.dataset['jump'] = '1';
+        el = p.whole ? (card.querySelector<HTMLElement>('.inline-file .l-hl') ?? card.querySelector<HTMLElement>('.inline-file')) : card.querySelector<HTMLElement>(`.gut-btn[data-n="${p.from}"][data-side="${p.side}"]`);
       }
-      if (++frames < 120) requestAnimationFrame(attempt);
+      const r = el?.getBoundingClientRect();
+      if (el && r && (r.height > 0 || r.width > 0)) {
+        if (el !== last) {
+          last = el;
+          stable = 0;
+        }
+        const top = bars() + 8;
+        const want = top + Math.max(0, (window.innerHeight - top - r.height) / 2);
+        const delta = r.top - want;
+        if (Math.abs(delta) > 1.5) {
+          window.scrollTo({ top: window.scrollY + delta, behavior: 'instant' });
+          stable = 0;
+        } else if (++stable >= 12) {
+          // Settled: focus without scrolling, and let the card go back to being skipped when off screen.
+          if (!p.whole) el.focus({ preventScroll: true });
+          pendingJump.current = null;
+          stop();
+          return;
+        }
+      }
+      if (frames < 240) requestAnimationFrame(attempt);
       else {
-        reveal(card ?? null);
         pendingJump.current = null;
+        stop();
       }
     };
     requestAnimationFrame(attempt);
-    return () => {
-      dead = true;
-    };
-  }, [jumpTick, routeKind, view, hide, reveal]);
+    return stop;
+  }, [jumpTick, routeKind, view, hide]);
   // Opened from the landing page: ?bm=<id> names the bookmark to jump to.
   const initialBm = useRef(new URLSearchParams(window.location.search).get('bm'));
   useEffect(() => {

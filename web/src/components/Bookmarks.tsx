@@ -101,7 +101,7 @@ export function BookmarksProvider({ storyRef, initial, onJump, children }: { sto
   return (
     <Ctx.Provider value={api}>
       {children}
-      {editing && current && <Editor key="editor" bookmark={current} anchor={editing.anchor} onSave={(p) => update(current.id, p)} onRemove={() => remove(current.id)} onClose={() => { editing.anchor.isConnected && editing.anchor.focus(); setEditing(null); }} />}
+      {editing && current && <Editor key="editor" bookmark={current} anchor={editing.anchor} onSave={(p) => update(current.id, p)} onRemove={() => remove(current.id)} onClose={() => { editing.anchor.isConnected && editing.anchor.focus({ preventScroll: true }); setEditing(null); }} />}
       {error && (
         <div className="bm-toast" role="alert">
           {error}{' '}
@@ -128,7 +128,7 @@ function Editor({ bookmark, anchor, onSave, onRemove, onClose }: { bookmark: Boo
     setAt({ top: r.bottom + window.scrollY + 4, left: Math.max(8, Math.min(r.left + window.scrollX, window.innerWidth - 348)) });
   }, [anchor]);
   useEffect(() => {
-    first.current?.focus();
+    first.current?.focus({ preventScroll: true });
     first.current?.select();
     const away = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) onClose();
@@ -339,15 +339,11 @@ export function BookmarksRail({ open }: { open: { isOpen: (k: string, d: boolean
 }
 
 function RailItem({ b, api }: { b: Bookmark; api: Api }) {
-  const tip = useBookmarkTip(b, 'Click to jump to it');
-  // The link already carries the label, range and text, so the tooltip is a sighted extra, not a second description.
-  const { 'aria-describedby': _d, ...props } = tip.props;
   return (
     <li className="bm-item">
       <a
         href={storyLinkOf(b, api.storyRef)}
         className="bm-link"
-        {...props}
         onClick={(e) => {
           if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
           e.preventDefault();
@@ -363,20 +359,16 @@ function RailItem({ b, api }: { b: Bookmark; api: Api }) {
       <button type="button" className="bm-x" aria-label={`Remove bookmark: ${b.label}`} onClick={() => api.remove(b.id)}>
         ×
       </button>
-      {tip.node}
     </li>
   );
 }
 
 function PanelItem({ b, p }: { b: Bookmark; p: PrBookmarks }) {
-  const tip = useBookmarkTip(b, 'Click to jump to it');
-  const { 'aria-describedby': _d, ...props } = tip.props;
   const to = storyLinkOf(b, { owner: p.owner, repo: p.repo, number: p.number, file: b.story ?? 'story.json' });
   return (
     <li className="bm-panel-item">
       <a
         href={to}
-        {...props}
         onClick={(e) => {
           if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           e.preventDefault();
@@ -387,7 +379,6 @@ function PanelItem({ b, p }: { b: Bookmark; p: PrBookmarks }) {
       </a>{' '}
       <span className="muted">{rangeText(b.path, b.from, b.to)}</span>
       {b.note && <span className="bm-note muted">{b.note}</span>}
-      {tip.node}
     </li>
   );
 }

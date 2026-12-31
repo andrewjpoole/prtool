@@ -121,18 +121,19 @@ test.describe('tooltip', () => {
     await expect(tip).toContainText('Guard');
   });
 
-  test('list items show the same tooltip on hover', async ({ app: page }) => {
+  test('list items have no tooltip (only the gutter icons do), and no native title', async ({ app: page }) => {
     await seed(page, [wire({ note: 'Short text', label: 'Listed' })]);
     await page.goto(STORY);
-    await page.locator('.rail-bookmarks').getByRole('link', { name: /Listed/ }).hover();
-    const tip = page.getByRole('tooltip');
-    await expect(tip).toContainText('Listed');
-    await expect(tip).toContainText('Short text');
-    await expect(tip).toContainText('lines 6-8');
-    await page.keyboard.press('Escape');
-    await expect(tip).toHaveCount(0);
+    const link = page.locator('.rail-bookmarks').getByRole('link', { name: /Listed/ });
+    await link.hover();
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    expect(await link.getAttribute('title')).toBeNull();
+    await link.focus();
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
     await page.goto('/');
-    await page.getByRole('region', { name: 'Bookmarks' }).getByRole('link', { name: /Listed/ }).hover();
-    await expect(page.getByRole('tooltip')).toContainText('Short text');
+    const l2 = page.getByRole('region', { name: 'Bookmarks' }).getByRole('link', { name: /Listed/ });
+    await l2.hover();
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    expect(await l2.getAttribute('title')).toBeNull();
   });
 });
