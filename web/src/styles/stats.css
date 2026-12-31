@@ -1,0 +1,122 @@
+.stats {
+  margin: 8px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.stats-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.stats-toggle {
+  border: 0;
+  background: none;
+  font-weight: 600;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.stats-sum,
+.stats-depth {
+  font-size: 12px;
+}
+
+.stats-depth {
+  margin-left: auto;
+}
+
+.stats-table {
+  border-collapse: collapse;
+  margin: 6px 0 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-width: min(100%, 640px);
+}
+
+.stats-table th,
+.stats-table td {
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.stats-table .num {
+  text-align: right;
+}
+
+.stats-table tfoot th,
+.stats-table tfoot td {
+  font-weight: 700;
+  border-top: 2px solid var(--line);
+  border-bottom: 0;
+}
+
+.stats-table th[scope='row'] {
+  font-weight: 500;
+}
+
+.stats-sort {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+}
+
+.stats-chip {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 2px;
+  border: 1px solid currentColor;
+}
+
+.stats-chip.significant {
+  background: var(--significant-fg);
+}
+
+.stats-chip.supporting {
+  background: var(--supporting-fg);
+}
+
+.stats-chip.trivial {
+  background: var(--trivial-fg);
+}
+
+.stats-table .share-in {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 120px;
+}
+
+.stats-table tbody tr {
+  border-bottom: 1px solid var(--line);
+}
+
+.stats-bar {
+  flex: 1 1 auto;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--acc) var(--w, 0%), var(--rail) var(--w, 0%));
+}
+
+.stats-scroll {
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.stats-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}

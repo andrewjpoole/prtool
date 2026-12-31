@@ -156,3 +156,6 @@ export function parseMdView(raw: string | null | undefined): MdView {
 export function parseMdLayout(raw: string | null | undefined): MdLayout {
   return raw === 'inline' ? 'inline' : 'side';
 }
+
+export const KEY_STATS_OPEN = 'prtool.stats.open';
+export const KEY_STATS_DEPTH = 'prtool.stats.depth';

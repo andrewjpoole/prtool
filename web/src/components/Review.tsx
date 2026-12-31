@@ -12,6 +12,7 @@ import { fileTargetOf, findUnitForAnchor, stepLabel, stopTarget, type StopTarget
 import type { Scope, StoryComment, StoryPayload, StoryRef, Tour } from '../lib/types';
 import { ActionsContext, BannerContext, HighlightContext, type Actions, type LineHighlight, type StopBannerInfo } from './context';
 import { Header } from './Header';
+import { PrStats } from './PrStats';
 import { Help } from './Help';
 import { RangesProvider } from './Ranges';
 import { MarkersContext, type MarkersInfo } from './Markers';
@@ -548,6 +549,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
         )}
         {railCollapsed && <RailStrip view={shownView} onView={changeView} onToggle={toggleRail} />}
         <main className={`main${activeTour && trailStep ? ' trailing' : ''}`} data-hl={hlStyle} aria-label={route.kind === 'trail' ? 'Rabbit hole' : route.kind === 'file' ? 'File' : 'Changes'}>
+          {route.kind === 'story' && <PrStats model={model} />}
           {route.kind === 'trail' && !activeTour && <TrailMissing storyRef={storyRef} what="tour" />}
           {route.kind === 'trail' && activeTour && !trailStep && <TrailMissing storyRef={storyRef} what="step" tour={activeTour} />}
           {route.kind === 'trail' && activeTour && trailStep && (
