@@ -2,7 +2,7 @@
 
 Files:
 
-| File | What it is |
+| File   | What it is  |
 |---|---|
 | `prstory.v1.schema.json` | JSON Schema (draft 2020-12) for `PrStory`, `$id` `urn:prtool:schema:prstory:1` |
 | `reviewstate.v1.schema.json` | JSON Schema for `ReviewState`, `$id` `urn:prtool:schema:reviewstate:1`. It references `$defs` in the PrStory schema by `$id`, so register both schemas with the validator. |
