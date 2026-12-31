@@ -61,6 +61,7 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
           {change.class ? '' : ' (unclassified)'}
         </span>
         <span className="path">{shown}</span>
+        <WholeToggle unit={unit} />
         <FileBadge path={unit.newPath ?? unit.path} />
         <span className="badge">{unit.kind}</span>
         {isHunk && (
@@ -79,7 +80,6 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
           </span>
         ))}
         <span className="spacer" />
-        <WholeToggle unit={unit} />
         <MarkButton complete={reviewed} onToggle={(to) => actions.mark('hunk', unit.id, to)} />
       </div>
       {expanded && (

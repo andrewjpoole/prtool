@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expandable, extendText, revealFor, roomAround, spanOf, stepReveal } from './expand';
+import { expandable, extendText, revealFor, roomAround, spanOf } from './expand';
 import { parseHunk } from './hunk';
 import type { Unit } from './types';
 
@@ -59,12 +59,7 @@ describe('extendText', () => {
   });
 });
 
-describe('stepReveal and expandable', () => {
-  it('steps by 20 and stops at the room', () => {
-    expect(stepReveal(0, 100)).toBe(20);
-    expect(stepReveal(90, 100)).toBe(100);
-    expect(stepReveal(0, 5)).toBe(5);
-  });
+describe('expandable', () => {
   it('added, deleted and non-hunk units have nothing to reveal', () => {
     expect(expandable(unit('a', 1, 1))).toBe(true);
     expect(expandable(unit('a', 1, 1, { kind: 'add', old: null }))).toBe(false);

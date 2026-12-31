@@ -1,22 +1,24 @@
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { expandable, extendText, roomAround, spanOf, stepReveal, STEP } from '../lib/expand';
+import { expandable, extendText, roomAround, spanOf } from '../lib/expand';
 import { setExpandedFile, useExpandedFile } from '../lib/expandPref';
 import { loadFileText, type FileText } from '../lib/fileText';
 import { isMarkdownPath } from '../lib/md/build';
 import type { Unit } from '../lib/types';
 import { CodeSnippet } from './CodeSnippet';
 import { ExpandContext } from './context';
+import { FoldIcon, UnfoldAllIcon } from './Icons';
 import { useMdPrefs } from './MarkdownView';
 
-/** The card-head switch between "changed areas only" and "whole file". */
+/** The switch between "changed areas only" and "whole file": one icon next to the file name in the card head. */
 export function WholeToggle({ unit }: { unit: Unit }) {
   const path = unit.newPath ?? unit.path;
   const on = useExpandedFile(path);
   const info = useContext(ExpandContext);
   if (!info || !expandable(unit)) return null;
+  const label = on ? 'Show only changed areas' : 'Show whole file';
   return (
-    <button type="button" className="whole-btn" aria-pressed={on} title={on ? 'Showing the whole file around the changes. Click to show only the changed areas.' : 'Show the whole file around the changes'} onClick={() => setExpandedFile(path, !on)}>
-      Whole file
+    <button type="button" className="whole-btn" aria-pressed={on} aria-label={label} title={label} onClick={() => setExpandedFile(path, !on)}>
+      {on ? <FoldIcon /> : <UnfoldAllIcon />}
     </button>
   );
 }
@@ -28,7 +30,7 @@ export interface ViewText {
 }
 
 /**
- * Wraps a hunk with expander rows above and below, and hands it the hunk text with the revealed lines added as context.
+ * Hands a hunk its text with unchanged lines added as context: all of them up to the neighbouring hunk or the file edge when the file's switch is on, or the few a bookmark jump asked for.
  * The revealed lines come from the new version of the file; the numbers on both sides follow from the hunk's header.
  */
 export function Expandable({ unit, children }: { unit: Unit; children: (view: ViewText | undefined) => ReactNode }) {
@@ -53,6 +55,8 @@ export function Expandable({ unit, children }: { unit: Unit; children: (view: Vi
   const total = file && file !== 'loading' && file.ok ? file.total : null;
   const room = useMemo(() => (info && can ? roomAround(unit, info.units, total) : { before: 0, after: 0 }), [info, can, unit, total]);
 
+  // Switching starts from nothing revealed by a jump.
+  useEffect(() => setShown({ before: 0, after: 0 }), [whole]);
   // A bookmark jump asked for lines in a gap next to this hunk.
   const reveal = info?.reveal ?? null;
   useEffect(() => {
@@ -82,20 +86,11 @@ export function Expandable({ unit, children }: { unit: Unit; children: (view: Vi
     return { text: extendText(unit.text, b.length === before ? b : [], a), key: `${unit.id}+${b.length === before ? before : 0}+${a.length}` };
   }, [ready, before, after, unit.text, unit.id]);
 
-  const roomAbove = room.before - before;
-  const roomBelow = room.after - after;
   const loading = wanted && file === 'loading';
   const failed = file && file !== 'loading' && !file.ok ? file.message : null;
-  const known = Number.isFinite(roomBelow);
   return (
     <>
-      {can && roomAbove > 0 && (
-        <Expander dir="above" room={roomAbove} known onMore={() => setShown((s) => ({ ...s, before: stepReveal(before, room.before) }))} onAll={() => setShown((s) => ({ ...s, before: room.before }))} />
-      )}
       {children(view)}
-      {can && roomBelow > 0 && (
-        <Expander dir="below" room={roomBelow} known={known} onMore={() => setShown((s) => ({ ...s, after: stepReveal(after, room.after) }))} onAll={() => setShown((s) => ({ ...s, after: room.after }))} />
-      )}
       {loading && (
         <p role="status" className="muted expander-note">
           Loading the file…
@@ -107,27 +102,6 @@ export function Expandable({ unit, children }: { unit: Unit; children: (view: Vi
         </p>
       )}
     </>
-  );
-}
-
-function Expander({ dir, room, known, onMore, onAll }: { dir: 'above' | 'below'; room: number; known: boolean; onMore: () => void; onAll: () => void }) {
-  const step = Math.min(STEP, room);
-  return (
-    <div className={`expander expander-${dir}`} role="group" aria-label={`Unchanged lines ${dir} this change`}>
-      <button type="button" onClick={onMore}>
-        {dir === 'above' ? '↑' : '↓'} Show {known && room <= STEP ? room : step} more {step === 1 && known ? 'line' : 'lines'} {dir}
-      </button>
-      {known && room > STEP && (
-        <button type="button" onClick={onAll}>
-          Show all {room} {dir}
-        </button>
-      )}
-      {!known && (
-        <button type="button" onClick={onAll} aria-label={`Show all lines ${dir}`}>
-          Show all {dir}
-        </button>
-      )}
-    </div>
   );
 }
 

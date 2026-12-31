@@ -9,8 +9,6 @@ export interface Span {
   newEnd: number;
 }
 
-export const STEP = 20;
-
 export function spanOf(text: string): Span | null {
   const lines = parseHunk(text);
   const head = lines.find((l) => l.kind === 'hunk');
@@ -55,9 +53,6 @@ export function roomAround(unit: Unit, all: readonly Unit[], total: number | nul
   const limit = nextStart ?? (total === null ? Number.POSITIVE_INFINITY : total + 1);
   return { before: Math.max(0, me.newStart - prevEnd), after: Math.max(0, limit - me.newEnd) };
 }
-
-/** The next amount to show after pressing "show more": one step, never past what is there. */
-export const stepReveal = (current: number, room: number, step = STEP): number => Math.min(room, current + step);
 
 /** The hunk text with `before` lines of the new file above it and `after` below, as context lines; numbers in the header stay right. */
 export function extendText(text: string, before: readonly string[], after: readonly string[]): string {

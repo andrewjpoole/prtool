@@ -20,3 +20,22 @@ export function HoleIcon({ size = 16 }: { size?: number }) {
     </svg>
   );
 }
+
+const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+
+/** The whole-file switch (as GitHub's expand and collapse): chevrons away from, or towards, the middle. */
+export function UnfoldAllIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg {...base} width={size} height={size} className="icn icn-fold">
+      <path d="M4.5 5.5L8 2 11.5 5.5M4.5 10.5L8 14l3.5-3.5" {...stroke} />
+    </svg>
+  );
+}
+
+export function FoldIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg {...base} width={size} height={size} className="icn icn-fold">
+      <path d="M4.5 2.5L8 6 11.5 2.5M4.5 13.5L8 10l3.5 3.5" {...stroke} />
+    </svg>
+  );
+}

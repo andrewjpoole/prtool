@@ -59,35 +59,28 @@ const card = (page: Page, u: U): Locator => page.locator(`[data-card][data-unit=
 const cell = (c: Locator, n: number, side = 'head'): Locator => c.locator(`.gut-btn[data-n="${n}"][data-side="${side}"]`);
 
 test.describe('expand a file', () => {
-  test('rows above and below reveal 20 lines at a time with the right old and new numbers; show all; the toggle is accessible', async ({ app: page }) => {
+  test('the switch next to the file name shows every unchanged line with the right old and new numbers; no other rows or buttons', async ({ app: page }) => {
     await stubFile(page);
-    const picked = await pick(page);
-    const { u, start, delta } = picked;
-    let end = picked.end;
+    const { u, start, delta } = await pick(page);
     await page.goto(STORY);
     const c = card(page, u);
     await expect(c.locator('pre.diff')).toBeVisible();
     await expect(cell(c, start - 1)).toHaveCount(0);
-    const above = c.getByRole('group', { name: 'Unchanged lines above this change' });
-    await above.getByRole('button', { name: /Show 20 more lines above/ }).click();
-    await expect(cell(c, start - 20)).toBeVisible();
-    await expect(cell(c, start - 21)).toHaveCount(0);
-    await expect(c.locator('pre.diff')).toContainText(`unchanged line ${start - 1}`);
-    // Old and new numbers of a revealed line.
-    await expect(cell(c, start - 1 + delta, 'base')).toBeVisible();
-    await above.getByRole('button', { name: /Show all/ }).click();
+    // No expander rows or text buttons at the top or bottom of the hunk.
+    await expect(c.locator('.expander')).toHaveCount(0);
+    await expect(c.getByRole('button', { name: /Show \d+|Expand/ })).toHaveCount(0);
+    const toggle = c.getByRole('button', { name: 'Show whole file' });
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(toggle).toHaveAttribute('title', 'Show whole file');
+    // It sits in the file header, after the file name.
+    expect(await c.locator('.card-head .path ~ .whole-btn').count()).toBe(1);
+    await toggle.click();
+    await expect(c.getByRole('button', { name: 'Show only changed areas' })).toHaveAttribute('aria-pressed', 'true');
     await expect(cell(c, 1)).toBeVisible();
-    await expect(above).toHaveCount(0);
-    const below = c.getByRole('group', { name: 'Unchanged lines below this change' });
-    const lastNew = await c.locator('.gut-btn[data-side="head"]').evaluateAll((e) => Math.max(...e.map((x) => Number((x as HTMLElement).dataset['n']))));
-    end = lastNew + 1;
-    await below.getByRole('button', { name: /Show 20 more lines below/ }).click();
-    await expect(cell(c, end + 19)).toBeVisible();
-    await expect(cell(c, end + 20)).toHaveCount(0);
-    await below.getByRole('button', { name: /Show all/ }).click();
     await expect(cell(c, TOTAL)).toBeVisible();
-    await expect(c.getByRole('group', { name: /Unchanged lines/ })).toHaveCount(0);
-    // Marks work on revealed lines: bookmark one, its gutter icon shows.
+    await expect(cell(c, start - 1 + delta, 'base')).toBeVisible();
+    await expect(c.locator('pre.diff')).toContainText(`unchanged line ${start - 1}`);
+    // Marks work on revealed lines.
     await cell(c, start - 5).click();
     await expect(page.getByRole('group', { name: 'Selected lines' })).toBeVisible();
   });
@@ -97,7 +90,7 @@ test.describe('expand a file', () => {
     const { u } = await pick(page);
     await page.goto(STORY);
     const c = card(page, u);
-    const toggle = c.getByRole('button', { name: 'Whole file' });
+    const toggle = c.getByRole('button', { name: /Show whole file|Show only changed areas/ });
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await toggle.focus();
     await page.keyboard.press('Enter');
@@ -106,11 +99,11 @@ test.describe('expand a file', () => {
     await expect(cell(c, TOTAL)).toBeVisible();
     expect(JSON.parse((await page.evaluate(() => localStorage.getItem('prtool.expand'))) ?? '[]')).toContain(u.path);
     await page.reload();
-    await expect(c.getByRole('button', { name: 'Whole file' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(c.getByRole('button', { name: /Show whole file|Show only changed areas/ })).toHaveAttribute('aria-pressed', 'true');
     await expect(cell(c, TOTAL)).toBeVisible();
-    await c.getByRole('button', { name: 'Whole file' }).click();
+    await c.getByRole('button', { name: /Show whole file|Show only changed areas/ }).click();
     await expect(cell(c, 1)).toHaveCount(0);
-    await expect(c.getByRole('button', { name: 'Whole file' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(c.getByRole('button', { name: /Show whole file|Show only changed areas/ })).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('a bookmark in a collapsed gap reveals just enough lines and scrolls to it', async ({ app: page }) => {
@@ -132,7 +125,7 @@ test.describe('expand a file', () => {
     const { u } = await pick(page);
     await page.goto(STORY);
     const c = card(page, u);
-    await c.getByRole('group', { name: 'Unchanged lines above this change' }).getByRole('button', { name: /Show/ }).first().click();
+    await c.getByRole('button', { name: 'Show whole file' }).click();
     await expect(c.getByRole('alert')).toContainText(/not been fetched|no such file/i);
   });
 
@@ -143,12 +136,12 @@ test.describe('expand a file', () => {
     const cards = page.locator('[data-card]', { hasText: 'docs/guide.md' });
     await expect(cards.first()).toBeVisible();
     const first = cards.first();
-    await first.getByRole('button', { name: 'Whole file' }).click();
+    await first.getByRole('button', { name: /Show whole file|Show only changed areas/ }).click();
     await expect(first.getByRole('heading', { name: 'Whole doc heading' })).toBeVisible();
     await expect(first.getByRole('heading', { name: 'Second heading' })).toBeVisible();
     await expect(cards.nth(1)).toContainText('The whole file is shown in the first change of this file.');
     await expect(page.getByRole('heading', { name: 'Whole doc heading' })).toHaveCount(1);
-    await first.getByRole('button', { name: 'Whole file' }).click();
+    await first.getByRole('button', { name: /Show whole file|Show only changed areas/ }).click();
     await expect(first.getByRole('heading', { name: 'Whole doc heading' })).toHaveCount(0);
   });
 });
