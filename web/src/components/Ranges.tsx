@@ -1,3 +1,4 @@
+import { BookmarkLinesButton } from './Bookmarks';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { postRanges, type RangesFailure } from '../lib/api';
 import {
@@ -352,6 +353,7 @@ export function RangeBar({ file, scope }: { file: CodeFile; scope: string }) {
             {full ? `Unmark ${label}` : 'Unmark'}
           </button>
         )}
+        <BookmarkLinesButton file={file} from={from} to={to} />
         <button type="button" className="linkish" disabled={busy} onClick={() => actions.setSel(null)}>
           Clear selection
         </button>

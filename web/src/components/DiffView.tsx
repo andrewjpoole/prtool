@@ -10,9 +10,14 @@ import { StopBanner } from './StopBanner';
 import { isMarkdownPath } from '../lib/md/build';
 import { MdHunk } from './MarkdownView';
 import { LineNo, RangeBar, useLineSelection } from './Ranges';
+import { BmCell, useBookmarkLookup } from './Bookmarks';
 import { MarkerCell, MarkersContext } from './Markers';
 import { markersAt, viewKey } from '../lib/markers';
 import { covers, type CodeFile } from '../lib/ranges';
+
+function bothSides<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): readonly T[] | undefined {
+  return a && b ? [...a, ...b] : (a ?? b);
+}
 
 export function Code({ tokens, code }: { tokens: TokenLine | null | undefined; code: string }) {
   const segs = tokens ?? plainLine(code);
@@ -69,6 +74,7 @@ const Hunk = memo(function Hunk({ unit, scope }: { unit: Unit; scope: string }) 
   const baseFile = useMemo<CodeFile>(() => ({ path: unit.oldPath ?? unit.path, side: 'base', repo: null, sha: null }), [unit.oldPath, unit.path]);
   const firstHead = useMemo(() => lines.find((l) => l.newNo !== null)?.newNo ?? null, [lines]);
   const firstBase = useMemo(() => lines.find((l) => l.oldNo !== null)?.oldNo ?? null, [lines]);
+  const bmAt = useBookmarkLookup();
   const headSel = useLineSelection(headFile, scope, firstHead);
   const baseSel = useLineSelection(baseFile, scope, firstBase);
   const counts = useMemo(() => {
@@ -143,6 +149,7 @@ const Hunk = memo(function Hunk({ unit, scope }: { unit: Unit; scope: string }) 
             <Fragment key={i}>
               {banner && i === marks.first && <StopBanner info={banner} />}
               <span className={`l l-${l.kind}${marks.m[i] ? ` l-hl${i === marks.first ? ' l-hl-s' : ''}${i === marks.last ? ' l-hl-e' : ''}` : ''}${selected ? ' l-sel' : ''}`}>
+                <BmCell marks={bothSides(bmAt(headFile, l.newNo), bmAt(baseFile, l.oldNo))} />
                 <MarkerCell stops={mk && mk.show ? (markersAt(mk.index, headKey, l.newNo) ?? markersAt(mk.index, baseKey, l.oldNo)) : undefined} />
                 {l.oldNo !== null ? (
                   <LineNo n={l.oldNo} side="base" reviewed={covers(baseSel.spans, l.oldNo)} selected={inSel(baseSel, l.oldNo)} tab={baseSel.tabLine === l.oldNo} onDown={baseSel.onDown} onEnter={baseSel.onEnter} onKey={baseSel.onKey} />

@@ -25,14 +25,12 @@ internal static class TestValues
     /// <summary>Synthetic values only (M0-plan WI-05 (e)); never the template placeholders.</summary>
     public static RepositoryName Allowed { get; } = Parse("example-org/example-repo");
 
-    public static RepositoryName NotAllowed { get; } = Parse("example-org/other-repo");
 
     public static string GhPath { get; } = OperatingSystem.IsWindows() ? @"C:\tools\gh.exe" : "/opt/fake/bin/gh";
 
-    public static HashSet<RepositoryName> AllowedSet => [Allowed];
 
     public static GhClient Client(FakeProcessRunner runner, IGhStderrRedactor? redactor = null, string? ghPath = null) =>
-        new(runner, new GhOptions(ghPath ?? GhPath, [Allowed]), redactor ?? new InterimStderrRedactor());
+        new(runner, new GhOptions(ghPath ?? GhPath), redactor ?? new InterimStderrRedactor());
 
     public static PullRequestRef Pr(int number = 7) => new(Allowed, number);
 

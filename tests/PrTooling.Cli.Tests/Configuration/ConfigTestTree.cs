@@ -9,10 +9,6 @@ namespace PrTooling.Cli.Tests.Configuration;
 /// </summary>
 internal sealed class ConfigTestTree : IDisposable
 {
-    public const string ValidRepository = "example-org/example-repo";
-    public const string OnlyRepositories = """{ "allowedRepositories": ["example-org/example-repo"] }""";
-    /// <summary>A file from before the CLI-first decision: it still carries the removed llm section.</summary>
-    public const string LegacyWithLlm = """{ "allowedRepositories": ["example-org/example-repo"], "llm": { "allowedHosts": ["gateway.example.net"] } }""";
 
     private const UnixFileMode PrivateDirectory = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
@@ -36,10 +32,6 @@ internal sealed class ConfigTestTree : IDisposable
 
     public string StartDirectory { get; }
 
-    public string SolutionConfigPath => Path.Combine(SolutionRoot, "prtool.local.json");
-
-    public string WriteSolutionConfig(string json) => WriteFile(SolutionConfigPath, json);
-
     /// <summary>Writes a file with mode 0600, creating private parent directories.</summary>
     public string WriteFile(string path, string content, UnixFileMode? mode = null)
     {
@@ -54,17 +46,11 @@ internal sealed class ConfigTestTree : IDisposable
         return full;
     }
 
-    /// <summary>
-    /// A fake benchmark checkout: its own .git directory and a planted prtool.local.json that
-    /// lists other values (threat model T-CR-8).
-    /// </summary>
+    /// <summary>A fake foreign checkout: its own .git and PrTooling.slnx, never the root prtool uses.</summary>
     public string CreatePlantedCheckout()
     {
         string checkout = Path.Combine(Root, "checkout");
         CreatePrivateDirectory(Path.Combine(checkout, ".git"));
-        WriteFile(
-            Path.Combine(checkout, "prtool.local.json"),
-            """{ "allowedRepositories": ["planted-org/planted-repo"] }""");
         File.WriteAllText(Path.Combine(checkout, "PrTooling.slnx"), "<Solution />\n");
         return checkout;
     }

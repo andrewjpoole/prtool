@@ -64,7 +64,7 @@ story is produced by regrouping. Re-mapping (and `ReviewState` re-mapping, INV-R
 ## Interface (sketch)
 
 - `IStoryStore.Publish(prRef, story)` and `Pull(prRef)`.
-- The `gh` wrapper's allowlist currently permits GET only for `api`; publishing needs an explicit, narrow addition
+- The `gh` wrapper currently permits GET only for `api`; publishing needs an explicit, narrow addition
   (issue create and comment create on one repo) and a Faramir review.
 
 ## Comments to GitHub

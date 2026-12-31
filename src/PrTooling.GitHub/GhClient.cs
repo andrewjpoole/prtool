@@ -95,7 +95,7 @@ public sealed class GhClient
     /// <summary>
     /// The contents read of one path at a pinned commit, as GitHub's object JSON (<c>type</c>, <c>size</c>,
     /// <c>encoding</c>, <c>content</c>). Any repository the signed-in gh user can read: this is one of the two
-    /// <see cref="GhContextRead"/> shapes that are exempt from the repository allowlist. Returns the response text.
+    /// <see cref="GhContextRead"/> shapes. Returns the response text.
     /// </summary>
     public async Task<string> ContentsObjectAsync(RepositoryName repository, string path, string sha, CancellationToken cancellationToken)
     {
@@ -143,7 +143,7 @@ public sealed class GhClient
         using Activity? activity = GitHubTelemetry.Source.StartActivity("gh.invoke", ActivityKind.Client);
         long started = Stopwatch.GetTimestamp();
 
-        string? refusal = GhArgumentPolicy.Check(arguments, _options.AllowedRepositories);
+        string? refusal = GhArgumentPolicy.Check(arguments);
         string subcommand = refusal is null ? GhArgumentPolicy.Subcommand(arguments) : "refused";
         activity?.SetTag(GitHubTelemetry.SubcommandTag, subcommand);
 

@@ -15,7 +15,7 @@ namespace PrTooling.Cli.Fetch;
 /// git fallback through the read-only git wrapper. Fail closed: any incomplete read stops the fetch
 /// before a byte is written (RA-3).
 /// </summary>
-internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList<RepositoryName> allowed, string? gitPath, TextWriter error)
+internal sealed partial class PrFetcher(CliHost host, GhClient gh, string? gitPath, TextWriter error)
 {
     private const int PerPage = 100;
 
@@ -199,7 +199,7 @@ internal sealed partial class PrFetcher(CliHost host, GhClient gh, IReadOnlyList
         }
 
         var session = new GitSession(reference.Repository, mergeBase, headSha, repoDirectory, hooks, template);
-        var git = new GitClient(host.ProcessRunner, new GitOptions(gitPath, allowed), new InterimStderrRedactor());
+        var git = new GitClient(host.ProcessRunner, new GitOptions(gitPath), new InterimStderrRedactor());
         string version = await git.VersionAsync(cancellationToken).ConfigureAwait(false);
         await git.InitBareAsync(session, cancellationToken).ConfigureAwait(false);
         Progress("git: fetching the merge base and head commits (can take minutes on a large repository)");

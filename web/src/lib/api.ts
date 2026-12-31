@@ -1,5 +1,6 @@
 import { parseSpans, type CodeFile, type Span } from './ranges';
 import { apiFileUrl, apiRangesPath, apiReviewPath, apiStoryPath, type FileTarget } from './route';
+import { removePath } from './remove';
 import type { ReviewResponse, Scope, StoryPayload, StoryRef } from './types';
 
 export type ApiError =
@@ -257,4 +258,36 @@ export async function postRanges(ref: StoryRef, r: RangesRequest, signal?: Abort
     return { ok: false, error: { kind: 'network', message: e instanceof Error ? e.message : 'request failed' } };
   }
   return classifyRanges(response.status, await readJson(response));
+}
+
+/* ---------- removing a PR ---------- */
+
+export function removePr(ref: { owner: string; repo: string; number: number }, confirm: string): Promise<ApiResult<unknown>> {
+  return request(removePath(ref), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm }),
+  });
+}
+
+/* ---------- bookmarks ---------- */
+
+export const bookmarksPath = (ref: { owner: string; repo: string; number: number }): string => `/api/bookmarks/${ref.owner}/${ref.repo}/${ref.number}`;
+
+export function postBookmarks(ref: { owner: string; repo: string; number: number }, body: unknown): Promise<ApiResult<unknown>> {
+  return request(bookmarksPath(ref), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+
+export function fetchAllBookmarks(): Promise<ApiResult<unknown>> {
+  return request('/api/bookmarks');
+}
+
+/** A short, safe sentence for a failed bookmark request. */
+export function describeBookmarkError(error: ApiError): string {
+  if (error.kind === 'server' && error.status === 409) return 'Bookmark limit reached (200). Remove some bookmarks to add more.';
+  if (error.kind === 'not-found') return 'That bookmark or PR no longer exists.';
+  if (error.kind === 'forbidden') return 'Access refused. Open the login URL that `prtool serve` printed in this browser, then try again.';
+  if (error.kind === 'network') return `Could not reach the server: ${error.message}`;
+  if (error.kind === 'server' && error.status === 400) return 'The server refused that bookmark as invalid.';
+  return 'The bookmark could not be saved. Try again.';
 }

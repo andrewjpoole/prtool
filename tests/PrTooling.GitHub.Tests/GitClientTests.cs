@@ -16,7 +16,7 @@ public sealed class GitClientTests
         repository ?? TestValues.Allowed, BaseSha, HeadSha, Root + "/example-org/example-repo", Root + "/.hooks", Root + "/.template");
 
     private static GitClient Client(FakeProcessRunner runner, string? path = "/opt/fake/bin/git") =>
-        new(runner, new GitOptions(path, [TestValues.Allowed]), new InterimStderrRedactor());
+        new(runner, new GitOptions(path), new InterimStderrRedactor());
 
     private static FakeProcessRunner Ok(string stdout = "") => FakeProcessRunner.Returning(stdout);
 
@@ -195,13 +195,12 @@ public sealed class GitClientTests
         Assert.NotNull(GitArgumentPolicy.Check(arguments, Session()));
 
     [Fact]
-    public async Task A_non_allowlisted_repository_is_refused_before_a_process_starts()
+    public async Task There_is_no_repository_allowlist_any_valid_repository_fetches()
     {
         FakeProcessRunner runner = Ok();
         GitSession other = Session(RepositoryName.TryParse("example-org/other-repo", out RepositoryName? r) ? r : null);
-        GitException ex = await Assert.ThrowsAsync<GitException>(() => Client(runner).FetchAsync(other, TestContext.Current.CancellationToken));
-        Assert.Equal(GitFailureKind.Refused, ex.Kind);
-        Assert.Empty(runner.Requests);
+        await Client(runner).FetchAsync(other, TestContext.Current.CancellationToken);
+        Assert.NotEmpty(runner.Requests);
     }
 
     [Theory]

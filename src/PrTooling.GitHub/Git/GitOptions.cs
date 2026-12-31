@@ -4,28 +4,17 @@ namespace PrTooling.GitHub.Git;
 public sealed record GitOptions
 {
     /// <param name="executablePath">Absolute path to git from <see cref="Processes.ExecutableResolver"/>, or null when git is not on PATH.</param>
-    /// <param name="allowedRepositories">The repository allowlist (the same list as gh). Must not be empty.</param>
-    public GitOptions(string? executablePath, IEnumerable<RepositoryName> allowedRepositories)
+    public GitOptions(string? executablePath)
     {
-        ArgumentNullException.ThrowIfNull(allowedRepositories);
         if (executablePath is not null && !Path.IsPathFullyQualified(executablePath))
         {
             throw new ArgumentException("The git path must be absolute.", nameof(executablePath));
         }
 
-        var set = new HashSet<RepositoryName>(allowedRepositories);
-        if (set.Count == 0)
-        {
-            throw new ArgumentException("allowedRepositories must not be empty.", nameof(allowedRepositories));
-        }
-
         ExecutablePath = executablePath;
-        AllowedRepositories = set;
     }
 
     public string? ExecutablePath { get; }
-
-    public IReadOnlySet<RepositoryName> AllowedRepositories { get; }
 
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(5);
 

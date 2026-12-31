@@ -6,7 +6,7 @@ namespace PrTooling.Cli;
 
 /// <summary>
 /// The prtool command tree: <c>--version</c>, <c>--help</c>, the <c>--otel</c> and
-/// <c>--config</c> switches, <c>check</c> (WI-05), <c>fetch</c> (WI-07), <c>purge</c> (WI-06), <c>validate</c> (WI-04), <c>hunks</c>, <c>coverage</c> and <c>story path</c> (Exp 1), <c>files fetch</c>, <c>files list</c>, <c>files show</c> and <c>rabbit-hole add/remove/list</c> (rabbit holes).
+/// switches, <c>check</c> (WI-05), <c>fetch</c> (WI-07), <c>purge</c> (WI-06), <c>validate</c> (WI-04), <c>hunks</c>, <c>coverage</c> and <c>story path</c> (Exp 1), <c>files fetch</c>, <c>files list</c>, <c>files show</c> and <c>rabbit-hole add/remove/list</c> (rabbit holes).
 /// Other commands arrive with their work items.
 /// </summary>
 internal static class CliApp
@@ -30,10 +30,9 @@ internal static class CliApp
         ArgumentNullException.ThrowIfNull(host);
 
         Option<string?> otelOption = CreateOtelOption();
-        Option<string?> configOption = CreateConfigOption();
-        RootCommand root = BuildRootCommand(otelOption, configOption);
-        root.Subcommands.Add(CheckCommand.Create(configOption, host, getEnvironmentVariable));
-        root.Subcommands.Add(Fetch.FetchCommand.Create(configOption, host, getEnvironmentVariable));
+        RootCommand root = BuildRootCommand(otelOption);
+        root.Subcommands.Add(CheckCommand.Create(host, getEnvironmentVariable));
+        root.Subcommands.Add(Fetch.FetchCommand.Create(host, getEnvironmentVariable));
         root.Subcommands.Add(PurgeCommand.Create(host));
         root.Subcommands.Add(ValidateCommand.Create(host));
         root.Subcommands.Add(Authoring.HunksCommand.Create(host));
@@ -91,23 +90,15 @@ internal static class CliApp
         return option;
     }
 
-    private static Option<string?> CreateConfigOption() => new(Configuration.CliConfiguration.OptionName)
-    {
-        Description = "Path to the local configuration file. Default: prtool.local.json in the prtool solution root. "
-            + "The default never comes from the current directory or an environment variable; a relative --config path is resolved against the current directory.",
-        Recursive = true,
-    };
-
     internal static string Version =>
         typeof(CliApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         ?? typeof(CliApp).Assembly.GetName().Version?.ToString()
         ?? "unknown";
 
-    private static RootCommand BuildRootCommand(Option<string?> otelOption, Option<string?> configOption)
+    private static RootCommand BuildRootCommand(Option<string?> otelOption)
     {
         var root = new RootCommand("prtool: PR story tooling (M0). Review aid only; not regulatory guidance.");
         root.Options.Add(otelOption);
-        root.Options.Add(configOption);
 
         // Report this assembly's version, not the entry assembly's (which is the test host under test).
         foreach (Option option in root.Options)

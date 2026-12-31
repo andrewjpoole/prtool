@@ -22,19 +22,6 @@ public sealed class GhClientTests
     }
 
     [Fact]
-    public async Task A_repository_not_on_the_allowlist_is_refused_by_every_typed_call()
-    {
-        var runner = FakeProcessRunner.Returning();
-        GhClient client = TestValues.Client(runner);
-        var other = new PullRequestRef(TestValues.NotAllowed, 7);
-
-        Assert.Equal(GhFailureKind.Refused, (await Assert.ThrowsAsync<GhException>(() => client.PrViewJsonAsync(other, ["number"], Ct))).Kind);
-        Assert.Equal(GhFailureKind.Refused, (await Assert.ThrowsAsync<GhException>(() => client.ApiGetAsync(TestValues.NotAllowed, "/pulls/7", Ct))).Kind);
-        Assert.Equal(GhFailureKind.Refused, (await Assert.ThrowsAsync<GhException>(() => client.ApiGetAllPagesAsync(TestValues.NotAllowed, "/pulls/7/files", Ct))).Kind);
-        Assert.Empty(runner.Requests);
-    }
-
-    [Fact]
     public async Task Typed_calls_build_exact_argument_lists_with_an_absolute_gh_path()
     {
         var runner = FakeProcessRunner.Returning("[]");
@@ -76,7 +63,7 @@ public sealed class GhClientTests
     public async Task Gh_not_installed_fails_without_starting_a_process()
     {
         var runner = FakeProcessRunner.Returning();
-        var client = new GhClient(runner, new GhOptions(null, [TestValues.Allowed]), new InterimStderrRedactor());
+        var client = new GhClient(runner, new GhOptions(null), new InterimStderrRedactor());
 
         GhStartupResult result = await GhStartupCheck.RunAsync(client, Ct);
 
@@ -144,7 +131,7 @@ public sealed class GhClientTests
     public async Task Timeouts_come_from_the_options()
     {
         var runner = FakeProcessRunner.Returning("gh version 2.99.0");
-        var options = new GhOptions(TestValues.GhPath, [TestValues.Allowed]) { Timeout = TimeSpan.FromSeconds(42), StartupTimeout = TimeSpan.FromSeconds(3) };
+        var options = new GhOptions(TestValues.GhPath) { Timeout = TimeSpan.FromSeconds(42), StartupTimeout = TimeSpan.FromSeconds(3) };
         var client = new GhClient(runner, options, new InterimStderrRedactor());
 
         await client.VersionAsync(Ct);
@@ -200,10 +187,9 @@ public sealed class GhClientTests
     }
 
     [Fact]
-    public void Options_refuse_an_empty_allowlist_and_a_relative_gh_path()
+    public void Options_refuse_a_relative_gh_path()
     {
-        Assert.Throws<ArgumentException>(() => new GhOptions(TestValues.GhPath, []));
-        Assert.Throws<ArgumentException>(() => new GhOptions("gh", [TestValues.Allowed]));
+        Assert.Throws<ArgumentException>(() => new GhOptions("gh"));
     }
 
     [Fact]

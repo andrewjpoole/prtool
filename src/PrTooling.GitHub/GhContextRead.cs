@@ -5,9 +5,8 @@ using PrTooling.Core.Model;
 namespace PrTooling.GitHub;
 
 /// <summary>
-/// The two gh shapes that are exempt from the repository allowlist (threat model T-CR-3 exception,
-/// decided by the user for context files): they may name ANY repository the signed-in gh user can
-/// read. Nothing else is exempt. Both are exact argument lists, in this order, with nothing added:
+/// The two gh shapes context files use (formerly the only calls exempt from the repository allowlist, which was removed;
+/// docs/safety.md): they may name any repository the signed-in gh user can read. Both are exact argument lists, in this order, with nothing added:
 /// <list type="bullet">
 /// <item><c>api repos/&lt;owner&gt;/&lt;repo&gt;/contents/&lt;encoded path&gt;?ref=&lt;full lowercase hex sha&gt; --method GET -H "Accept: application/vnd.github.object+json"</c></item>
 /// <item><c>api repos/&lt;owner&gt;/&lt;repo&gt;/commits/HEAD --method GET -H "Accept: application/vnd.github.sha"</c> (the default-branch head, as a bare sha)</item>

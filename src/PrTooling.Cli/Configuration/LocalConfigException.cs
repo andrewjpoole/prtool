@@ -3,14 +3,11 @@ using System.Text;
 namespace PrTooling.Cli.Configuration;
 
 /// <summary>
-/// The local configuration cannot be used. The message is one actionable line that names the
-/// file and (when there is one) the key, and points to prtool.example.json. The command exits
-/// with <see cref="ExitCode"/> before any gh or git call (ADR-0001 §2.1).
+/// A usage error: the exit code (<see cref="ExitCode"/>) and the one-line, control-safe printing shared by the commands.
 /// </summary>
 public sealed class LocalConfigException : Exception
 {
     public const int ExitCode = 2;
-    public const string ExampleFileName = "prtool.example.json";
 
     public LocalConfigException()
     {
@@ -24,24 +21,6 @@ public sealed class LocalConfigException : Exception
     public LocalConfigException(string message, Exception innerException)
         : base(message, innerException)
     {
-    }
-
-    internal static string Format(string? path, string? key, string problem)
-    {
-        var builder = new StringBuilder("error: local configuration");
-        if (path is not null)
-        {
-            builder.Append(' ').Append(Printable(path));
-        }
-
-        if (key is not null)
-        {
-            builder.Append(": ").Append(Printable(key));
-        }
-
-        builder.Append(": ").Append(problem)
-            .Append(". See ").Append(ExampleFileName).Append(" for the format.");
-        return builder.ToString();
     }
 
     /// <summary>Makes a value safe for one stderr line: control characters become '?', long values are cut.</summary>

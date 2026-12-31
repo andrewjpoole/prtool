@@ -1279,6 +1279,237 @@ public sealed partial class StoryServerTests : IDisposable
         Assert.Equal(40, entry["ranges"]!.AsArray().Count);
     }
 
+    // ---- remove a PR ----
+
+    private const string RemoveUrl = "/api/pr/example-org/example-repo/42/remove";
+    private const string Confirm42 = """{"confirm":"example-org/example-repo#42"}""";
+
+    private string StoriesDirectory => Path.Combine(_stories, "example-org", "example-repo", "42");
+
+    private string ReviewsDirectory => Path.Combine(_reviews, "example-org", "example-repo", "42");
+
+    private string ContextLockFile => Path.Combine(_raw, "example-org", "example-repo", ".42.context.lock");
+
+    private async Task MakeReviewsAsync(string cookie)
+    {
+        await PostAsync(cookie, Mark("hunk", "h1-4f018df856fca1c3"));
+        await RangeAsync(cookie, RangeBody("mark", Touched, 1, 3));
+        Assert.True(File.Exists(ProgressFile));
+    }
+
+    [Fact]
+    public async Task Removing_a_PR_deletes_its_snapshot_stories_and_review_marks_and_it_vanishes_from_the_list()
+    {
+        string cookie = await LoginAsync();
+        await MakeReviewsAsync(cookie);
+        CacheContext("example-org", "example-repo", ExamplePrRef.HeadSha, "docs/Notes.md", "a\nb\n");
+        Assert.True(File.Exists(ContextLockFile));
+        JsonNode before = await JsonAsync(await GetAsync("/api/stories", cookie));
+        Assert.Equal("example-org/example-repo#42", Assert.Single(before["stories"]!.AsArray())!["id"]!.GetValue<string>());
+
+        HttpResponseMessage response = await PostAsync(cookie, Confirm42, RemoveUrl);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        string raw = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        JsonNode removed = JsonNode.Parse(raw)!["removed"]!;
+        Assert.True(removed["snapshot"]!.GetValue<bool>());
+        Assert.Equal(1, removed["stories"]!.GetValue<int>());
+        Assert.True(removed["reviews"]!.GetValue<bool>());
+        Assert.DoesNotContain(_tree.Root, raw, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(SnapshotDirectory));
+        Assert.False(Directory.Exists(StoriesDirectory));
+        Assert.False(Directory.Exists(ReviewsDirectory));
+        Assert.False(File.Exists(ContextLockFile));
+        Assert.True(Directory.Exists(_raw) && Directory.Exists(_stories));
+        Assert.Empty((await JsonAsync(await GetAsync("/api/stories", cookie)))["stories"]!.AsArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(StoryApiUrl, cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync($"{FileApi}?path={Touched}", cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(cookie, Mark("all", "all"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(cookie, RangeBody("mark", Touched, 1, 1), RangesUrl)).StatusCode);
+        Assert.False(Directory.Exists(ReviewsDirectory));
+    }
+
+    [Fact]
+    public async Task Removing_is_idempotent_and_a_PR_without_reviews_or_stories_is_fine()
+    {
+        string cookie = await LoginAsync();
+        Directory.Delete(StoriesDirectory, recursive: true);
+
+        JsonNode removed = (await JsonAsync(await PostAsync(cookie, Confirm42, RemoveUrl)))["removed"]!;
+
+        Assert.True(removed["snapshot"]!.GetValue<bool>());
+        Assert.Equal(0, removed["stories"]!.GetValue<int>());
+        Assert.False(removed["reviews"]!.GetValue<bool>());
+        HttpResponseMessage again = await PostAsync(cookie, Confirm42, RemoveUrl);
+        Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+        Assert.Equal("not-found", (await JsonAsync(again))["status"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(cookie, """{"confirm":"example-org/example-repo#7"}""", "/api/pr/example-org/example-repo/7/remove")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("""{"confirm":"Example-Org/example-repo#42"}""")]
+    [InlineData("""{"confirm":"example-org/example-repo#43"}""")]
+    [InlineData("""{"confirm":"example-org/example-repo#042"}""")]
+    [InlineData("""{"confirm":"example-org/example-repo#42 "}""")]
+    [InlineData("""{"confirm":""}""")]
+    [InlineData("""{"confirm":"example-org/other-repo#42"}""")]
+    public async Task A_confirmation_that_is_not_exactly_the_PR_id_is_a_409_and_deletes_nothing(string body)
+    {
+        string cookie = await LoginAsync();
+        await MakeReviewsAsync(cookie);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(cookie, body, RemoveUrl)).StatusCode);
+
+        Assert.True(Directory.Exists(SnapshotDirectory) && Directory.Exists(StoriesDirectory) && File.Exists(ProgressFile));
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("""{"confirm":5}""")]
+    [InlineData("""{"confirm":null}""")]
+    [InlineData("""{"confirm":"example-org/example-repo#42","extra":1}""")]
+    [InlineData("""{"confirm":"nope","confirm":"example-org/example-repo#42"}""")]
+    [InlineData("""{"confirm":"example-org/example-repo#42","confirm":"example-org/example-repo#42"}""")]
+    public async Task A_malformed_remove_body_is_a_400_and_deletes_nothing(string body)
+    {
+        string cookie = await LoginAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(cookie, body, RemoveUrl)).StatusCode);
+
+        Assert.True(Directory.Exists(SnapshotDirectory) && Directory.Exists(StoriesDirectory));
+    }
+
+    [Fact]
+    public async Task The_remove_post_has_the_same_guards_as_the_other_posts()
+    {
+        string cookie = await LoginAsync();
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync("prtool=wrong", Confirm42, RemoveUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, Confirm42, RemoveUrl, origin: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, Confirm42, RemoveUrl, origin: "https://evil.example")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, Confirm42, RemoveUrl, origin: "null")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, Confirm42, RemoveUrl, site: "cross-site")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync(cookie, Confirm42, RemoveUrl, site: "none")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await PostAsync(cookie, Confirm42, RemoveUrl, contentType: "text/plain")).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await PostAsync(cookie, Confirm42 + new string(' ', 9000), RemoveUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(RemoveUrl, cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await GetAsync(RemoveUrl, cookie, method: HttpMethod.Delete)).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await GetAsync(RemoveUrl, cookie, method: HttpMethod.Put)).StatusCode);
+        Assert.True(Directory.Exists(SnapshotDirectory) && Directory.Exists(StoriesDirectory));
+    }
+
+    [Theory]
+    [InlineData("/api/pr/example-org/example-repo/42/remove/")]
+    [InlineData("/api/pr/example-org/example-repo/42/remove/x")]
+    [InlineData("/api/pr/example-org/example-repo/42")]
+    [InlineData("/api/pr/example-org/../42/remove")]
+    [InlineData("/api/pr/example-org/%2e%2e/42/remove")]
+    [InlineData("/api/pr/example-org%2Fexample-repo/42/remove")]
+    [InlineData("/api/pr/..%2Fexample-org/example-repo/42/remove")]
+    [InlineData("/api/pr/example-org/example-repo/4x/remove")]
+    [InlineData("/api/pr/example-org/example-repo/-1/remove")]
+    [InlineData("/api/pr/./example-repo/42/remove")]
+    [InlineData("/api/pr/example-org/example-repo/42/Remove")]
+    public async Task A_remove_path_outside_the_strict_grammar_is_not_routed_and_deletes_nothing(string path)
+    {
+        string cookie = await LoginAsync();
+
+        HttpResponseMessage response = await PostAsync(cookie, Confirm42, path);
+
+        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(Directory.Exists(SnapshotDirectory) && Directory.Exists(StoriesDirectory));
+    }
+
+    [Fact]
+    public async Task A_link_at_the_target_or_at_a_parent_refuses_the_whole_removal_and_deletes_nothing()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string cookie = await LoginAsync();
+        await MakeReviewsAsync(cookie);
+        string outside = Path.Combine(_tree.Root, "outside");
+        Directory.CreateDirectory(Path.Combine(outside, "42"));
+        File.WriteAllText(Path.Combine(outside, "42", "precious.txt"), "keep");
+        string storiesRepo = Path.Combine(_stories, "example-org", "example-repo");
+        string reviewsRepo = Path.Combine(_reviews, "example-org", "example-repo");
+
+        // A parent directory of the reviews is a link.
+        string movedReviews = Path.Combine(_tree.Root, "moved-reviews");
+        Directory.Move(reviewsRepo, movedReviews);
+        Directory.CreateSymbolicLink(reviewsRepo, outside);
+        HttpResponseMessage parentLink = await PostAsync(cookie, Confirm42, RemoveUrl);
+        Assert.Equal(HttpStatusCode.InternalServerError, parentLink.StatusCode);
+        Assert.Equal("refused", (await JsonAsync(parentLink))["error"]!.GetValue<string>());
+        File.Delete(reviewsRepo);
+        Directory.Move(movedReviews, reviewsRepo);
+
+        // The stories target itself is a link.
+        string movedStories = Path.Combine(_tree.Root, "moved-stories");
+        Directory.Move(StoriesDirectory, movedStories);
+        Directory.CreateSymbolicLink(StoriesDirectory, Path.Combine(outside, "42"));
+        Assert.Equal(HttpStatusCode.InternalServerError, (await PostAsync(cookie, Confirm42, RemoveUrl)).StatusCode);
+        File.Delete(StoriesDirectory);
+        Directory.Move(movedStories, StoriesDirectory);
+
+        // The snapshot repo directory is a link.
+        string rawRepo = Path.Combine(_raw, "example-org", "example-repo");
+        string movedRaw = Path.Combine(_tree.Root, "moved-raw");
+        Directory.Move(rawRepo, movedRaw);
+        Directory.CreateSymbolicLink(rawRepo, outside);
+        Assert.Equal(HttpStatusCode.InternalServerError, (await PostAsync(cookie, Confirm42, RemoveUrl)).StatusCode);
+        File.Delete(rawRepo);
+        Directory.Move(movedRaw, rawRepo);
+
+        Assert.True(File.Exists(Path.Combine(outside, "42", "precious.txt")));
+        Assert.True(Directory.Exists(SnapshotDirectory) && Directory.Exists(StoriesDirectory) && File.Exists(ProgressFile));
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(cookie, Confirm42, RemoveUrl)).StatusCode);
+        Assert.True(File.Exists(Path.Combine(outside, "42", "precious.txt")));
+    }
+
+    [Fact]
+    public async Task A_link_inside_the_tree_is_removed_as_a_link_and_its_target_survives()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string cookie = await LoginAsync();
+        string outside = Path.Combine(_tree.Root, "outside-target");
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "precious.txt"), "keep");
+        Directory.CreateSymbolicLink(Path.Combine(StoriesDirectory, "inner-link"), outside);
+
+        HttpResponseMessage response = await PostAsync(cookie, Confirm42, RemoveUrl);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(Directory.Exists(StoriesDirectory));
+        Assert.True(File.Exists(Path.Combine(outside, "precious.txt")));
+    }
+
+    [Fact]
+    public async Task Marks_racing_a_removal_never_leave_review_marks_behind()
+    {
+        CacheContext("example-org", "example-repo", ExamplePrRef.HeadSha, "big.txt", string.Join('\n', Enumerable.Range(1, 200).Select(i => $"l{i}")) + "\n");
+        string cookie = await LoginAsync();
+        List<Task<HttpResponseMessage>> marks = [.. Enumerable.Range(0, 40).Select(i => PostAsync(cookie, RangeBody("mark", "big.txt", (i * 4) + 1, (i * 4) + 1), RangesUrl))];
+        Task<HttpResponseMessage> remove = PostAsync(cookie, Confirm42, RemoveUrl);
+        marks.AddRange(Enumerable.Range(0, 10).Select(_ => PostAsync(cookie, Mark("all", "all"))));
+
+        HttpResponseMessage[] results = await Task.WhenAll(marks);
+        HttpResponseMessage removed = await remove;
+
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        Assert.All(results, r => Assert.True(r.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotFound, r.StatusCode.ToString()));
+        Assert.False(Directory.Exists(ReviewsDirectory));
+        Assert.False(Directory.Exists(SnapshotDirectory));
+    }
+
     // ---- the command ----
 
     [Fact]

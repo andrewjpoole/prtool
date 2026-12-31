@@ -12,6 +12,7 @@ import './styles/trail.css';
 import './styles/ranges.css';
 import './styles/md.css';
 import './styles/stats.css';
+import './styles/bookmarks.css';
 
 const root = document.getElementById('root');
 if (root) {

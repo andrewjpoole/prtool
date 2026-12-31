@@ -11,6 +11,7 @@ import { storyPath, type Route } from '../lib/route';
 import { fileTargetOf, findUnitForAnchor, stepLabel, stopTarget, type StopTarget } from '../lib/trail';
 import type { Scope, StoryComment, StoryPayload, StoryRef, Tour } from '../lib/types';
 import { ActionsContext, BannerContext, HighlightContext, type Actions, type LineHighlight, type StopBannerInfo } from './context';
+import { BookmarksProvider } from './Bookmarks';
 import { Header } from './Header';
 import { PrStats } from './PrStats';
 import { Help } from './Help';
@@ -502,6 +503,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
   return (
     <ActionsContext.Provider value={actions}>
       <MarkersContext.Provider value={markersInfo}>
+      <BookmarksProvider storyRef={storyRef} initial={story.bookmarks}>
       <RangesProvider storyRef={storyRef} initial={story.reviewedRanges} resetKey={routeKey}>
       <Header
         ref={headerRef}
@@ -590,6 +592,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
       </div>
       {helpOpen && <Help onClose={() => setHelpOpen(false)} />}
       </RangesProvider>
+      </BookmarksProvider>
       </MarkersContext.Provider>
     </ActionsContext.Provider>
   );

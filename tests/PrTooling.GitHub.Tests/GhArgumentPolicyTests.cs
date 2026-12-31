@@ -69,12 +69,10 @@ public sealed class GhArgumentPolicyTests
         ["api", "https://evil.example.net/repos/example-org/example-repo", "--method", "GET"],
         ["api", "/repos/example-org/example-repo", "--method", "GET"],
         ["api", "repos/{owner}/{repo}/pulls", "--method", "GET"],
-        ["api", "repos/example-org/other-repo/pulls/7", "--method", "GET"],
         ["api", "repos/example-org/example-repo/../../user", "--method", "GET"],
         ["api", "user", "--method", "GET"],
         ["api", "orgs/example-org/members", "--method", "GET"],
         // pr view: other repositories, URLs, branch names, extra flags.
-        ["pr", "view", "7", "--repo", "example-org/other-repo"],
         ["pr", "view", "7"],
         ["pr", "view", "https://github.com/example-org/other-repo/pull/7", "--repo", "example-org/example-repo"],
         ["pr", "view", "feature-branch", "--repo", "example-org/example-repo"],
@@ -98,32 +96,48 @@ public sealed class GhArgumentPolicyTests
     [MemberData(nameof(AllowedCommands))]
     public void Read_only_commands_on_an_allowlisted_repository_pass(string[] arguments)
     {
-        Assert.Null(GhArgumentPolicy.Check(arguments, TestValues.AllowedSet));
+        Assert.Null(GhArgumentPolicy.Check(arguments));
     }
 
     [Theory]
     [MemberData(nameof(ForbiddenCommands))]
     public void Forbidden_verbs_flags_hosts_and_repositories_are_refused(string[] arguments)
     {
-        string? reason = GhArgumentPolicy.Check(arguments, TestValues.AllowedSet);
+        string? reason = GhArgumentPolicy.Check(arguments);
 
         Assert.NotNull(reason);
         Assert.DoesNotContain('\n', reason);
     }
 
-    [Fact]
-    public void An_empty_allowlist_refuses_every_repository_command()
+    [Theory]
+    [InlineData("example-org/other-repo")]
+    [InlineData("some-other-org/any.repo_name-1")]
+    [InlineData("A/B")]
+    public void There_is_no_repository_allowlist_any_valid_repository_passes(string repository)
     {
-        Assert.NotNull(GhArgumentPolicy.Check(["pr", "view", "7", "--repo", "example-org/example-repo"], new HashSet<RepositoryName>()));
-        Assert.NotNull(GhArgumentPolicy.Check(["api", "repos/example-org/example-repo", "--method", "GET"], new HashSet<RepositoryName>()));
+        Assert.Null(GhArgumentPolicy.Check(["pr", "view", "7", "--repo", repository, "--json", "number"]));
+        Assert.Null(GhArgumentPolicy.Check(["api", $"repos/{repository}/pulls/7", "--method", "GET"]));
     }
 
-    [Fact]
-    public void Refusal_names_the_repository_and_the_allowlist_key()
+    [Theory]
+    [InlineData("example-org")]
+    [InlineData("example-org/example-repo/extra")]
+    [InlineData("https://github.com/example-org/example-repo")]
+    [InlineData("example-org/..")]
+    [InlineData("-example-org/repo")]
+    [InlineData("example-org/repo;x")]
+    [InlineData("example-org/repo\n")]
+    [InlineData("")]
+    public void A_malformed_repository_is_still_refused(string repository)
     {
-        string? reason = GhArgumentPolicy.Check(["pr", "view", "7", "--repo", "example-org/other-repo"], TestValues.AllowedSet);
+        Assert.NotNull(GhArgumentPolicy.Check(["pr", "view", "7", "--repo", repository]));
+        if (repository.Count(c => c == '/') == 1)
+        {
+            // (A path that has one slash less or more parses as a different owner/repo, which is a valid one.)
+            Assert.NotNull(GhArgumentPolicy.Check(["api", $"repos/{repository}/pulls/7", "--method", "GET"]));
+        }
 
-        Assert.Equal("example-org/other-repo is not on allowedRepositories in prtool.local.json", reason);
+        Assert.NotNull(GhArgumentPolicy.Check(["pr", "view", "7"]));
     }
 
     [Theory]

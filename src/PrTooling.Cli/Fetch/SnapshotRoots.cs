@@ -13,8 +13,8 @@ internal sealed record SnapshotRoots(string CanonicalRoot, string RawRoot, strin
 {
     public static SnapshotRoots Resolve(CliHost host)
     {
-        string? root = LocalConfigLoader.SolutionRoot(host.StartDirectory)
-            ?? throw FetchFailure.Usage($"no {LocalConfigLoader.SolutionFileName} at or above the prtool binary, so the snapshot root cannot be found.");
+        string? root = SolutionLocator.SolutionRoot(host.StartDirectory)
+            ?? throw FetchFailure.Usage($"no {SolutionLocator.SolutionFileName} at or above the prtool binary, so the snapshot root cannot be found.");
         string canonicalRoot = PurgeCommand.RealPath(root)
             ?? throw FetchFailure.Usage($"the real path of the solution root {root} cannot be read; nothing was written.");
 

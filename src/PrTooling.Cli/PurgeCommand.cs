@@ -44,10 +44,10 @@ internal static class PurgeCommand
 
     internal static int Run(CliHost host, TextWriter output, TextWriter error)
     {
-        string? root = LocalConfigLoader.SolutionRoot(host.StartDirectory);
+        string? root = SolutionLocator.SolutionRoot(host.StartDirectory);
         if (root is null)
         {
-            error.WriteLine($"error: no {LocalConfigLoader.SolutionFileName} at or above the prtool binary, so there is nothing to purge.");
+            error.WriteLine($"error: no {SolutionLocator.SolutionFileName} at or above the prtool binary, so there is nothing to purge.");
             return RefusedExitCode;
         }
 

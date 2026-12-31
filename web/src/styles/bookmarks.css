@@ -1,0 +1,163 @@
+/* Bookmarks: lines to come back to. The glyph is a star (a shape, not a colour), in its own fixed cell. */
+.bm-cell {
+  flex: none;
+  display: inline-block;
+  width: 16px;
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bm-glyph {
+  border: 0;
+  background: none;
+  padding: 0;
+  line-height: 1;
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--bm, #9a6700);
+}
+
+.bm-glyph:hover,
+.bm-glyph:focus-visible {
+  transform: scale(1.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  .bm-glyph {
+    color: #e3b341;
+  }
+}
+
+.bm-btn[aria-pressed='true'] {
+  font-weight: 600;
+}
+
+.bm-editor {
+  position: absolute;
+  top: var(--bm-top, 0);
+  left: var(--bm-left, 0);
+  z-index: 60;
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+  font-size: 13px;
+}
+
+.bm-editor label {
+  display: block;
+  margin: 6px 0;
+}
+
+.bm-editor input,
+.bm-editor textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 2px;
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.bm-where {
+  margin: 0 0 4px;
+  font: 12px var(--mono);
+  color: var(--mut);
+  overflow-wrap: anywhere;
+}
+
+.bm-actions {
+  margin-top: 8px;
+}
+
+.danger-text {
+  color: #b42318;
+}
+
+.bm-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 70;
+  max-width: 360px;
+  padding: 8px 12px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 2px solid #b42318;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
+}
+
+.bm-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  list-style: none;
+}
+
+.bm-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+  padding: 2px 0;
+}
+
+.bm-link:hover .bm-label {
+  text-decoration: underline;
+}
+
+.bm-label,
+.bm-range,
+.bm-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.bm-x {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 0 4px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.bm-empty {
+  font-size: 12px;
+  margin: 2px 0 4px 8px;
+}
+
+.bm-panel {
+  max-width: 720px;
+  margin: 12px 0 20px;
+}
+
+.bm-panel h2 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+
+.bm-pr h3 {
+  font-size: 13px;
+  margin: 8px 0 2px;
+}
+
+.bm-pr ul {
+  margin: 0;
+  padding-left: 18px;
+}

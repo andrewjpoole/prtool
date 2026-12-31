@@ -48,10 +48,10 @@ internal static class StoryCommand
 
         try
         {
-            string? root = LocalConfigLoader.SolutionRoot(host.StartDirectory);
+            string? root = SolutionLocator.SolutionRoot(host.StartDirectory);
             if (root is null)
             {
-                error.WriteLine($"error: no {LocalConfigLoader.SolutionFileName} at or above the prtool binary, so the stories root cannot be found.");
+                error.WriteLine($"error: no {SolutionLocator.SolutionFileName} at or above the prtool binary, so the stories root cannot be found.");
                 return UsageExitCode;
             }
 

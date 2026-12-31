@@ -21,15 +21,14 @@ internal static class FetchCommand
     public const int PrerequisiteExitCode = CheckCommand.PrerequisiteExitCode;
     public const int FailedExitCode = 4;
 
-    public static Command Create(Option<string?> configOption, CliHost host, Func<string, string?> getEnvironmentVariable)
+    public static Command Create(CliHost host, Func<string, string?> getEnvironmentVariable)
     {
-        var pullRequest = new Argument<string>("pull-request") { Description = "owner/repo#n. The repository must be on allowedRepositories." };
+        var pullRequest = new Argument<string>("pull-request") { Description = "owner/repo#n." };
         var force = new Option<bool>("--force") { Description = "Refetch and replace an existing snapshot." };
         var command = new Command(Name, "Fetch a pull request and write its snapshot under fixtures/raw/ (author-visible and eval-only partitions).");
         command.Arguments.Add(pullRequest);
         command.Options.Add(force);
         command.SetAction((parseResult, cancellationToken) => RunAsync(
-            parseResult.GetValue(configOption),
             parseResult.GetValue(pullRequest)!,
             parseResult.GetValue(force),
             host,
@@ -41,7 +40,6 @@ internal static class FetchCommand
     }
 
     internal static async Task<int> RunAsync(
-        string? configValue,
         string pullRequestValue,
         bool force,
         CliHost host,
@@ -57,27 +55,8 @@ internal static class FetchCommand
             return UsageExitCode;
         }
 
-        LocalConfig config;
-        try
-        {
-            config = CliConfiguration.Load(host, configValue, ConfigKeys.AllowedRepositories);
-        }
-        catch (LocalConfigException ex)
-        {
-            error.WriteLine(ex.Message);
-            return UsageExitCode;
-        }
-
-        error.WriteLine(config.VisibilityLine());
-        IReadOnlyList<RepositoryName> allowed = config.AllowedRepositories!;
-        if (!allowed.Contains(pullRequest.Repository))
-        {
-            error.WriteLine(LocalConfigException.Format(config.Path, LocalConfig.AllowedRepositoriesKey, $"{pullRequest.Repository} is not on the list; add it there if prtool may read it"));
-            return UsageExitCode;
-        }
-
         string? path = getEnvironmentVariable("PATH");
-        var gh = new GhClient(host.ProcessRunner, new GhOptions(ExecutableResolver.Resolve("gh", path), allowed), new InterimStderrRedactor());
+        var gh = new GhClient(host.ProcessRunner, new GhOptions(ExecutableResolver.Resolve("gh", path)), new InterimStderrRedactor());
         GhStartupResult startup = await GhStartupCheck.RunAsync(gh, cancellationToken).ConfigureAwait(false);
         if (!startup.Ready)
         {
@@ -87,7 +66,7 @@ internal static class FetchCommand
 
         try
         {
-            var fetcher = new PrFetcher(host, gh, allowed, ExecutableResolver.Resolve("git", path), error);
+            var fetcher = new PrFetcher(host, gh, ExecutableResolver.Resolve("git", path), error);
             FetchOutcome outcome = await fetcher.RunAsync(pullRequest, force, cancellationToken).ConfigureAwait(false);
             output.WriteLine(outcome.Message);
             activity?.SetTag("prtool.fetch.outcome", outcome.UpToDate ? "up-to-date" : "written");

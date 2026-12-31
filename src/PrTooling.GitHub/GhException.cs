@@ -3,7 +3,7 @@ namespace PrTooling.GitHub;
 /// <summary>Why a gh call did not produce data.</summary>
 public enum GhFailureKind
 {
-    /// <summary>The argument list is not on the read-only allowlist, or the repository is not allowlisted. No process was started.</summary>
+    /// <summary>The argument list is not on the read-only allowlist. No process was started.</summary>
     Refused,
 
     /// <summary>gh is not on PATH or could not be started.</summary>

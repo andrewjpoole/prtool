@@ -1,0 +1,342 @@
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { describeBookmarkError, fetchAllBookmarks, postBookmarks } from '../lib/api';
+import {
+  addBody, bookmarkOf, defaultLabel, findExact, hrefOf, indexBookmarks, linesLabel, MAX_BOOKMARKS, MAX_LABEL, MAX_NOTE, noteSnippet, parseAll, parseBookmarks, rangeText, withAdded, withPatched, withReplaced, withoutId,
+  type BmFile, type Bookmark, type PrBookmarks,
+} from '../lib/bookmarks';
+import { navigate } from '../lib/nav';
+import type { StoryRef } from '../lib/types';
+import { Link } from './Link';
+
+interface Api {
+  list: readonly Bookmark[];
+  at: (f: BmFile, n: number) => readonly Bookmark[] | undefined;
+  /** Bookmark these lines (or open the editor of the bookmark already there). */
+  toggle: (f: BmFile & { side: 'head' | 'base' }, from: number, to: number, anchor: HTMLElement) => void;
+  edit: (id: string, anchor: HTMLElement) => void;
+  remove: (id: string) => void;
+  storyRef: StoryRef;
+}
+
+const Ctx = createContext<Api | null>(null);
+
+export function useBookmarks(): Api | null {
+  return useContext(Ctx);
+}
+
+let tmpCounter = 0;
+
+/** This reader's bookmarks of the PR. Changes show at once and are put back if the server refuses them. */
+export function BookmarksProvider({ storyRef, initial, children }: { storyRef: StoryRef; initial: unknown; children: ReactNode }) {
+  const [list, setList] = useState<Bookmark[]>(() => parseBookmarks(initial));
+  const listRef = useRef(list);
+  listRef.current = list;
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+
+  const toggle = useCallback<Api['toggle']>(
+    (f, from, to, anchor) => {
+      const have = findExact(listRef.current, f, from, to);
+      if (have) return setEditing({ id: have.id, anchor });
+      if (listRef.current.length >= MAX_BOOKMARKS) return setError(describeBookmarkError({ kind: 'server', status: 409, message: '' }));
+      const tmp: Bookmark = { id: `tmp-${++tmpCounter}`, path: f.path, side: f.side, repo: f.repo, sha: f.sha, from, to, label: defaultLabel(f.path, from, to), story: storyRef.file, createdAt: '' };
+      setList((l) => withAdded(l, tmp));
+      setEditing({ id: tmp.id, anchor });
+      setError(null);
+      void postBookmarks(storyRef, addBody(f, from, to, tmp.label, storyRef.file)).then((r) => {
+        const real = r.ok ? bookmarkOf(r.data) : null;
+        if (real) {
+          setList((l) => withReplaced(l, tmp.id, real));
+          setEditing((e) => (e && e.id === tmp.id ? { ...e, id: real.id } : e));
+          return;
+        }
+        setList((l) => withoutId(l, tmp.id));
+        setEditing((e) => (e && e.id === tmp.id ? null : e));
+        setError(r.ok ? 'The bookmark could not be saved. Try again.' : describeBookmarkError(r.error));
+      });
+    },
+    [storyRef],
+  );
+
+  const update = useCallback(
+    (id: string, patch: { label?: string; note?: string }) => {
+      const before = listRef.current;
+      setList((l) => withPatched(l, id, patch));
+      setError(null);
+      void postBookmarks(storyRef, { op: 'update', id, ...patch }).then((r) => {
+        if (r.ok) return;
+        setList((l) => l.map((x) => (x.id === id ? (before.find((y) => y.id === id) ?? x) : x)));
+        setError(describeBookmarkError(r.error));
+      });
+    },
+    [storyRef],
+  );
+
+  const remove = useCallback(
+    (id: string) => {
+      const gone = listRef.current.find((b) => b.id === id);
+      if (!gone || id.startsWith('tmp-')) return;
+      setList((l) => withoutId(l, id));
+      setEditing((e) => (e?.id === id ? null : e));
+      setError(null);
+      void postBookmarks(storyRef, { op: 'remove', id }).then((r) => {
+        // Already gone on the server is as good as removed.
+        if (r.ok || r.error.kind === 'not-found') return;
+        setList((l) => (l.some((x) => x.id === id) ? l : [...l, gone].sort((a, b) => a.createdAt.localeCompare(b.createdAt))));
+        setError(describeBookmarkError(r.error));
+      });
+    },
+    [storyRef],
+  );
+
+  const at = useMemo(() => indexBookmarks(list), [list]);
+  const api = useMemo<Api>(() => ({ list, at, toggle, edit: (id, anchor) => setEditing({ id, anchor }), remove, storyRef }), [list, at, toggle, remove, storyRef]);
+  const current = editing ? list.find((b) => b.id === editing.id) : undefined;
+
+  return (
+    <Ctx.Provider value={api}>
+      {children}
+      {editing && current && <Editor key="editor" bookmark={current} anchor={editing.anchor} onSave={(p) => update(current.id, p)} onRemove={() => remove(current.id)} onClose={() => { editing.anchor.isConnected && editing.anchor.focus(); setEditing(null); }} />}
+      {error && (
+        <div className="bm-toast" role="alert">
+          {error}{' '}
+          <button type="button" onClick={() => setError(null)} aria-label="Dismiss">
+            ×
+          </button>
+        </div>
+      )}
+    </Ctx.Provider>
+  );
+}
+
+/** Label and note of one bookmark, in a small popover next to what opened it. Enter saves, Escape closes. */
+function Editor({ bookmark, anchor, onSave, onRemove, onClose }: { bookmark: Bookmark; anchor: HTMLElement; onSave: (p: { label?: string; note?: string }) => void; onRemove: () => void; onClose: () => void }) {
+  const [label, setLabel] = useState(bookmark.label);
+  const [note, setNote] = useState(bookmark.note ?? '');
+  const pending = bookmark.id.startsWith('tmp-');
+  const root = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLInputElement>(null);
+  const [at, setAt] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+
+  useLayoutEffect(() => {
+    const r = anchor.getBoundingClientRect();
+    setAt({ top: r.bottom + window.scrollY + 4, left: Math.max(8, Math.min(r.left + window.scrollX, window.innerWidth - 348)) });
+  }, [anchor]);
+  useEffect(() => {
+    first.current?.focus();
+    first.current?.select();
+    const away = (e: MouseEvent) => {
+      if (!root.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) onClose();
+    };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Saved while the bookmark is still being created on the server: kept, and sent as soon as it has its id.
+  const [queued, setQueued] = useState<{ label?: string; note?: string } | null>(null);
+  const finish = (patch: { label?: string; note?: string }) => {
+    if (patch.label !== undefined || patch.note !== undefined) onSave(patch);
+    onClose();
+  };
+  useEffect(() => {
+    if (!pending && queued) finish(queued);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending, queued]);
+  const save = () => {
+    const clean = label.trim();
+    if (!clean || queued) return;
+    const patch: { label?: string; note?: string } = {};
+    if (clean !== bookmark.label) patch.label = clean;
+    if (note !== (bookmark.note ?? '')) patch.note = note;
+    if (pending) return setQueued(patch);
+    finish(patch);
+  };
+  return createPortal(
+    <div
+      ref={root}
+      className="bm-editor"
+      role="dialog"
+      aria-label="Edit bookmark"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <PositionVars root={root} top={at.top} left={at.left} />
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <p className="bm-where">
+          {rangeText(bookmark.path, bookmark.from, bookmark.to)}
+          {bookmark.side === 'base' ? ' (old side)' : ''}
+        </p>
+        <label>
+          Label
+          <input ref={first} type="text" value={label} maxLength={MAX_LABEL} onChange={(e) => setLabel(e.target.value)} />
+        </label>
+        <label>
+          Note
+          <textarea value={note} maxLength={MAX_NOTE} rows={3} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <div className="bm-actions">
+          <button type="submit" className="primary" disabled={!!queued || !label.trim()}>
+            {queued ? 'Saving…' : 'Save'}
+          </button>{' '}
+          <button type="button" onClick={onClose}>
+            Close
+          </button>{' '}
+          <button type="button" className="danger-text" disabled={pending} onClick={onRemove}>
+            Remove
+          </button>
+        </div>
+      </form>
+    </div>,
+    document.body,
+  );
+}
+
+/** Positions the popover through CSS custom properties (the CSP allows no style attribute, but CSSOM is fine). */
+function PositionVars({ root, top, left }: { root: React.RefObject<HTMLDivElement | null>; top: number; left: number }) {
+  useLayoutEffect(() => {
+    root.current?.style.setProperty('--bm-top', `${top}px`);
+    root.current?.style.setProperty('--bm-left', `${left}px`);
+  }, [root, top, left]);
+  return null;
+}
+
+/* ---------- the gutter ---------- */
+
+/** The bookmark glyph of a line where a bookmark starts. Same fixed cell on every line, so nothing moves. */
+export const BmCell = memo(function BmCell({ marks }: { marks?: readonly Bookmark[] | undefined }) {
+  const api = useBookmarks();
+  const first = marks?.[0];
+  return (
+    <span className="bm-cell">
+      {api && first && (
+        <button
+          type="button"
+          className="bm-glyph"
+          aria-label={marks.length > 1 ? `${marks.length} bookmarks start here: ${marks.map((m) => m.label).join('; ')}. Edit the first` : `Bookmark: ${first.label}, ${linesLabel(first.from, first.to)}. Edit`}
+          title={`${first.label}${first.note ? ` — ${noteSnippet(first.note)}` : ''}`}
+          onClick={(e) => api.edit(first.id, e.currentTarget)}
+        >
+          <span aria-hidden="true">★</span>
+        </button>
+      )}
+    </span>
+  );
+});
+
+/** The marks that start at a line, for a code view (a diff passes both of its sides). */
+export function useBookmarkLookup(): (f: BmFile | null, n: number | null) => readonly Bookmark[] | undefined {
+  const api = useBookmarks();
+  return useCallback((f, n) => (api && f && n !== null ? api.at(f, n) : undefined), [api]);
+}
+
+/** "Bookmark lines a-b" next to the selection's other actions. */
+export function BookmarkLinesButton({ file, from, to }: { file: BmFile & { side: 'head' | 'base' }; from: number; to: number }) {
+  const api = useBookmarks();
+  if (!api) return null;
+  const have = !!findExact(api.list, file, from, to);
+  const what = linesLabel(from, to);
+  return (
+    <button type="button" aria-pressed={have} className="bm-btn" onClick={(e) => api.toggle(file, from, to, e.currentTarget)}>
+      <span aria-hidden="true">{have ? '★' : '☆'}</span> {have ? `Bookmarked ${what}` : `Bookmark ${what}`}
+    </button>
+  );
+}
+
+/* ---------- the tree rail ---------- */
+
+export function BookmarksRail({ open }: { open: { isOpen: (k: string, d: boolean) => boolean; set: (k: string, o: boolean, d: boolean) => void } }) {
+  const api = useBookmarks();
+  if (!api) return null;
+  const isOpen = open.isOpen('bookmarks', true);
+  return (
+    <li className="rail-bookmarks">
+      <details open={isOpen} onToggle={(e) => open.set('bookmarks', e.currentTarget.open, true)}>
+        <summary>
+          <span className="dir">Bookmarks</span> <span className="n" aria-label={`${api.list.length} bookmarks`}>{api.list.length}</span>
+        </summary>
+        {api.list.length === 0 ? (
+          <p className="muted bm-empty">Select lines in a file, then Bookmark.</p>
+        ) : (
+          <ul aria-label="Bookmarks">
+            {api.list.map((b) => (
+              <li key={b.id} className="bm-item">
+                <a
+                  href={hrefOf(b, api.storyRef)}
+                  className="bm-link"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                    e.preventDefault();
+                    navigate(hrefOf(b, api.storyRef));
+                  }}
+                >
+                  <span className="bm-label">
+                    <span aria-hidden="true">★</span> {b.label}
+                  </span>
+                  <span className="bm-range muted">{rangeText(b.path, b.from, b.to)}{b.side === 'base' ? ' (old)' : ''}</span>
+                  {b.note && <span className="bm-note muted">{noteSnippet(b.note)}</span>}
+                </a>
+                <button type="button" className="bm-x" aria-label={`Remove bookmark: ${b.label}`} onClick={() => api.remove(b.id)}>
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
+    </li>
+  );
+}
+
+/* ---------- the landing page ---------- */
+
+/** Bookmarks of every PR, each a link into the file view at its lines. Hidden when there are none (or the server has none to give). */
+export function BookmarksPanel({ reload }: { reload: number }) {
+  const [prs, setPrs] = useState<PrBookmarks[]>([]);
+  useEffect(() => {
+    let live = true;
+    void fetchAllBookmarks().then((r) => {
+      if (live) setPrs(r.ok ? parseAll(r.data) : []);
+    });
+    return () => {
+      live = false;
+    };
+  }, [reload]);
+  if (prs.length === 0) return null;
+  return (
+    <section className="bm-panel" aria-labelledby="bm-panel-h">
+      <h2 id="bm-panel-h">Bookmarks</h2>
+      {prs.map((p) => (
+        <div key={p.id} className="bm-pr">
+          <h3>
+            {p.id}
+            {p.title && <span className="muted"> {p.title}</span>}
+          </h3>
+          <ul>
+            {p.bookmarks.map((b) => (
+              <li key={b.id}>
+                <Link to={hrefOf(b, { owner: p.owner, repo: p.repo, number: p.number, file: b.story ?? 'story.json' })}>
+                  <span aria-hidden="true">★</span> {b.label}
+                </Link>{' '}
+                <span className="muted">{rangeText(b.path, b.from, b.to)}</span>
+                {b.note && <span className="muted"> — {noteSnippet(b.note)}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}

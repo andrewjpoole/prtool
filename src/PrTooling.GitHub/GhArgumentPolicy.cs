@@ -16,9 +16,9 @@ namespace PrTooling.GitHub;
 /// <item><c>pr view &lt;n&gt; --repo &lt;owner/repo&gt; [--json &lt;fields&gt;]</c></item>
 /// <item><c>api repos/&lt;owner&gt;/&lt;repo&gt;[/path][?query] --method GET [--paginate]</c></item>
 /// <item>The two <see cref="GhContextRead"/> shapes (a contents read at a pinned sha, and the default-branch head),
-/// which are exact argument lists and the ONLY calls exempt from the repository allowlist.</item>
+/// which are exact argument lists.</item>
 /// </list>
-/// The repository in <c>--repo</c> or in any other api endpoint must be on <c>allowedRepositories</c>.
+/// The repository in <c>--repo</c> or in any other api endpoint must be a valid <c>owner/repo</c> (there is no allowlist; docs/safety.md).
 /// </remarks>
 public static partial class GhArgumentPolicy
 {
@@ -28,10 +28,9 @@ public static partial class GhArgumentPolicy
     private const int MaxArgumentLength = 512;
 
     /// <summary>Returns null when the argument list is allowed, otherwise a one-line reason.</summary>
-    public static string? Check(IReadOnlyList<string> arguments, IReadOnlySet<RepositoryName> allowedRepositories)
+    public static string? Check(IReadOnlyList<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
-        ArgumentNullException.ThrowIfNull(allowedRepositories);
 
         if (arguments.Count == 0)
         {
@@ -57,9 +56,9 @@ public static partial class GhArgumentPolicy
         {
             ("--version", _) => arguments.Count == 1 ? null : "'gh --version' takes no other arguments",
             ("auth", "status") => CheckAuthStatus(arguments),
-            ("pr", "view") => CheckPr(arguments, allowedRepositories),
+            ("pr", "view") => CheckPr(arguments),
             ("api", _) when contextShape => GhContextRead.Check(arguments),
-            ("api", _) => CheckApi(arguments, allowedRepositories),
+            ("api", _) => CheckApi(arguments),
             _ => $"'{Describe(arguments)}' is not a read-only gh subcommand prtool allows",
         };
     }
@@ -94,9 +93,7 @@ public static partial class GhArgumentPolicy
         return $"'gh auth status' allows only '--hostname {GitHubHost}' (never --show-token)";
     }
 
-    private static string? CheckPr(
-        IReadOnlyList<string> arguments,
-        IReadOnlySet<RepositoryName> allowedRepositories)
+    private static string? CheckPr(IReadOnlyList<string> arguments)
     {
         string verb = $"gh pr {arguments[1]}";
         string? number = null;
@@ -141,10 +138,10 @@ public static partial class GhArgumentPolicy
             return $"'{verb}' needs a pull request number (not a URL or branch)";
         }
 
-        return CheckRepository(verb, repository, allowedRepositories);
+        return CheckRepository(verb, repository);
     }
 
-    private static string? CheckApi(IReadOnlyList<string> arguments, IReadOnlySet<RepositoryName> allowedRepositories)
+    private static string? CheckApi(IReadOnlyList<string> arguments)
     {
         string? endpoint = null;
         bool methodGet = false;
@@ -220,24 +217,19 @@ public static partial class GhArgumentPolicy
             return "'gh api' endpoint must not contain '.' or '..' segments";
         }
 
-        return CheckRepository("gh api", $"{match.Groups["owner"].Value}/{match.Groups["repo"].Value}", allowedRepositories);
+        return CheckRepository("gh api", $"{match.Groups["owner"].Value}/{match.Groups["repo"].Value}");
     }
 
-    private static string? CheckRepository(string verb, string? value, IReadOnlySet<RepositoryName> allowedRepositories)
+    private static string? CheckRepository(string verb, string? value)
     {
         if (value is null)
         {
             return $"'{verb}' needs --repo <owner/repo>";
         }
 
-        if (!RepositoryName.TryParse(value, out RepositoryName? repository))
+        if (!RepositoryName.TryParse(value, out _))
         {
             return $"'{verb}': '{Truncate(value)}' is not a valid owner/repo";
-        }
-
-        if (!allowedRepositories.Contains(repository))
-        {
-            return $"{repository} is not on allowedRepositories in prtool.local.json";
         }
 
         return null;

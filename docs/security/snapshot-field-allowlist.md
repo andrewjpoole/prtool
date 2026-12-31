@@ -23,7 +23,7 @@ Changing it needs Faramir's sign-off recorded in `.squad/decisions`.
    `reactions`, `body_html`, `body_text`; any user object other than its `login` and `type`.
 5. **Kept text is stored as GitHub sent it.** No text inside a kept string field is rewritten (no email
    or secret replacement). Fields that carry identity are kept out by rule 4, not scrubbed.
-6. **Endpoints.** Every source is a `gh api` GET on the allowlisted repository (T-CR-3). List endpoints are
+6. **Endpoints.** Every source is a `gh api` GET on the PR's repository. List endpoints are
    fetched with `--paginate` and concatenated into one array.
 
 ## Files

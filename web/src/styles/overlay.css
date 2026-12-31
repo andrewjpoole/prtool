@@ -48,3 +48,84 @@ kbd {
   padding: 0 5px;
   background: var(--rail);
 }
+
+/* landing page */
+.remove-dialog {
+  color: var(--fg);
+}
+
+.remove-dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+.remove-dialog ul {
+  margin: 4px 0;
+}
+
+.confirm-input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 4px 8px;
+  font: 13px var(--mono);
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+
+.dialog-actions {
+  margin-top: 12px;
+  text-align: right;
+}
+
+button.danger {
+  color: #fff;
+  background: #b42318;
+  border-color: #b42318;
+}
+
+button.danger:disabled {
+  opacity: 0.45;
+}
+
+.add-story {
+  margin: 8px 0 16px;
+  max-width: 720px;
+}
+
+.add-story summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.copy-cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.copy-cmd pre.cmd {
+  flex: 1 1 280px;
+  margin: 4px 0;
+}
+
+.pr-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 3px 0;
+  max-width: 720px;
+}
+
+.pr-files {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.remove-btn {
+  flex: none;
+  font-size: 12px;
+}

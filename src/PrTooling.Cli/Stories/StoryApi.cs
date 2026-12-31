@@ -13,7 +13,7 @@ namespace PrTooling.Cli.Stories;
 /// </summary>
 internal static class StoryApi
 {
-    public static string StoryJson(StoryRenderCommand.Prepared p, IEnumerable<string> reviewed, ReviewedRanges ranges, bool stale)
+    public static string StoryJson(StoryRenderCommand.Prepared p, IEnumerable<string> reviewed, ReviewedRanges ranges, IEnumerable<Bookmark> bookmarks, bool stale)
     {
         JsonNode prRef = p.Story["prRef"]!;
         var units = new JsonArray();
@@ -61,6 +61,7 @@ internal static class StoryApi
             ["tours"] = Cleaned(p.Story["tours"]),
             ["reviewed"] = new JsonArray([.. reviewed.Order(StringComparer.Ordinal).Select(id => (JsonNode)JsonValue.Create(id)!)]),
             ["reviewedRanges"] = RangesJson(ranges),
+            ["bookmarks"] = BookmarksJson(bookmarks),
             ["stale"] = stale,
         };
         return root.ToJsonString();
@@ -87,6 +88,20 @@ internal static class StoryApi
                 ["sha"] = entry.Key.Sha,
                 ["ranges"] = ReviewedRanges.RangesJson(entry.Value),
             });
+        }
+
+        return array;
+    }
+
+    /// <summary>Bookmarks, newest first (then by id), paths cleaned like every other string.</summary>
+    public static JsonArray BookmarksJson(IEnumerable<Bookmark> bookmarks)
+    {
+        var array = new JsonArray();
+        foreach (Bookmark b in bookmarks.OrderByDescending(x => x.CreatedAt, StringComparer.Ordinal).ThenBy(x => x.Id, StringComparer.Ordinal))
+        {
+            JsonObject o = b.ToJson();
+            o["path"] = ShowCommand.Clean(b.Key.Path);
+            array.Add(o);
         }
 
         return array;

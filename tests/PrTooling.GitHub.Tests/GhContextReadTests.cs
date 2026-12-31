@@ -19,7 +19,7 @@ public sealed class GhContextReadTests
     private static string[] Head(string repo = Other) =>
         ["api", $"repos/{repo}/commits/HEAD", "--method", "GET", "-H", GhContextRead.ShaAccept];
 
-    private static string? Check(params string[] arguments) => GhArgumentPolicy.Check(arguments, TestValues.AllowedSet);
+    private static string? Check(params string[] arguments) => GhArgumentPolicy.Check(arguments);
 
     public static TheoryData<string[]> Accepted { get; } = new(
         Contents(),
@@ -86,7 +86,6 @@ public sealed class GhContextReadTests
         ["api", $"repos/{Other}/contents/a.cs?ref={Sha40}", "-H", GhContextRead.ContentsAccept, "--method", "GET"],
         ["api", "--method", "GET", $"repos/{Other}/contents/a.cs?ref={Sha40}", "-H", GhContextRead.ContentsAccept],
         ["api", $"repos/{Other}/contents/a.cs?ref={Sha40}", "--method", "GET", "-H"],
-        ["api", $"repos/{Other}/contents/a.cs?ref={Sha40}", "--method", "GET"],
         ["api", $"repos/{Other}/contents/a.cs?ref={Sha40}", "-H", GhContextRead.ContentsAccept],
         ["api", $"repos/{Other}/commits/HEAD", "--method", "GET", "-H", GhContextRead.ShaAccept, "--paginate"],
         ["api", $"repos/{Other}/commits/HEAD", "-X", "GET", "-H", GhContextRead.ShaAccept],
@@ -186,15 +185,14 @@ public sealed class GhContextReadTests
     }
 
     [Fact]
-    public void The_exemption_covers_nothing_else_on_a_repository_that_is_not_allowlisted()
+    public void Other_call_shapes_on_any_repository_stay_read_only_and_exact()
     {
-        // The same repository that the two shapes may read stays closed to every other call.
-        Assert.NotNull(Check("api", $"repos/{Other}/pulls/1", "--method", "GET"));
-        Assert.NotNull(Check("api", $"repos/{Other}/contents/a.cs?ref={Sha40}", "--method", "GET"));
-        Assert.NotNull(Check("api", $"repos/{Other}/commits/HEAD", "--method", "GET"));
-        Assert.NotNull(Check("api", $"repos/{Other}/pulls/1/files", "--method", "GET", "--paginate"));
-        Assert.NotNull(Check("pr", "view", "1", "--repo", Other));
+        // Any repository is readable now, but only the GET shapes: writes, headers and other media types stay refused.
+        Assert.Null(Check("api", $"repos/{Other}/pulls/1", "--method", "GET"));
+        Assert.NotNull(Check("api", $"repos/{Other}/pulls/1", "--method", "POST"));
+        Assert.NotNull(Check("api", $"repos/{Other}/pulls/1", "--method", "GET", "-f", "x=y"));
         Assert.NotNull(Check("api", $"repos/{Other}/contents/a.cs?ref={Sha40}", "--method", "GET", "-H", "Accept: application/vnd.github.raw+json"));
+        Assert.NotNull(Check("pr", "merge", "1", "--repo", Other));
     }
 
     [Fact]

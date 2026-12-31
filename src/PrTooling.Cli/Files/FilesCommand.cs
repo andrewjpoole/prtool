@@ -18,9 +18,8 @@ namespace PrTooling.Cli.Files;
 /// <item>Default repository: the PR's, at the manifest's <c>headSha</c>. Another repository with no <c>--ref</c>: its
 /// default-branch head is resolved ONCE per run (<c>gh api repos/o/r/commits/HEAD</c> with the sha media type) and printed,
 /// so the author can put it in an anchor's <c>source</c>; use <c>--ref</c> to repeat a run without a gh call for cached files.</item>
-/// <item>Any repository the signed-in gh user can read: the two gh shapes (<see cref="GhContextRead"/>) are exempt from
-/// the repository allowlist and nothing else is. The gh client here is allowlisted to the PR's repository only, so every
-/// other call shape stays refused.</item>
+/// <item>Any repository the signed-in gh user can read (there is no repository allowlist; docs/safety.md). The gh policy still
+/// admits only the exact read-only shapes, so every other call shape stays refused.</item>
 /// <item>Cached under the snapshot's <c>context/</c> partition by <see cref="ContextFiles"/>: text only, 1 MB per file,
 /// 200 files and 20 MB per snapshot. A file that is already cached is verified and not fetched again.</item>
 /// <item>Fetched code is untrusted text: nothing here prints file content.</item>
@@ -162,8 +161,7 @@ internal static partial class FilesCommand
         bool sameRepository = target.Equals(prRepository);
 
         using Activity? activity = CliTelemetry.Source.StartActivity("prtool.files.fetch");
-        // gh may read any repository for the two exempt shapes; every other call stays on this one-repository allowlist.
-        var gh = new GhClient(host.ProcessRunner, new GhOptions(ExecutableResolver.Resolve("gh", getEnvironmentVariable("PATH")), [prRepository!]), new InterimStderrRedactor());
+        var gh = new GhClient(host.ProcessRunner, new GhOptions(ExecutableResolver.Resolve("gh", getEnvironmentVariable("PATH"))), new InterimStderrRedactor());
 
         string sha;
         if (sameRepository && refValue is null)

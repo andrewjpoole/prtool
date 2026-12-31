@@ -3,80 +3,21 @@ using PrTooling.GitHub.Processes;
 namespace PrTooling.Cli.Tests.Configuration;
 
 /// <summary>
-/// M0-plan WI-05 (e) at command level through <c>prtool check</c>: every configuration failure
-/// exits 2 with one actionable line and starts no gh or git process; the configuration line is
-/// printed before the first gh call; startup-check failures exit 3 without a stack trace.
+/// <c>prtool check</c> at command level: a bad reference exits 2 and starts no process; startup-check failures exit 3 without a stack trace.
 /// </summary>
 public sealed class CheckCommandTests
 {
-    public static TheoryData<string> FailingFetchFiles { get; } = new(
-        "{",
-        """{ "allowedRepositories": ["example-org/example-repo"], "unexpected": 1 }""",
-        """{ }""",
-        """{ "allowedRepositories": [] }""",
-        """{ "allowedRepositories": ["not a repo"] }""",
-        """{ "allowedRepositories": ["your-org/your-repo"] }""",
-        ConfigTestTree.LegacyWithLlm);
-
-    [Theory]
-    [MemberData(nameof(FailingFetchFiles))]
-    public async Task Configuration_failures_exit_2_with_one_line_and_start_no_process(string json)
+    [Fact]
+    public async Task Any_repository_is_checked_there_is_no_repository_list()
     {
         using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig(json);
-        var runner = new FakeProcessRunner();
-
-        (int exitCode, string stdout, string stderr) = await RunAsync(tree, runner, "check");
-
-        Assert.Equal(2, exitCode);
-        AssertOneErrorLine(stderr);
-        Assert.Equal(string.Empty, stdout);
-        Assert.Empty(runner.Requests);
-    }
-
-    [Fact]
-    public async Task A_missing_file_exits_2_and_starts_no_process()
-    {
-        using var tree = new ConfigTestTree();
-        var runner = new FakeProcessRunner();
-
-        (int exitCode, _, string stderr) = await RunAsync(tree, runner, "check");
-
-        Assert.Equal(2, exitCode);
-        AssertOneErrorLine(stderr);
-        Assert.Contains("prtool.example.json", stderr, StringComparison.Ordinal);
-        Assert.Empty(runner.Requests);
-    }
-
-    [Fact]
-    public async Task No_solution_root_and_no_config_exits_2_naming_config()
-    {
-        using var tree = new ConfigTestTree(withSolution: false);
-        var runner = new FakeProcessRunner();
-
-        (int exitCode, _, string stderr) = await RunAsync(tree, runner, "check");
-
-        Assert.Equal(2, exitCode);
-        AssertOneErrorLine(stderr);
-        Assert.Contains("--config", stderr, StringComparison.Ordinal);
-        Assert.Empty(runner.Requests);
-    }
-
-    [Fact]
-    public async Task A_repository_not_on_the_list_exits_2_after_the_config_line_and_starts_no_process()
-    {
-        using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
         var runner = FakeProcessRunner.HealthyGh();
 
-        (int exitCode, _, string stderr) = await RunAsync(tree, runner, "check", "example-org/other-repo#7");
+        (int exitCode, string stdout, _) = await RunAsync(tree, runner, "check", "some-other-org/other-repo#7");
 
-        string[] lines = Lines(stderr);
-        Assert.Equal(2, exitCode);
-        Assert.Equal(2, lines.Length);
-        Assert.StartsWith("prtool: config ", lines[0], StringComparison.Ordinal);
-        Assert.Contains("allowedRepositories: example-org/other-repo is not on the list", lines[1], StringComparison.Ordinal);
-        Assert.Empty(runner.Requests);
+        Assert.Equal(0, exitCode);
+        Assert.Contains("ok: some-other-org/other-repo#7 is readable with gh.", stdout, StringComparison.Ordinal);
+        Assert.Contains(runner.Requests, r => r.Arguments.Contains("some-other-org/other-repo"));
     }
 
     [Theory]
@@ -86,7 +27,6 @@ public sealed class CheckCommandTests
     public async Task An_invalid_pull_request_reference_exits_2_and_starts_no_process(string value)
     {
         using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
         var runner = FakeProcessRunner.HealthyGh();
 
         (int exitCode, _, string stderr) = await RunAsync(tree, runner, "check", value);
@@ -97,26 +37,17 @@ public sealed class CheckCommandTests
     }
 
     [Fact]
-    public async Task A_valid_file_prints_the_config_line_before_the_first_gh_call()
+    public async Task A_check_runs_the_startup_and_the_read_only_pr_calls()
     {
         using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
-        using var stderr = new StringWriter();
-        var runner = new FakeProcessRunner(r =>
-        {
-            // At the first gh call, the configuration line is already on stderr.
-            Assert.StartsWith("prtool: config ", stderr.ToString(), StringComparison.Ordinal);
-            return r.Arguments[0] == "--version"
-                ? new ProcessResult(ProcessOutcome.Exited, 0, "gh version 2.99.0 (2026-01-01)\n", string.Empty)
-                : new ProcessResult(ProcessOutcome.Exited, 0, "{}", string.Empty);
-        });
+        var runner = FakeProcessRunner.HealthyGh();
         using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
 
         int exitCode = await CliApp.RunAsync(["check", "example-org/example-repo#7"], stdout, stderr, Env(tree), tree.Host(runner));
 
-        string line = Assert.Single(Lines(stderr.ToString()));
         Assert.Equal(0, exitCode);
-        Assert.Matches("^prtool: config .+prtool\\.local\\.json sha256=[0-9a-f]{64} allowedRepositories=\\[example-org/example-repo\\]$", line);
+        Assert.Equal(string.Empty, stderr.ToString());
         Assert.Equal(
             [["--version"], ["auth", "status", "--hostname", "github.com"], ["pr", "view", "7", "--repo", "example-org/example-repo", "--json", "number"]],
             runner.Requests.Select(r => r.Arguments.ToArray()).ToArray());
@@ -128,7 +59,6 @@ public sealed class CheckCommandTests
     public async Task Gh_not_authenticated_exits_3_with_one_actionable_line()
     {
         using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
         var runner = new FakeProcessRunner(r => r.Arguments[0] == "--version"
             ? new ProcessResult(ProcessOutcome.Exited, 0, "gh version 2.99.0\n", string.Empty)
             : new ProcessResult(ProcessOutcome.Exited, 1, string.Empty, "You are not logged into any GitHub hosts."));
@@ -137,8 +67,8 @@ public sealed class CheckCommandTests
 
         string[] lines = Lines(stderr);
         Assert.Equal(3, exitCode);
-        Assert.Equal(2, lines.Length);
-        Assert.Equal("error: gh is not authenticated to github.com: run 'gh auth login'. prtool never reads your gh token.", lines[1]);
+        Assert.Single(lines);
+        Assert.Equal("error: gh is not authenticated to github.com: run 'gh auth login'. prtool never reads your gh token.", lines[0]);
         Assert.DoesNotContain("   at ", stderr, StringComparison.Ordinal);
     }
 
@@ -146,7 +76,6 @@ public sealed class CheckCommandTests
     public async Task Gh_missing_from_path_exits_3_and_starts_no_process()
     {
         using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
         var runner = new FakeProcessRunner();
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
@@ -155,38 +84,6 @@ public sealed class CheckCommandTests
 
         Assert.Equal(3, exitCode);
         Assert.Contains("gh was not found on PATH", stderr.ToString(), StringComparison.Ordinal);
-        Assert.Empty(runner.Requests);
-    }
-
-    [Fact]
-    public async Task A_relative_config_is_made_absolute_against_the_current_directory()
-    {
-        using var tree = new ConfigTestTree();
-        tree.WriteFile(Path.Combine("work", "my.json"), """{ "allowedRepositories": ["example-org/second-repo"] }""");
-        var runner = FakeProcessRunner.HealthyGh();
-        using var stdout = new StringWriter();
-        using var stderr = new StringWriter();
-
-        int exitCode = await CliApp.RunAsync(
-            ["check", "--config", "my.json"], stdout, stderr, Env(tree), tree.Host(runner, currentDirectory: Path.Combine(tree.Root, "work")));
-
-        Assert.Equal(0, exitCode);
-        Assert.Contains("allowedRepositories=[example-org/second-repo]", stderr.ToString(), StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public async Task An_empty_config_value_exits_2(string value)
-    {
-        using var tree = new ConfigTestTree();
-        tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
-        var runner = new FakeProcessRunner();
-
-        (int exitCode, _, string stderr) = await RunAsync(tree, runner, "check", "--config", value);
-
-        Assert.Equal(2, exitCode);
-        Assert.Contains("--config needs a file path", stderr, StringComparison.Ordinal);
         Assert.Empty(runner.Requests);
     }
 

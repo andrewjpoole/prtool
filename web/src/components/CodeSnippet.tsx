@@ -10,8 +10,10 @@ import { BannerContext } from './context';
 import { Code } from './DiffView';
 import { MdBar, MdDoc, renderable, useMdPrefs } from './MarkdownView';
 import { isMarkdownPath } from '../lib/md/build';
+import { BmCell, useBookmarkLookup } from './Bookmarks';
 import { MarkerCell, MarkersContext } from './Markers';
 import { markersAt, viewKeyOfFile, type MarkerStop } from '../lib/markers';
+import type { Bookmark } from '../lib/bookmarks';
 import { LineNo, RangeBar, useLineSelection, type LineSelectionApi } from './Ranges';
 import { covers, type CodeFile, type Side } from '../lib/ranges';
 import { StopBanner } from './StopBanner';
@@ -70,6 +72,7 @@ const SnippetLine = memo(function SnippetLine({
   cls,
   side,
   stops,
+  marks,
   reviewed,
   selected,
   tab,
@@ -83,6 +86,7 @@ const SnippetLine = memo(function SnippetLine({
   cls: string;
   side: Side;
   stops?: readonly MarkerStop[] | undefined;
+  marks?: readonly Bookmark[] | undefined;
   reviewed: boolean;
   selected: boolean;
   tab: boolean;
@@ -92,6 +96,7 @@ const SnippetLine = memo(function SnippetLine({
 }) {
   return (
     <span className={`l${cls}${selected ? ' l-sel' : ''}`} data-line={n}>
+      <BmCell marks={marks} />
       <MarkerCell stops={stops} />
       <LineNo n={n} side={side} reviewed={reviewed} selected={selected} tab={tab} onDown={onDown} onEnter={onEnter} onKey={onKey} />
       <span className="mk" aria-hidden="true"></span>
@@ -145,6 +150,7 @@ export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, on
   const rangeFile = useMemo<CodeFile | null>(() => (data && (data.side === 'head' || data.side === 'base') ? { path: data.path, side: data.side, repo: data.repo, sha: data.sha } : null), [data]);
   const md = useMdPrefs();
   const mk = useContext(MarkersContext);
+  const bmAt = useBookmarkLookup();
   const markKey = mk && rangeFile ? viewKeyOfFile(rangeFile, mk.prRepo) : null;
   const sel = useLineSelection(rangeFile, 'file', highlight?.from ?? data?.lines[0]?.n ?? null);
   const unavailable = banner?.unavailable;
@@ -230,6 +236,7 @@ export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, on
                 cls={marked(l.n) ? ` l-hl${edge(l.n)}` : ''}
                 side={rangeFile?.side ?? 'head'}
                 stops={mk && mk.show && markKey ? markersAt(mk.index, markKey, l.n) : undefined}
+                marks={bmAt(rangeFile, l.n)}
                 reviewed={covers(sel.spans, l.n)}
                 selected={sel.span !== null && l.n >= sel.span[0] && l.n <= sel.span[1]}
                 tab={sel.tabLine === l.n}

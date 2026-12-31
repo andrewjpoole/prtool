@@ -57,7 +57,6 @@ public sealed class FetchCommandTests : IDisposable
 
     public FetchCommandTests()
     {
-        _ = _tree.WriteSolutionConfig(ConfigTestTree.OnlyRepositories);
         _ = ConfigTestTree.CreatePrivateDirectory(Path.Combine(_tree.SolutionRoot, "fixtures"));
         _bin = ConfigTestTree.CreatePrivateDirectory(Path.Combine(_tree.Root, "bin"));
         File.WriteAllText(Path.Combine(_bin, "gh"), string.Empty);
@@ -224,8 +223,6 @@ public sealed class FetchCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.StartsWith("ok: wrote ", output, StringComparison.Ordinal);
-        Assert.StartsWith("prtool: config ", error, StringComparison.Ordinal);
-        Assert.Contains("allowedRepositories=[example-org/example-repo]", error, StringComparison.Ordinal);
         Assert.Equal("git", Manifest().GetProperty("diffSource").GetProperty("method").GetString());
         Assert.Equal(MergeBase, Manifest().GetProperty("prRef").GetProperty("baseSha").GetString());
         Assert.Equal(HeadSha, Manifest().GetProperty("prRef").GetProperty("headSha").GetString());
@@ -238,7 +235,7 @@ public sealed class FetchCommandTests : IDisposable
         Assert.Equal("line one\nline 2\n", Encoding.UTF8.GetString(snapshot.TryReadFile(Side.Head, "src/a.cs")!));
         Assert.Equal("line one\nline two\n", Encoding.UTF8.GetString(snapshot.TryReadFile(Side.Base, "src/a.cs")!));
 
-        // The config line is on stderr before the first gh call; the diff never comes from gh pr diff, no pr view, no token on argv.
+        // The diff never comes from gh pr diff, no pr view, no token on argv.
         Assert.DoesNotContain(runner.Requests, r => r.Arguments.Count > 1 && r.Arguments[0] == "pr");
         Assert.DoesNotContain(runner.Requests.SelectMany(q => q.Arguments), a => a.Contains("ghp_", StringComparison.Ordinal) || a.Contains("Authorization", StringComparison.OrdinalIgnoreCase));
     }
@@ -362,12 +359,12 @@ public sealed class FetchCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task A_repository_that_is_not_allowlisted_is_refused_before_any_process_starts()
+    public async Task Any_valid_repository_is_fetched_there_is_no_repository_list()
     {
-        (int exit, _, string error, FakeProcessRunner runner) = await RunAsync(new Scenario(), reference: "example-org/other-repo#7");
-        Assert.Equal(2, exit);
-        Assert.Contains("not on the list", error, StringComparison.Ordinal);
-        Assert.Empty(runner.Requests);
+        (int exit, _, string error, FakeProcessRunner runner) = await RunAsync(new Scenario(), reference: "some-other-org/other-repo#7");
+        Assert.NotEmpty(runner.Requests);
+        Assert.DoesNotContain("not on the list", error, StringComparison.Ordinal);
+        Assert.NotEqual(2, exit);
     }
 
     [Fact]

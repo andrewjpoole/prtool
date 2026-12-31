@@ -1,3 +1,4 @@
+import { BookmarksRail } from './Bookmarks';
 import type { ReactNode } from 'react';
 import { buildFileTree, CLASS_ORDER, CLASS_TITLES, groupOwnFiles, progressOf, type FileTreeDir, type GroupNode, type Model } from '../lib/model';
 import { useMemo } from 'react';
@@ -245,6 +246,7 @@ export function StoryRail({ model, reviewed, tr }: RailProps & { tr: TourRailPro
   const byFile = useMemo(() => toursByFile(tr.tours), [tr.tours]);
   return (
     <ul>
+      <BookmarksRail open={tr.open} />
       {model.roots.map((n) => (
         <GroupItem key={n.group.id} node={n} model={model} reviewed={reviewed} tr={tr} byGroup={byGroup} byFile={byFile} />
       ))}

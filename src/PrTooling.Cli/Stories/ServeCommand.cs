@@ -13,9 +13,12 @@ internal static class ServeCommand
     public const string Name = "serve";
     public const int UsageExitCode = 2;
 
+    /// <summary>The default loopback port: fixed, so the browser's saved preferences (localStorage is per origin) survive a restart.</summary>
+    public const int DefaultPort = 47615;
+
     public static Command Create(CliHost host)
     {
-        var port = new Option<int>("--port") { Description = "Loopback port. Default: a free one." };
+        var port = new Option<int>("--port") { Description = $"Loopback port: 0 for a free one, or 1024 to 65535. Default: {DefaultPort} (fixed, so the browser keeps its saved preferences between runs).", DefaultValueFactory = _ => DefaultPort };
         var root = new Option<string?>("--root") { Description = "Serve the stories, snapshots and review progress from this directory instead of the solution root (it must hold stories/ and fixtures/raw/). For tests and demos." };
         var command = new Command(Name, "Serve the story pages on 127.0.0.1 for a local browser, with local review marking. Ctrl+C stops it. Exit 0 stopped, 2 usage or refusal.");
         command.Options.Add(port);
@@ -38,11 +41,11 @@ internal static class ServeCommand
             return UsageExitCode;
         }
 
-        string? root = LocalConfigLoader.SolutionRoot(host.StartDirectory);
+        string? root = SolutionLocator.SolutionRoot(host.StartDirectory);
         string? canonicalRoot = root is null ? null : PurgeCommand.RealPath(root);
         if (canonicalRoot is null)
         {
-            error.WriteLine($"error: no {LocalConfigLoader.SolutionFileName} at or above the prtool binary, so the stories root cannot be found.");
+            error.WriteLine($"error: no {SolutionLocator.SolutionFileName} at or above the prtool binary, so the stories root cannot be found.");
             return UsageExitCode;
         }
 
@@ -76,7 +79,7 @@ internal static class ServeCommand
         {
             using var server = new StoryServer(host, stories, raw, reviews, web, port);
             server.Start();
-            output.WriteLine("Serving stories on http://127.0.0.1:" + server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/ (this machine only, your review progress is saved locally under reviews/).");
+            output.WriteLine("Serving stories on http://127.0.0.1:" + server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/ (this machine only; the port is fixed, so saved browser preferences survive a restart, use --port 0 for a random one; your review progress is saved locally under reviews/).");
             output.WriteLine("Open this URL once; it holds this run's login token. Do not share it:");
             output.WriteLine(server.LoginUri.ToString());
             output.WriteLine("Ctrl+C to stop.");
@@ -85,7 +88,7 @@ internal static class ServeCommand
         }
         catch (Exception ex) when (ex is System.Net.HttpListenerException or InvalidOperationException)
         {
-            error.WriteLine($"error: could not listen on 127.0.0.1:{port} ({ex.GetType().Name}); try another --port.");
+            error.WriteLine($"error: could not listen on 127.0.0.1:{port} ({ex.GetType().Name}); the port is busy (is prtool serve already running?). Use --port 0 for a free port or another --port.");
             return UsageExitCode;
         }
     }

@@ -201,6 +201,26 @@ public sealed class ContextFiles : IContextFileReader
         return new ContextAddResult(ContextAddOutcome.Added, null);
     }
 
+    /// <summary>
+    /// Runs <paramref name="action"/> while holding the same exclusive write lock <see cref="Add"/> takes, so no context
+    /// write is in flight, then (when <paramref name="removeLockFile"/>) deletes the lock file beside the snapshot. Used by
+    /// the viewer to remove a whole PR; the snapshot directory itself is the caller's to delete inside the action.
+    /// </summary>
+    public void RunExclusive(Action action, bool removeLockFile)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        string path = Path.GetDirectoryName(_directory.Root)! + "/." + Path.GetFileName(_directory.Root) + ".context.lock";
+        using (AcquireLock())
+        {
+            action();
+        }
+
+        if (removeLockFile && new FileInfo(path).LinkTarget is null)
+        {
+            File.Delete(path);
+        }
+    }
+
     private static readonly TimeSpan DefaultLockTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>

@@ -61,6 +61,7 @@ internal sealed partial class StoryServer : IDisposable
 
     private readonly CliHost _host;
     private readonly string _storiesRoot;
+    private readonly string _reviewsRoot;
     private readonly string _rawRoot;
     private readonly string _webRoot;
     private readonly ReviewProgressStore _progress;
@@ -75,6 +76,7 @@ internal sealed partial class StoryServer : IDisposable
         _storiesRoot = storiesRoot;
         _rawRoot = rawRoot;
         _webRoot = webRoot;
+        _reviewsRoot = reviewsRoot;
         _progress = new ReviewProgressStore(reviewsRoot);
         Port = port == 0 ? FreePort() : port;
         _token = RandomNumberGenerator.GetBytes(32);
@@ -167,8 +169,10 @@ internal sealed partial class StoryServer : IDisposable
         string path = request.Url?.AbsolutePath ?? "/";
         Match reviewRoute = ApiReviewPath().Match(path);
         Match rangesRoute = ApiRangesPath().Match(path);
+        Match removeRoute = ApiPrRemovePath().Match(path);
+        Match bookmarksRoute = ApiBookmarksPath().Match(path);
         bool isPost = request.HttpMethod == "POST";
-        if (!(request.HttpMethod is "GET" or "HEAD") && !(isPost && (reviewRoute.Success || rangesRoute.Success)))
+        if (!(request.HttpMethod is "GET" or "HEAD") && !(isPost && (reviewRoute.Success || rangesRoute.Success || removeRoute.Success || bookmarksRoute.Success)))
         {
             context.Response.AddHeader("Allow", "GET, HEAD");
             Respond(context, 405, Text, "method not allowed");
@@ -202,7 +206,15 @@ internal sealed partial class StoryServer : IDisposable
         bool head = request.HttpMethod == "HEAD";
         if (isPost)
         {
-            if (rangesRoute.Success)
+            if (bookmarksRoute.Success)
+            {
+                HandleBookmarks(context, bookmarksRoute);
+            }
+            else if (removeRoute.Success)
+            {
+                HandleRemove(context, removeRoute);
+            }
+            else if (rangesRoute.Success)
             {
                 HandleRanges(context, rangesRoute);
             }
@@ -217,6 +229,12 @@ internal sealed partial class StoryServer : IDisposable
         if (path == "/api/stories")
         {
             Respond(context, 200, Json, StoriesJson(), head);
+            return;
+        }
+
+        if (path == "/api/bookmarks")
+        {
+            Respond(context, 200, Json, BookmarksOverviewJson(), head);
             return;
         }
 
@@ -297,7 +315,7 @@ internal sealed partial class StoryServer : IDisposable
 
         var scopes = new ReviewScopes(prepared.Story, prepared.Units);
         ReviewProgressStore.State state = _progress.Load(owner, repo, number, prepared.Fingerprint, scopes.Contains);
-        Respond(context, 200, Json, StoryApi.StoryJson(prepared, state.Reviewed, state.Ranges, state.Stale), head);
+        Respond(context, 200, Json, StoryApi.StoryJson(prepared, state.Reviewed, state.Ranges, _progress.LoadBookmarks(owner, repo, number).Bookmarks, state.Stale), head);
     }
 
     /// <summary>
@@ -361,7 +379,7 @@ internal sealed partial class StoryServer : IDisposable
             return;
         }
 
-        ReviewProgressStore.State saved = _progress.Update(
+        ReviewProgressStore.State? saved = _progress.Update(
             owner,
             repo,
             number,
@@ -381,7 +399,14 @@ internal sealed partial class StoryServer : IDisposable
 
                 return true;
             },
-            _host.Clock.GetUtcNow());
+            _host.Clock.GetUtcNow(),
+            () => IsRealDirectory(snapshot, _rawRoot));
+        if (saved is null)
+        {
+            Respond(context, 404, Json, StoryApi.ErrorJson("not-found"));
+            return;
+        }
+
         HashSet<string> reviewed = saved.Reviewed;
         Respond(context, 200, Json, StoryApi.ReviewedJson(reviewed, scopes.All.Count));
     }
@@ -401,7 +426,7 @@ internal sealed partial class StoryServer : IDisposable
             return false;
         }
 
-        if (!(request.ContentType ?? string.Empty).StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
+        if (!IsJsonContentType(request.ContentType))
         {
             Respond(context, 415, Text, "unsupported media type");
             return false;
@@ -485,7 +510,7 @@ internal sealed partial class StoryServer : IDisposable
         }
 
         bool accepted = true;
-        ReviewProgressStore.State saved = _progress.Update(
+        ReviewProgressStore.State? saved = _progress.Update(
             owner,
             repo,
             number,
@@ -497,7 +522,14 @@ internal sealed partial class StoryServer : IDisposable
                 accepted = request.Mark ? state.Ranges.TryMark(key, range) : state.Ranges.TryUnmark(key, range);
                 return accepted;
             },
-            _host.Clock.GetUtcNow());
+            _host.Clock.GetUtcNow(),
+            () => IsRealDirectory(snapshot, _rawRoot));
+        if (saved is null)
+        {
+            Respond(context, 404, Json, FileStatus("not-found"));
+            return;
+        }
+
         if (!accepted)
         {
             Respond(context, 400, Json, StoryApi.ErrorJson("limit-reached"));
@@ -570,6 +602,82 @@ internal sealed partial class StoryServer : IDisposable
         }
     }
 
+    /// <summary>
+    /// POST /api/pr/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;/remove, body <c>{"confirm":"&lt;o&gt;/&lt;r&gt;#&lt;n&gt;"}</c> (exactly, case-sensitive): deletes everything for that PR under
+    /// the server's own roots (snapshot with its context partition and lock file, stories, review progress). Answers
+    /// <c>{"removed":{"snapshot":bool,"stories":int,"reviews":bool}}</c>. 400 bad-request, 409 confirm-mismatch, 404 not-found when nothing existed,
+    /// 500 refused (a link or path outside the roots; nothing deleted) or remove-failed. Never echoes a path. See docs/design/landing-page.md.
+    /// </summary>
+    private void HandleRemove(HttpListenerContext context, Match match)
+    {
+        if (!TryReadPostBody(context, MaxBodyBytes, out string body))
+        {
+            return;
+        }
+
+        string? confirm = null;
+        try
+        {
+            if (JsonNode.Parse(body, documentOptions: new System.Text.Json.JsonDocumentOptions { AllowDuplicateProperties = false }) is JsonObject o
+                && o.Count == 1 && o["confirm"] is JsonValue v && v.TryGetValue(out string? text))
+            {
+                confirm = text;
+            }
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or ArgumentException)
+        {
+            confirm = null;
+        }
+
+        if (confirm is null)
+        {
+            Respond(context, 400, Json, StoryApi.ErrorJson("bad-request"));
+            return;
+        }
+
+        string owner = match.Groups["o"].Value;
+        string repo = match.Groups["r"].Value;
+        string number = match.Groups["n"].Value;
+        if (!string.Equals(confirm, $"{owner}/{repo}#{number}", StringComparison.Ordinal))
+        {
+            Respond(context, 409, Json, StoryApi.ErrorJson("confirm-mismatch"));
+            return;
+        }
+
+        PrRemoval.Result result = _progress.Exclusive(() => PrRemoval.Run(_rawRoot, _storiesRoot, _reviewsRoot, owner, repo, number));
+        switch (result.Outcome)
+        {
+            case PrRemoval.Outcome.Removed:
+                Respond(context, 200, Json, new JsonObject
+                {
+                    ["removed"] = new JsonObject { ["snapshot"] = result.Snapshot, ["stories"] = result.Stories, ["reviews"] = result.Reviews },
+                }.ToJsonString());
+                break;
+            case PrRemoval.Outcome.NothingThere:
+                Respond(context, 404, Json, FileStatus("not-found"));
+                break;
+            case PrRemoval.Outcome.Refused:
+                Respond(context, 500, Json, StoryApi.ErrorJson("refused"));
+                break;
+            default:
+                Respond(context, 500, Json, StoryApi.ErrorJson("remove-failed"));
+                break;
+        }
+    }
+
+    /// <summary>Exactly the media type <c>application/json</c>, case-insensitively, optionally followed by parameters (<c>; charset=utf-8</c>). Not <c>application/jsonx</c>.</summary>
+    internal static bool IsJsonContentType(string? contentType)
+    {
+        if (contentType is null)
+        {
+            return false;
+        }
+
+        int semicolon = contentType.IndexOf(';', StringComparison.Ordinal);
+        string mediaType = (semicolon < 0 ? contentType : contentType[..semicolon]).Trim();
+        return string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase);
+    }
+
     private bool TryPaths(string owner, string repo, string number, string file, out string storyFile, out string snapshot)
     {
         storyFile = Path.Combine(_storiesRoot, owner, repo, number, file);
@@ -599,7 +707,7 @@ internal sealed partial class StoryServer : IDisposable
                             continue;
                         }
 
-                        items.Add(new JsonObject { ["owner"] = owner, ["repo"] = repo, ["number"] = int.Parse(number, System.Globalization.CultureInfo.InvariantCulture), ["file"] = name });
+                        items.Add(new JsonObject { ["id"] = $"{owner}/{repo}#{number}", ["owner"] = owner, ["repo"] = repo, ["number"] = int.Parse(number, System.Globalization.CultureInfo.InvariantCulture), ["file"] = name });
                     }
                 }
             }
@@ -626,6 +734,234 @@ internal sealed partial class StoryServer : IDisposable
         {
             return false;
         }
+    }
+
+    private const int MaxBookmarkPrs = 200;
+
+    /// <summary>GET /api/bookmarks: <c>{prs:[{id, owner, repo, number, title, bookmarks:[...]}]}</c> for every listed PR that has bookmarks, newest bookmark first.</summary>
+    private string BookmarksOverviewJson()
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var prs = new List<(string Newest, JsonObject Item)>();
+        foreach (JsonNode? entry in JsonNode.Parse(StoriesJson())!["stories"]!.AsArray())
+        {
+            string owner = entry!["owner"]!.GetValue<string>();
+            string repo = entry["repo"]!.GetValue<string>();
+            int number = entry["number"]!.GetValue<int>();
+            string id = entry["id"]!.GetValue<string>();
+            if (!seen.Add(id))
+            {
+                continue;
+            }
+
+            List<Bookmark> list = _progress.LoadBookmarks(owner, repo, number.ToString(System.Globalization.CultureInfo.InvariantCulture)).Bookmarks;
+            if (list.Count == 0)
+            {
+                continue;
+            }
+
+            string title = string.Empty;
+            try
+            {
+                title = ShowCommand.Clean(ShowCommand.Read(AuthoringInput.OpenReader(_host, Path.Combine(_rawRoot, owner, repo, number.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Title);
+            }
+            catch (Exception ex) when (ex is AuthoringInputException or SnapshotException or IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
+            {
+                // The title is a convenience; the bookmarks still list.
+            }
+
+            prs.Add((list.Max(b => b.CreatedAt) ?? string.Empty, new JsonObject
+            {
+                ["id"] = id,
+                ["owner"] = owner,
+                ["repo"] = repo,
+                ["number"] = number,
+                ["title"] = title,
+                ["bookmarks"] = StoryApi.BookmarksJson(list),
+            }));
+        }
+
+        var array = new JsonArray([.. prs.OrderByDescending(p => p.Newest, StringComparer.Ordinal).ThenBy(p => p.Item["id"]!.GetValue<string>(), StringComparer.Ordinal).Take(MaxBookmarkPrs).Select(p => (JsonNode)p.Item)]);
+        return new JsonObject { ["prs"] = array }.ToJsonString();
+    }
+
+    /// <summary>
+    /// POST /api/bookmarks/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;: <c>{"op":"add","bookmark":{path,side,repo?,sha?,from,to,label,note?,story?}}</c> answers <c>{bookmark,total}</c>;
+    /// <c>{"op":"update","id","label"?,"note"?}</c> answers <c>{bookmark}</c> (a null note clears it); <c>{"op":"remove","id"}</c> answers <c>{removed:true,total}</c>.
+    /// A bookmark is a line range of a file that resolves as in <c>GET /api/file</c> (touched or cached), so it cannot point at nothing; <c>to</c> is clamped to the last
+    /// line. 400 bad-request, 404 not-found (no snapshot, unknown id) or not-fetched, 409 limit-reached. See docs/design/bookmarks.md.
+    /// </summary>
+    private void HandleBookmarks(HttpListenerContext context, Match match)
+    {
+        if (!TryReadPostBody(context, MaxBodyBytes, out string body))
+        {
+            return;
+        }
+
+        JsonObject? request = null;
+        try
+        {
+            request = JsonNode.Parse(body, documentOptions: new System.Text.Json.JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject;
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or ArgumentException)
+        {
+            request = null;
+        }
+
+        string? op = request?["op"] is JsonValue ov && ov.TryGetValue(out string? opText) ? opText : null;
+        string? id = request?["id"] is JsonValue iv && iv.TryGetValue(out string? idText) ? idText : null;
+        if (request is null || op is not ("add" or "update" or "remove")
+            || request.Any(m => m.Key is not ("op" or "bookmark" or "id" or "label" or "note"))
+            || (op == "add" && (request["bookmark"] is not JsonObject || request.Count != 2))
+            || (op != "add" && (!Bookmarks.IsValidId(id) || request["bookmark"] is not null))
+            || (op == "remove" && request.Count != 2)
+            || (op == "update" && (request.Count < 3 || (request["label"] is not null && !Bookmarks.IsValidLabel(request["label"] is JsonValue lv && lv.TryGetValue(out string? l) ? l : null))
+                || (request["note"] is not null && !Bookmarks.IsValidNote(request["note"] is JsonValue nv && nv.TryGetValue(out string? nt) ? nt : null))
+                || (request["note"] is JsonValue nn && !nn.TryGetValue(out string? _))))
+            || (op != "update" && (request["label"] is not null || request["note"] is not null)))
+        {
+            Respond(context, 400, Json, StoryApi.ErrorJson("bad-request"));
+            return;
+        }
+
+        string owner = match.Groups["o"].Value;
+        string repo = match.Groups["r"].Value;
+        string number = match.Groups["n"].Value;
+        string snapshot = Path.Combine(_rawRoot, owner, repo, number);
+        if (!IsRealDirectory(snapshot, _rawRoot))
+        {
+            Respond(context, 404, Json, FileStatus("not-found"));
+            return;
+        }
+
+        Bookmark? add = null;
+        int total = 0;
+        if (op == "add")
+        {
+            JsonObject fields = (JsonObject)request["bookmark"]!;
+            if (fields["repo"] is JsonValue repoValue && repoValue.TryGetValue(out string? spelledRepo))
+            {
+                // GitHub ignores case; the stored key is lower case (as GET /api/file reports it).
+                fields["repo"] = spelledRepo.ToLowerInvariant();
+            }
+
+            if (fields.Any(m => m.Key is not ("path" or "side" or "repo" or "sha" or "from" or "to" or "label" or "note" or "story"))
+                || !Bookmarks.TryFields(fields, out Bookmark? parsed, requireId: false)
+                || (parsed.Key.Repo is null) != (parsed.Key.Sha is null))
+            {
+                Respond(context, 400, Json, StoryApi.ErrorJson("bad-request"));
+                return;
+            }
+
+            RepositoryName? repository = null;
+            if (parsed.Key.Repo is not null && !RepositoryName.TryParse(parsed.Key.Repo, out repository))
+            {
+                Respond(context, 400, Json, StoryApi.ErrorJson("bad-request"));
+                return;
+            }
+
+            FileResolution resolved = ResolveFile(snapshot, parsed.Key.Path, parsed.Key.Side, repository, parsed.Key.Sha);
+            if (resolved.Failure is { } failure)
+            {
+                Respond(context, failure.Status, Json, FileStatus(failure.Name));
+                return;
+            }
+
+            if (resolved.Content is null)
+            {
+                Respond(context, 404, Json, FileStatus("not-fetched", FileText.FetchCommand(snapshot, resolved.CommandRepo, resolved.CommandSha, parsed.Key.Path)));
+                return;
+            }
+
+            if (LineRanges.Clamp(parsed.From, parsed.To, FileText.Of(resolved.Content).TotalLines) is not { } span)
+            {
+                Respond(context, 400, Json, StoryApi.ErrorJson("bad-request"));
+                return;
+            }
+
+            var key = new RangeKey(parsed.Key.Path, resolved.FileRepo is null ? parsed.Key.Side : "head", resolved.FileRepo, resolved.FileSha);
+            add = new Bookmark(Bookmarks.NewId(), key, span.From, span.To, parsed.Label, parsed.Note, parsed.Story, Bookmarks.Now(_host.Clock.GetUtcNow()));
+        }
+
+        JsonNode prRefNode;
+        try
+        {
+            PrRef pr = AuthoringInput.OpenReader(_host, snapshot).PrRef;
+            prRefNode = new JsonObject { ["owner"] = pr.Owner, ["repo"] = pr.Repo, ["number"] = pr.Number, ["baseSha"] = pr.BaseSha, ["headSha"] = pr.HeadSha };
+        }
+        catch (Exception ex) when (ex is AuthoringInputException or SnapshotException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Respond(context, 500, Json, FileStatus("snapshot-error"));
+            return;
+        }
+
+        string outcome = "ok";
+        Bookmark? result = null;
+        ReviewProgressStore.BookmarkState? saved = _progress.UpdateBookmarks(
+            owner,
+            repo,
+            number,
+            prRefNode,
+            list =>
+            {
+                switch (op)
+                {
+                    case "add":
+                        if (list.Count >= Bookmarks.MaxPerPr)
+                        {
+                            outcome = "limit-reached";
+                            return false;
+                        }
+
+                        list.Add(add!);
+                        result = add;
+                        return true;
+                    case "update":
+                        int at = list.FindIndex(b => b.Id == id);
+                        if (at < 0)
+                        {
+                            outcome = "unknown";
+                            return false;
+                        }
+
+                        Bookmark current = list[at];
+                        string label = request["label"] is JsonValue lv2 && lv2.TryGetValue(out string? l2) ? l2 : current.Label;
+                        string? note = request.ContainsKey("note") ? (request["note"] is JsonValue nv2 && nv2.TryGetValue(out string? n2) ? n2 : null) : current.Note;
+                        result = current with { Label = label, Note = note };
+                        list[at] = result;
+                        return true;
+                    default:
+                        if (list.RemoveAll(b => b.Id == id) == 0)
+                        {
+                            outcome = "unknown";
+                            return false;
+                        }
+
+                        return true;
+                }
+            },
+            _host.Clock.GetUtcNow(),
+            () => IsRealDirectory(snapshot, _rawRoot));
+        total = saved?.Bookmarks.Count ?? 0;
+        if (saved is null || outcome == "unknown")
+        {
+            Respond(context, 404, Json, FileStatus("not-found"));
+            return;
+        }
+
+        if (outcome == "limit-reached")
+        {
+            Respond(context, 409, Json, StoryApi.ErrorJson("limit-reached"));
+            return;
+        }
+
+        JsonObject answer = op switch
+        {
+            "add" => new JsonObject { ["bookmark"] = StoryApi.BookmarksJson([result!])[0]!.DeepClone(), ["total"] = total },
+            "update" => new JsonObject { ["bookmark"] = StoryApi.BookmarksJson([result!])[0]!.DeepClone() },
+            _ => new JsonObject { ["removed"] = true, ["total"] = total },
+        };
+        Respond(context, 200, Json, answer.ToJsonString());
     }
 
     private const int MaxFileLines = 5000;
@@ -966,6 +1302,12 @@ internal sealed partial class StoryServer : IDisposable
 
     [GeneratedRegex(@"^/api/story/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
     private static partial Regex ApiStoryPath();
+
+    [GeneratedRegex(@"^/api/bookmarks/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})$")]
+    private static partial Regex ApiBookmarksPath();
+
+    [GeneratedRegex(@"^/api/pr/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/remove$")]
+    private static partial Regex ApiPrRemovePath();
 
     [GeneratedRegex(@"^/api/review/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/ranges$")]
     private static partial Regex ApiRangesPath();

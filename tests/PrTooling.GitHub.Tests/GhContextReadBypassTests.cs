@@ -21,7 +21,7 @@ public sealed class GhContextReadBypassTests
     private static string[] Head(string repo = Other) =>
         ["api", $"repos/{repo}/commits/HEAD", "--method", "GET", "-H", ShaHeader];
 
-    private static string? Check(params string[] arguments) => GhArgumentPolicy.Check(arguments, TestValues.AllowedSet);
+    private static string? Check(params string[] arguments) => GhArgumentPolicy.Check(arguments);
 
     private static string[] With(string[] arguments, int index, string value)
     {
@@ -396,7 +396,7 @@ public sealed class GhContextReadBypassTests
         string[] arguments = GhContextRead.ContentsArguments(TestValues.Allowed, path, Sha40);
         Assert.True(arguments[1].Length > GhContextRead.MaxArgumentLength);
 
-        Assert.NotNull(GhArgumentPolicy.Check(arguments, TestValues.AllowedSet));
+        Assert.NotNull(GhArgumentPolicy.Check(arguments));
     }
 
     [Fact]
@@ -453,7 +453,7 @@ public sealed class GhContextReadBypassTests
         string[] arguments = GhContextRead.ContentsArguments(TestValues.Allowed, "a%00b", Sha40);
 
         Assert.Equal($"repos/{Allowed}/contents/a%2500b?ref={Sha40}", arguments[1]);
-        Assert.Null(GhArgumentPolicy.Check(arguments, TestValues.AllowedSet));
+        Assert.Null(GhArgumentPolicy.Check(arguments));
         Assert.DoesNotContain('\0', arguments[1]);
     }
 
@@ -514,7 +514,7 @@ public sealed class GhContextReadBypassTests
         string[] withNull = [.. Contents()];
         withNull[1] = null!;
         Assert.NotNull(Check(withNull));
-        Assert.Throws<ArgumentNullException>(() => GhArgumentPolicy.Check(null!, TestValues.AllowedSet));
+        Assert.Throws<ArgumentNullException>(() => GhArgumentPolicy.Check(null!));
     }
 
     [Fact]

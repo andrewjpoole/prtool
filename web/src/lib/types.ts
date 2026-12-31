@@ -109,6 +109,8 @@ export interface StoryPayload {
   /** Only used to show a comment step; not every server sends it. */
   comments?: StoryComment[];
   reviewed: string[];
+  /** This reader's bookmarks on the PR (personal, kept by the server). Absent from older servers. */
+  bookmarks?: unknown;
   /** Lines marked Reviewed, per file (independent of the hunk marks). Absent from older servers. */
   reviewedRanges?: unknown;
   stale: boolean;

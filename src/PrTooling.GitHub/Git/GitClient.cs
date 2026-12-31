@@ -130,10 +130,6 @@ public sealed partial class GitClient
         long started = Stopwatch.GetTimestamp();
 
         string? refusal = GitArgumentPolicy.Check(arguments, session);
-        if (refusal is null && session is not null && !_options.AllowedRepositories.Contains(session.Repository))
-        {
-            refusal = $"{session.Repository} is not on allowedRepositories in prtool.local.json";
-        }
 
         string verb = refusal is null ? Verb(arguments) : "refused";
         activity?.SetTag("git.subcommand", verb);

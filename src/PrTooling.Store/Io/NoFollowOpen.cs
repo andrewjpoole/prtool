@@ -4,8 +4,8 @@ using Microsoft.Win32.SafeHandles;
 namespace PrTooling.Store.Io;
 
 /// <summary>
-/// Opens an existing file for reading with O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, as Cli's
-/// SecureConfigFile does: a final-component link fails the open itself (ELOOP) instead of opening
+/// Opens an existing file for reading with O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, as the Cli's
+/// file readers do: a final-component link fails the open itself (ELOOP) instead of opening
 /// its target, and a FIFO opens at once instead of blocking for ever. Returns null on any failure
 /// or on an operating system without the flags (fail closed; M0 snapshot I/O is macOS and Linux).
 /// </summary>
