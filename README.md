@@ -13,6 +13,7 @@ prtool has no LLM client and never holds a GitHub token. Your approved host agen
 - **Open in GitHub:** a button in the viewer header opens the PR on github.com in a new tab.
 - **Remove finished PRs from the landing page:** a Remove button deletes a PR's snapshot, stories and review marks after you type its name to confirm.
 - **Bookmarks:** bookmark a line or range of lines in any file, with a label and note, to come back to later. They are personal, kept by your local server, marked in the gutter, listed in the tree and on the stories page.
+- **GitHub comments:** read, post, edit and delete inline comments, replies, conversation comments, pending reviews and reactions from the viewer, through your `gh` login. Every post shows its repo, PR, login and exact text for you to confirm first. Comments are cached apart from the story and never reach the author agent.
 - **Review marking:** mark hunks reviewed, or any range of lines in a file. Progress is saved locally and is never sent anywhere.
 - **Rendered markdown:** `.md` files show rendered, side by side or inline, with the changed words, whitespace and table cells highlighted. A switch gets you back to raw. The content is sanitised and images are never loaded.
 - **Rabbit holes:** agent-made trails through code, including files the PR did not change, with a way back up. `prtool rabbit-hole` and `prtool files` manage them.

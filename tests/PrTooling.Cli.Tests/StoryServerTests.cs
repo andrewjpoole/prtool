@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using PrTooling.Cli.Stories;
 using PrTooling.Cli.Tests.Configuration;
 using PrTooling.Core.Model;
+using PrTooling.GitHub;
 using PrTooling.Store;
 
 namespace PrTooling.Cli.Tests;
@@ -34,6 +35,8 @@ public sealed partial class StoryServerTests : IDisposable
     private readonly string _reviews;
     private readonly string _web;
     private readonly StoryServer _server;
+    private readonly FakeProcessRunner _gh;
+    private TimeSpan _clockSkew = TimeSpan.Zero;
     private readonly HttpClient _client = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 
     public StoryServerTests()
@@ -51,7 +54,15 @@ public sealed partial class StoryServerTests : IDisposable
         _tree.WriteFile(Path.Combine(_web, "assets", "app.js"), "console.log('app');");
         _tree.WriteFile(Path.Combine(_web, "assets", "app.css"), "body{}");
         _tree.WriteFile(Path.Combine(_web, "assets", "evil.exe"), "MZ");
-        _server = new StoryServer(_tree.Host(new FakeProcessRunner()), _stories, _raw, _reviews, _web, 0);
+        _gh = new FakeProcessRunner(r => GhReply(r));
+        _server = new StoryServer(
+            _tree.Host(new FakeProcessRunner()) with { Clock = new ManualClock(() => DateTimeOffset.UtcNow + _clockSkew) },
+            _stories,
+            _raw,
+            _reviews,
+            _web,
+            0,
+            () => new GhClient(_gh, new GhOptions("/opt/fake/bin/gh"), new InterimStderrRedactor()));
         _server.Start();
     }
 

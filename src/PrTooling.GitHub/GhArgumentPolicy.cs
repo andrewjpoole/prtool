@@ -3,7 +3,8 @@ using System.Text.RegularExpressions;
 namespace PrTooling.GitHub;
 
 /// <summary>
-/// The read-only gh allowlist (threat model T-CR-3; M0-plan WI-05). Every gh argument list is
+/// The gh allowlist (threat model T-CR-3; M0-plan WI-05): read-only shapes, plus the closed set of comment read and write shapes
+/// that take JSON on stdin (<see cref="GhWriteShapes"/>). Every gh argument list is
 /// checked here immediately before the process starts, including the ones the typed
 /// <see cref="GhClient"/> methods build. Anything not explicitly allowed is refused.
 /// </summary>
@@ -27,8 +28,14 @@ public static partial class GhArgumentPolicy
     private const int MaxArguments = 16;
     private const int MaxArgumentLength = 512;
 
-    /// <summary>Returns null when the argument list is allowed, otherwise a one-line reason.</summary>
-    public static string? Check(IReadOnlyList<string> arguments)
+    /// <summary>Returns null when the argument list is allowed (it takes no input), otherwise a one-line reason.</summary>
+    public static string? Check(IReadOnlyList<string> arguments) => Check(arguments, null);
+
+    /// <summary>
+    /// As <see cref="Check(IReadOnlyList{string})"/>, with the stdin text the call would send. Input is allowed only for the
+    /// <see cref="GhWriteShapes"/> shapes, and those shapes require it.
+    /// </summary>
+    public static string? Check(IReadOnlyList<string> arguments, string? standardInput)
     {
         ArgumentNullException.ThrowIfNull(arguments);
 
@@ -50,6 +57,16 @@ public static partial class GhArgumentPolicy
             {
                 return "a gh argument is too long or contains control characters";
             }
+        }
+
+        if (GhWriteShapes.HasShape(arguments))
+        {
+            return GhWriteShapes.Check(arguments, standardInput);
+        }
+
+        if (standardInput is not null)
+        {
+            return "this gh command does not take input";
         }
 
         return (arguments[0], arguments.Count > 1 ? arguments[1] : null) switch

@@ -13,8 +13,12 @@ import { Expandable, useWholeDoc, type ViewText } from './Expand';
 import { LineNo, RangeBar, useLineSelection } from './Ranges';
 import { BmCell, useBookmarkLookup } from './Bookmarks';
 import { MarkerCell, MarkersContext } from './Markers';
+import { CmCell, LineRows, useComments, type LineAnchor } from './Comments';
 import { markersAt, viewKey } from '../lib/markers';
 import { covers, type CodeFile } from '../lib/ranges';
+import { spanOf } from '../lib/expand';
+
+const NO_ANCHOR: LineAnchor = { paths: [], rightPath: null, leftPath: null, right: null, left: null, canAdd: false, textOf: () => undefined };
 
 function bothSides<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): readonly T[] | undefined {
   return a && b ? [...a, ...b] : (a ?? b);
@@ -79,6 +83,25 @@ const Hunk = memo(function Hunk({ unit, scope, view }: { unit: Unit; scope: stri
   const firstHead = useMemo(() => lines.find((l) => l.newNo !== null)?.newNo ?? null, [lines]);
   const firstBase = useMemo(() => lines.find((l) => l.oldNo !== null)?.oldNo ?? null, [lines]);
   const bmAt = useBookmarkLookup();
+  const cm = useComments();
+  const base = useMemo(() => spanOf(unit.text), [unit.text]);
+  const anchors = useMemo(() => {
+    if (!cm) return null;
+    const headText = new Map<number, string>();
+    const baseText = new Map<number, string>();
+    for (const l of lines) {
+      if (l.newNo !== null) headText.set(l.newNo, l.code);
+      if (l.oldNo !== null) baseText.set(l.oldNo, l.code);
+    }
+    const paths = [unit.newPath ?? unit.path, unit.oldPath].filter((x): x is string => !!x);
+    const textOf = (side: 'LEFT' | 'RIGHT', n: number) => (side === 'RIGHT' ? headText : baseText).get(n);
+    return lines.map((l): LineAnchor | null => {
+      if (l.kind === 'hunk' || l.kind === 'noeol') return null;
+      const rightOk = l.newNo !== null && !!base && l.newNo >= base.newStart && l.newNo < base.newEnd;
+      const leftOk = l.oldNo !== null && !!base && l.oldNo >= base.oldStart && l.oldNo < base.oldEnd;
+      return { paths, rightPath: unit.newPath ?? unit.path, leftPath: unit.oldPath ?? unit.path, right: l.newNo, left: l.oldNo, canAdd: l.newNo !== null ? rightOk : leftOk, textOf };
+    });
+  }, [cm, lines, base, unit.newPath, unit.oldPath, unit.path]);
   const headSel = useLineSelection(headFile, scope, firstHead);
   const baseSel = useLineSelection(baseFile, scope, firstBase);
   const counts = useMemo(() => {
@@ -154,6 +177,7 @@ const Hunk = memo(function Hunk({ unit, scope, view }: { unit: Unit; scope: stri
               {banner && i === marks.first && <StopBanner info={banner} />}
               <span className={`l l-${l.kind}${marks.m[i] ? ` l-hl${i === marks.first ? ' l-hl-s' : ''}${i === marks.last ? ' l-hl-e' : ''}` : ''}${selected ? ' l-sel' : ''}`}>
                 <MarkerCell stops={mk && mk.show ? (markersAt(mk.index, headKey, l.newNo) ?? markersAt(mk.index, baseKey, l.oldNo)) : undefined} />
+                <CmCell a={anchors?.[i] ?? NO_ANCHOR} />
                 <BmCell marks={bothSides(bmAt(headFile, l.newNo), bmAt(baseFile, l.oldNo))} />
                 {l.oldNo !== null ? (
                   <LineNo n={l.oldNo} side="base" reviewed={covers(baseSel.spans, l.oldNo)} selected={inSel(baseSel, l.oldNo)} tab={baseSel.tabLine === l.oldNo} onDown={baseSel.onDown} onEnter={baseSel.onEnter} onKey={baseSel.onKey} />
@@ -168,6 +192,7 @@ const Hunk = memo(function Hunk({ unit, scope, view }: { unit: Unit; scope: stri
                 <span className="mk" aria-hidden="true">{l.marker}</span>
                 <Code tokens={tokens?.[i]} code={l.code} />
               </span>
+              {anchors?.[i] && <LineRows a={anchors[i]!} />}
             </Fragment>
           );
         })}

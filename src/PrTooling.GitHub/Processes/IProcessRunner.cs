@@ -30,13 +30,18 @@ public interface IProcessRunner
 /// starts with an entry that ends in <c>*</c> are kept, every other inherited variable is dropped,
 /// then <paramref name="Environment"/> is applied.
 /// </param>
+/// <param name="StandardInput">
+/// Text written to the child's stdin as UTF-8 (then stdin is closed); null sends nothing. Used for gh write calls
+/// (<c>--input -</c>), so user text never appears on a command line. Never logged.
+/// </param>
 public sealed record ProcessRequest(
     string FileName,
     IReadOnlyList<string> Arguments,
     IReadOnlyDictionary<string, string?> Environment,
     TimeSpan Timeout,
     int MaxOutputBytes,
-    IReadOnlyCollection<string>? InheritedAllowlist = null);
+    IReadOnlyCollection<string>? InheritedAllowlist = null,
+    string? StandardInput = null);
 
 /// <summary>How a process run ended.</summary>
 public enum ProcessOutcome

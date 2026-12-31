@@ -71,15 +71,28 @@ public sealed class ProcessRunner : IProcessRunner
             return ProcessResult.NotFound;
         }
 
-        // No input is ever sent; closing stdin stops a child that would wait for it.
-        process.StandardInput.Close();
-
         using var timeout = new CancellationTokenSource(request.Timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         using var overflow = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
 
         Task<BoundedText> stdout = ReadBoundedAsync(process.StandardOutput, request.MaxOutputBytes, overflow);
         Task<BoundedText> stderr = ReadBoundedAsync(process.StandardError, request.MaxOutputBytes, overflow);
+
+        // The readers are already running, so a child that writes before it reads cannot deadlock the pipe.
+        // Only a request that carries StandardInput sends any; closing stdin stops a child that would wait for it.
+        try
+        {
+            if (request.StandardInput is { } input)
+            {
+                await process.StandardInput.BaseStream.WriteAsync(new UTF8Encoding(false).GetBytes(input), overflow.Token).ConfigureAwait(false);
+            }
+
+            process.StandardInput.Close();
+        }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException)
+        {
+            // The child exited before reading its input (its exit code and stderr say why), or the run was cancelled (handled below).
+        }
 
         try
         {

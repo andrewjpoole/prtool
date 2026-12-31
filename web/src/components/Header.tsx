@@ -5,6 +5,7 @@ import type { StoryPayload } from '../lib/types';
 import { Link } from './Link';
 import { Markdown } from './Markdown';
 import { MarkersToggle } from './Markers';
+import { CommentsBar } from './CommentsPanel';
 
 interface Props {
   story: StoryPayload;
@@ -56,6 +57,7 @@ export const Header = forwardRef<HTMLElement, Props>(function Header({ story, do
         <button type="button" className="toggle-btn" aria-pressed={wrap} onClick={onWrap}>
           Wrap lines
         </button>
+        <CommentsBar />
         {markers && <MarkersToggle show={markers.show} onToggle={markers.onToggle} name="Rabbit hole markers" />}
         <button type="button" onClick={() => onAll(!complete)} disabled={total === 0}>
           {complete ? 'Unmark everything' : 'Mark everything reviewed'}

@@ -291,3 +291,44 @@ export function describeBookmarkError(error: ApiError): string {
   if (error.kind === 'server' && error.status === 400) return 'The server refused that bookmark as invalid.';
   return 'The bookmark could not be saved. Try again.';
 }
+
+/* ---------- GitHub comments (through the local server and gh) ---------- */
+
+export const commentsPath = (ref: { owner: string; repo: string; number: number }): string => `/api/comments/${ref.owner}/${ref.repo}/${ref.number}`;
+
+export type CommentsResult = { ok: true; data: unknown } | { ok: false; status: number; name: string; message: string };
+
+const COMMENT_ERRORS: Record<string, string> = {
+  'gh-unavailable': 'The GitHub CLI (gh) is not available or not signed in on this machine.',
+  'github-error': 'GitHub refused or failed the request.',
+  'not-yours': 'That comment is not yours to change.',
+  'unknown-target': 'That comment or thread no longer exists. Refresh and try again.',
+  'nonce-invalid': 'The confirmation expired or no longer matches. Nothing was posted. Try again.',
+  'login-changed': 'The signed-in GitHub user changed. Nothing was posted. Refresh and try again.',
+  'bad-state': 'That is not possible in the current state (for example it is already resolved). Refresh and try again.',
+  'bad-request': 'The server refused the request as not valid.',
+  'pr-not-found': 'GitHub has no such pull request.',
+  'not-found': 'This pull request has not been fetched on this machine.',
+  refused: 'The server refused to run that GitHub command (a bug).',
+};
+
+async function commentsRequest(url: string, init?: RequestInit): Promise<CommentsResult> {
+  let response: Response;
+  try {
+    response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...init });
+  } catch (e) {
+    return { ok: false, status: 0, name: 'network', message: `Could not reach the server: ${e instanceof Error ? e.message : 'request failed'}` };
+  }
+  const body = await readJson(response);
+  if (response.ok) return body === undefined ? { ok: false, status: response.status, name: 'bad-response', message: 'The server sent something the viewer could not read.' } : { ok: true, data: body };
+  const name = typeof field(body, 'error') === 'string' ? (field(body, 'error') as string) : `http-${response.status}`;
+  const detail = field(body, 'message');
+  const base = COMMENT_ERRORS[name] ?? `The server reported an error (${response.status}).`;
+  return { ok: false, status: response.status, name, message: typeof detail === 'string' && detail ? `${base} ${detail}` : base };
+}
+
+export const fetchComments = (ref: { owner: string; repo: string; number: number }, refresh: boolean): Promise<CommentsResult> => commentsRequest(`${commentsPath(ref)}${refresh ? '?refresh=1' : ''}`);
+
+/** `kind` is "preview" (what would be posted, and a one-time confirmation) or "op" (post it, with the nonce). */
+export const postComments = (ref: { owner: string; repo: string; number: number }, kind: 'preview' | 'op', body: unknown): Promise<CommentsResult> =>
+  commentsRequest(`${commentsPath(ref)}/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

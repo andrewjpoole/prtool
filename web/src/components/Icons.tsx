@@ -39,3 +39,12 @@ export function FoldIcon({ size = 16 }: { size?: number }) {
     </svg>
   );
 }
+
+/** A speech bubble: a conversation is anchored on this line. */
+export function CommentIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg {...base} width={size} height={size} className="icn icn-cm">
+      <path d="M2.5 3h11v7.5H8L5 13.5v-3H2.5z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
+}

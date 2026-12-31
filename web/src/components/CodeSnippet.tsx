@@ -6,11 +6,13 @@ import { languageFor } from '../lib/language';
 import type { FileTarget } from '../lib/route';
 import type { TokenLine } from '../lib/tokens';
 import type { StoryRef } from '../lib/types';
-import { BannerContext } from './context';
+import { BannerContext, ExpandContext } from './context';
+import { inDiff } from '../lib/commentsDiff';
 import { Code } from './DiffView';
 import { MdBar, MdDoc, renderable, useMdPrefs } from './MarkdownView';
 import { isMarkdownPath } from '../lib/md/build';
 import { BmCell, useBookmarkLookup } from './Bookmarks';
+import { CmCell, LineRows, useComments, type LineAnchor } from './Comments';
 import { MarkerCell, MarkersContext } from './Markers';
 import { markersAt, viewKeyOfFile, type MarkerStop } from '../lib/markers';
 import type { Bookmark } from '../lib/bookmarks';
@@ -79,7 +81,9 @@ const SnippetLine = memo(function SnippetLine({
   onDown,
   onEnter,
   onKey,
+  anchor,
 }: {
+  anchor?: LineAnchor | undefined;
   n: number;
   text: string;
   tokens: TokenLine | null | undefined;
@@ -95,13 +99,17 @@ const SnippetLine = memo(function SnippetLine({
   onKey: LineSelectionApi['onKey'];
 }) {
   return (
+    <>
     <span className={`l${cls}${selected ? ' l-sel' : ''}`} data-line={n}>
       <MarkerCell stops={stops} />
+      {anchor && <CmCell a={anchor} />}
       <BmCell marks={marks} />
       <LineNo n={n} side={side} reviewed={reviewed} selected={selected} tab={tab} onDown={onDown} onEnter={onEnter} onKey={onKey} />
       <span className="mk" aria-hidden="true"></span>
       <Code tokens={tokens} code={text} />
     </span>
+    {anchor && <LineRows a={anchor} />}
+    </>
   );
 });
 
@@ -153,6 +161,17 @@ export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, on
   const bmAt = useBookmarkLookup();
   const markKey = mk && rangeFile ? viewKeyOfFile(rangeFile, mk.prRepo) : null;
   const sel = useLineSelection(rangeFile, 'file', highlight?.from ?? data?.lines[0]?.n ?? null);
+  // Conversations and the "+" on the PR's own files (a comment can only go on a line that is in the diff).
+  const cm = useComments();
+  const info = useContext(ExpandContext);
+  const anchors = useMemo(() => {
+    if (!cm || !info || !data || !rangeFile) return null;
+    if (rangeFile.repo && rangeFile.repo.toLowerCase() !== `${info.storyRef.owner}/${info.storyRef.repo}`.toLowerCase()) return null;
+    const texts = new Map(data.lines.map((l) => [l.n, l.text] as const));
+    const gh = rangeFile.side === 'head' ? 'RIGHT' : 'LEFT';
+    const textOf = (s: 'LEFT' | 'RIGHT', n: number) => (s === gh ? texts.get(n) : undefined);
+    return (n: number): LineAnchor => ({ paths: [rangeFile.path], rightPath: gh === 'RIGHT' ? rangeFile.path : null, leftPath: gh === 'LEFT' ? rangeFile.path : null, right: gh === 'RIGHT' ? n : null, left: gh === 'LEFT' ? n : null, canAdd: inDiff(info.units, rangeFile.path, gh, n), textOf });
+  }, [cm, info, data, rangeFile]);
   const unavailable = banner?.unavailable;
   useEffect(() => {
     if (failed) unavailable?.();
@@ -243,6 +262,7 @@ export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, on
                 onDown={sel.onDown}
                 onEnter={sel.onEnter}
                 onKey={sel.onKey}
+                anchor={anchors?.(l.n)}
               />
             </Fragment>
           ))}

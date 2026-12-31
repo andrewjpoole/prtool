@@ -1,0 +1,420 @@
+/* GitHub conversations in the code: a fixed-width gutter cell (icon where a thread is anchored, "+" on hover), thread rows, composer, dialogs. */
+:root {
+  /* One colour for the comment icon everywhere: 5.2:1 on white, 7:1 on the dark page. */
+  --comment-mark: #0969da;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --comment-mark: #58a6ff;
+  }
+}
+
+.icn-cm {
+  color: var(--comment-mark);
+}
+
+.cm-cell {
+  position: relative;
+  flex: none;
+  width: 24px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cm-glyph,
+.cm-add {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+
+.cm-glyph {
+  color: var(--comment-mark);
+}
+
+.cm-add {
+  color: #fff;
+  background: var(--comment-mark);
+  font: 700 14px/1 system-ui, sans-serif;
+  inset: 3px 4px;
+  opacity: 0;
+}
+
+.l:hover .cm-add,
+.cm-add:focus-visible {
+  opacity: 1;
+}
+
+.cm-glyph:hover,
+.cm-glyph:focus-visible {
+  background: color-mix(in srgb, var(--comment-mark) 20%, transparent);
+}
+
+.cm-rows,
+.cm-composer-row {
+  display: block;
+  white-space: normal;
+  font: 13px/1.45 system-ui, sans-serif;
+  color: var(--fg);
+  padding: 6px 8px 6px 56px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.cm-thread {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 4px 0;
+  max-width: 820px;
+  background: var(--bg);
+}
+
+.cm-thread.outdated {
+  border-style: dashed;
+}
+
+.cm-thread.resolved {
+  background: color-mix(in srgb, var(--fg) 4%, var(--bg));
+}
+
+.cm-collapsed {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cm-thread-head {
+  margin: 0;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.cm-comment {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cm-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.cm-head .spacer {
+  flex: 1;
+}
+
+.cm-pending {
+  background: color-mix(in srgb, #9a6700 25%, var(--bg));
+}
+
+.cm-body {
+  overflow-wrap: anywhere;
+}
+
+.cm-body .md p {
+  margin: 4px 0;
+}
+
+.cm-thread-foot {
+  padding: 6px 10px;
+}
+
+.cm-reply {
+  width: 70%;
+  text-align: left;
+  color: var(--mut);
+}
+
+.cm-menu-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.cm-menu,
+.cm-picker {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 40;
+  margin: 2px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+  white-space: nowrap;
+}
+
+.cm-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.cm-menu button:hover,
+.cm-menu button:focus-visible,
+.cm-picker button:hover,
+.cm-picker button:focus-visible {
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+}
+
+.cm-picker {
+  display: flex;
+  gap: 2px;
+  right: auto;
+  left: 0;
+}
+
+.cm-picker button {
+  border: 0;
+  background: none;
+  font-size: 16px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cm-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.cm-react {
+  font: inherit;
+  font-size: 12px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.cm-react[aria-pressed='true'] {
+  border-color: var(--comment-mark);
+  background: color-mix(in srgb, var(--comment-mark) 15%, var(--bg));
+}
+
+.cm-composer {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+  margin: 4px 0;
+  max-width: 820px;
+  background: var(--bg);
+}
+
+.cm-tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+
+.cm-tabs [role='tab'] {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--mut);
+  font: inherit;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+
+.cm-tabs [role='tab'][aria-selected='true'] {
+  color: var(--fg);
+  border-bottom-color: var(--comment-mark);
+}
+
+.cm-composer textarea,
+.cm-field textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font: 13px/1.4 system-ui, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+  resize: vertical;
+}
+
+.cm-preview {
+  min-height: 5em;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.cm-actions {
+  margin-top: 6px;
+  text-align: right;
+}
+
+.cm-composer-head {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.cm-suggestion {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 4px 0;
+  overflow: hidden;
+}
+
+.cm-suggestion-head {
+  margin: 0;
+  padding: 3px 8px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--fg) 6%, var(--bg));
+  border-bottom: 1px solid var(--line);
+}
+
+.cm-sug-diff {
+  margin: 0;
+  overflow-x: auto;
+  font: 12px/1.45 var(--mono);
+}
+
+.cm-sug-diff .l {
+  display: flex;
+  white-space: pre;
+}
+
+.cm-sug-diff .mk {
+  flex: none;
+  width: 2ch;
+  text-align: center;
+}
+
+.cm-outdated {
+  margin: 6px 8px;
+}
+
+.cm-outdated > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.cm-conversation {
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 10px;
+}
+
+.cm-conversation > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.cm-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.cm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  background: rgb(0 0 0 / 0.45);
+}
+
+.cm-dialog {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 24px));
+  max-height: 76vh;
+  overflow: auto;
+  padding: 12px 16px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.4);
+}
+
+.cm-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.cm-target {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 0 0 8px;
+}
+
+.cm-target dt {
+  color: var(--mut);
+}
+
+.cm-target dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.cm-exact {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  font: 12px/1.45 var(--mono);
+}
+
+.cm-events {
+  border: 0;
+  padding: 0;
+  margin: 8px 0;
+}
+
+.cm-events label {
+  display: block;
+  margin: 4px 0;
+}

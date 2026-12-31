@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using PrTooling.Cli.Comments;
 using PrTooling.Core.Intervals;
 
 namespace PrTooling.Cli.Stories;
@@ -74,6 +75,75 @@ internal sealed class ReviewProgressStore(string reviewsRoot)
 
             WriteAtomic(directory, BookmarksFileName, Bookmarks.ToDocument(state.Bookmarks, prRef));
             return new BookmarkState(state.Bookmarks, false);
+        }
+    }
+
+    internal const string CommentsFileName = "comments.cache.json";
+    private const long MaxCommentsBytes = 16L * 1024 * 1024;
+
+    /// <summary>The cached GitHub comments of a PR; <see cref="Damaged"/> is true when a file exists but could not be read (nothing is applied).</summary>
+    internal sealed record CommentsState(JsonObject? Document, bool Damaged);
+
+    /// <summary>Reads the comments cache (docs/design/github-comments.md). Separate from progress, snapshots and stories on purpose.</summary>
+    public CommentsState LoadComments(string owner, string repo, string number)
+    {
+        lock (_gate)
+        {
+            return ReadComments(owner, repo, number);
+        }
+    }
+
+    /// <summary>Saves the comments cache atomically under the store lock (0600). A damaged file is moved aside first. False when <paramref name="isPresent"/> says the PR is gone.</summary>
+    public bool SaveComments(string owner, string repo, string number, JsonObject document, DateTimeOffset now, Func<bool> isPresent)
+    {
+        lock (_gate)
+        {
+            if (!isPresent())
+            {
+                return false;
+            }
+
+            string json = document.ToJsonString();
+            if (Encoding.UTF8.GetByteCount(json) > MaxCommentsBytes)
+            {
+                return false;
+            }
+
+            CommentsState state = ReadComments(owner, repo, number);
+            string directory = EnsureDirectories(owner, repo, number);
+            string file = Path.Combine(directory, CommentsFileName);
+            if (state.Damaged && File.Exists(file))
+            {
+                File.Move(file, Path.Combine(directory, "comments.stale-" + now.UtcDateTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + ".json"), overwrite: true);
+            }
+
+            WriteAtomic(directory, CommentsFileName, json);
+            return true;
+        }
+    }
+
+    private CommentsState ReadComments(string owner, string repo, string number)
+    {
+        string file = Path.Combine(reviewsRoot, owner, repo, number, CommentsFileName);
+        if (!File.Exists(file) && new FileInfo(file).LinkTarget is null)
+        {
+            return new CommentsState(null, false);
+        }
+
+        try
+        {
+            FileInfo info = new(file);
+            if (info.LinkTarget is not null || info.Length > MaxCommentsBytes || !DirectoriesAreReal(owner, repo, number)
+                || !CommentsDocument.TryRead(File.ReadAllBytes(file), out JsonObject document))
+            {
+                return new CommentsState(null, true);
+            }
+
+            return new CommentsState(document, false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new CommentsState(null, true);
         }
     }
 

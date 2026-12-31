@@ -20,6 +20,8 @@ import type { Reveal } from '../lib/expand';
 import { ExpandContext, type ExpandInfo } from './context';
 import { Header } from './Header';
 import { PrStats } from './PrStats';
+import { CommentsProvider } from './Comments';
+import { ConversationSection } from './CommentsPanel';
 import { Help } from './Help';
 import { RangesProvider } from './Ranges';
 import { MarkersContext, type MarkersInfo } from './Markers';
@@ -615,6 +617,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
 
   return (
     <InlineFileContext.Provider value={inlineInfo}>
+    <CommentsProvider storyRef={storyRef}>
     <ExpandContext.Provider value={expandInfo}>
     <ActionsContext.Provider value={actions}>
       <MarkersContext.Provider value={markersInfo}>
@@ -666,6 +669,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
         )}
         {railCollapsed && <RailStrip view={shownView} onView={changeView} onToggle={toggleRail} />}
         <main className={`main${activeTour && trailStep ? ' trailing' : ''}`} data-hl={hlStyle} aria-label={route.kind === 'trail' ? 'Rabbit hole' : route.kind === 'file' ? 'File' : 'Changes'}>
+          {route.kind === 'story' && <ConversationSection />}
           {route.kind === 'story' && <PrStats model={model} />}
           {route.kind === 'trail' && !activeTour && <TrailMissing storyRef={storyRef} what="tour" />}
           {route.kind === 'trail' && activeTour && !trailStep && <TrailMissing storyRef={storyRef} what="step" tour={activeTour} />}
@@ -714,6 +718,7 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
       </MarkersContext.Provider>
     </ActionsContext.Provider>
     </ExpandContext.Provider>
+    </CommentsProvider>
     </InlineFileContext.Provider>
   );
 }

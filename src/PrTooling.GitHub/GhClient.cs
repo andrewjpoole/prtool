@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using PrTooling.GitHub.Processes;
 
 namespace PrTooling.GitHub;
@@ -116,6 +117,60 @@ public sealed class GhClient
     }
 
     /// <summary>
+    /// One GraphQL call of the closed set (<see cref="GhWriteShapes"/>): the query is a registered constant and <paramref name="variables"/> carries
+    /// all values, sent on stdin. Returns the response's <c>data</c> object. A response with GraphQL errors throws <see cref="GhException"/> (Failed) with the
+    /// redacted first message; a write is never retried.
+    /// </summary>
+    public async Task<JsonObject> GraphQlAsync(string operation, JsonObject variables, CancellationToken cancellationToken)
+    {
+        string input = GhWriteShapes.GraphQlInput(operation, variables);
+        ProcessResult result = await RunCheckedAsync(GhWriteShapes.GraphQlArguments, _options.Timeout, cancellationToken, input).ConfigureAwait(false);
+        JsonObject? response;
+        try
+        {
+            response = JsonNode.Parse(result.StandardOutput) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            response = null;
+        }
+
+        if (response is null)
+        {
+            throw new GhException(GhFailureKind.InvalidOutput, "gh api graphql returned output that is not a JSON object.");
+        }
+
+        if (response["errors"] is JsonArray { Count: > 0 } errors)
+        {
+            string detail = _redactor.Redact(errors[0]?["message"]?.GetValue<string>() ?? string.Empty);
+            throw new GhException(GhFailureKind.Failed, "gh api graphql failed" + (detail.Length > 0 ? ": " + detail : "."));
+        }
+
+        return response["data"] as JsonObject ?? throw new GhException(GhFailureKind.InvalidOutput, "gh api graphql returned no data.");
+    }
+
+    /// <summary>A line comment on a pull request, posted at once (REST, body on stdin). Returns the response text.</summary>
+    public async Task<string> PostLineCommentAsync(
+        PullRequestRef pullRequest, string body, string commitId, string path, int line, string side, int? startLine, string? startSide, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pullRequest);
+        string input = GhWriteShapes.LineCommentInput(body, commitId, path, line, side, startLine, startSide);
+        ProcessResult result = await RunCheckedAsync(GhWriteShapes.LineCommentArguments(pullRequest.Repository, pullRequest.Number), _options.Timeout, cancellationToken, input)
+            .ConfigureAwait(false);
+        return result.StandardOutput;
+    }
+
+    /// <summary>A reply in a review thread (REST, body on stdin); <paramref name="commentId"/> is the numeric id of the thread's first comment.</summary>
+    public async Task<string> PostReplyAsync(PullRequestRef pullRequest, long commentId, string body, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pullRequest);
+        string input = new JsonObject { ["body"] = body }.ToJsonString();
+        ProcessResult result = await RunCheckedAsync(GhWriteShapes.ReplyArguments(pullRequest.Repository, pullRequest.Number, commentId), _options.Timeout, cancellationToken, input)
+            .ConfigureAwait(false);
+        return result.StandardOutput;
+    }
+
+    /// <summary>
     /// <c>gh api ... --method GET --paginate</c> for an endpoint that returns a JSON array.
     /// gh writes one array per page; this returns the elements of all pages in order.
     /// </summary>
@@ -137,13 +192,16 @@ public sealed class GhClient
     /// Runs one gh argument list after the policy check. Internal: callers use the typed methods.
     /// Refused lists throw <see cref="GhException"/> with <see cref="GhFailureKind.Refused"/> before any process starts.
     /// </summary>
-    internal async Task<ProcessResult> InvokeAsync(IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken)
+    internal Task<ProcessResult> InvokeAsync(IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken) =>
+        InvokeAsync(arguments, null, timeout, cancellationToken);
+
+    internal async Task<ProcessResult> InvokeAsync(IReadOnlyList<string> arguments, string? standardInput, TimeSpan timeout, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         using Activity? activity = GitHubTelemetry.Source.StartActivity("gh.invoke", ActivityKind.Client);
         long started = Stopwatch.GetTimestamp();
 
-        string? refusal = GhArgumentPolicy.Check(arguments);
+        string? refusal = GhArgumentPolicy.Check(arguments, standardInput);
         string subcommand = refusal is null ? GhArgumentPolicy.Subcommand(arguments) : "refused";
         activity?.SetTag(GitHubTelemetry.SubcommandTag, subcommand);
 
@@ -159,7 +217,7 @@ public sealed class GhClient
             throw NotInstalled();
         }
 
-        var request = new ProcessRequest(_options.ExecutablePath, [.. arguments], ChildEnvironment, timeout, _options.MaxOutputBytes);
+        var request = new ProcessRequest(_options.ExecutablePath, [.. arguments], ChildEnvironment, timeout, _options.MaxOutputBytes, StandardInput: standardInput);
         ProcessResult result = await _runner.RunAsync(request, cancellationToken).ConfigureAwait(false);
 
         switch (result.Outcome)
@@ -183,9 +241,9 @@ public sealed class GhClient
         }
     }
 
-    private async Task<ProcessResult> RunCheckedAsync(IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken)
+    private async Task<ProcessResult> RunCheckedAsync(IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken, string? standardInput = null)
     {
-        ProcessResult result = await InvokeAsync(arguments, timeout, cancellationToken).ConfigureAwait(false);
+        ProcessResult result = await InvokeAsync(arguments, standardInput, timeout, cancellationToken).ConfigureAwait(false);
         if (result.ExitCode != 0)
         {
             string subcommand = GhArgumentPolicy.Subcommand(arguments);

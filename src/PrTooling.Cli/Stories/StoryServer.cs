@@ -5,11 +5,13 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using PrTooling.Cli.Authoring;
+using PrTooling.Cli.Comments;
 using PrTooling.Cli.Files;
 using PrTooling.Core.Intervals;
 using PrTooling.Core.Json;
 using PrTooling.Core.Model;
 using PrTooling.GitHub;
+using PrTooling.GitHub.Processes;
 using PrTooling.Store;
 
 namespace PrTooling.Cli.Stories;
@@ -45,6 +47,7 @@ internal sealed partial class StoryServer : IDisposable
     private const string FramePolicy = "; frame-ancestors 'none'";
     private const string CookieName = "prtool";
     private const int MaxBodyBytes = 8192;
+    private const int MaxCommentBodyBytes = (4 * 65536) + 8192;
     private const long MaxAssetBytes = 16L * 1024 * 1024;
     private const string Json = "application/json; charset=utf-8";
     private const string Text = "text/plain; charset=utf-8";
@@ -65,12 +68,13 @@ internal sealed partial class StoryServer : IDisposable
     private readonly string _rawRoot;
     private readonly string _webRoot;
     private readonly ReviewProgressStore _progress;
+    private readonly CommentsService _comments;
     private readonly byte[] _token;
     private readonly HttpListener _listener = new();
     private CancellationTokenSource? _stop;
     private Task? _loop;
 
-    public StoryServer(CliHost host, string storiesRoot, string rawRoot, string reviewsRoot, string webRoot, int port)
+    public StoryServer(CliHost host, string storiesRoot, string rawRoot, string reviewsRoot, string webRoot, int port, Func<GhClient>? ghFactory = null)
     {
         _host = host;
         _storiesRoot = storiesRoot;
@@ -78,6 +82,10 @@ internal sealed partial class StoryServer : IDisposable
         _webRoot = webRoot;
         _reviewsRoot = reviewsRoot;
         _progress = new ReviewProgressStore(reviewsRoot);
+        _comments = new CommentsService(host, _progress, ghFactory ?? (() => new GhClient(
+            host.ProcessRunner,
+            new GhOptions(ExecutableResolver.Resolve("gh", Environment.GetEnvironmentVariable("PATH"))) { Timeout = TimeSpan.FromSeconds(45) },
+            new InterimStderrRedactor())));
         Port = port == 0 ? FreePort() : port;
         _token = RandomNumberGenerator.GetBytes(32);
         _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
@@ -171,8 +179,10 @@ internal sealed partial class StoryServer : IDisposable
         Match rangesRoute = ApiRangesPath().Match(path);
         Match removeRoute = ApiPrRemovePath().Match(path);
         Match bookmarksRoute = ApiBookmarksPath().Match(path);
+        Match commentsRoute = ApiCommentsPath().Match(path);
         bool isPost = request.HttpMethod == "POST";
-        if (!(request.HttpMethod is "GET" or "HEAD") && !(isPost && (reviewRoute.Success || rangesRoute.Success || removeRoute.Success || bookmarksRoute.Success)))
+        bool commentsPost = commentsRoute.Success && commentsRoute.Groups["sub"].Success;
+        if (!(request.HttpMethod is "GET" or "HEAD") && !(isPost && (reviewRoute.Success || rangesRoute.Success || removeRoute.Success || bookmarksRoute.Success || commentsPost)))
         {
             context.Response.AddHeader("Allow", "GET, HEAD");
             Respond(context, 405, Text, "method not allowed");
@@ -206,7 +216,11 @@ internal sealed partial class StoryServer : IDisposable
         bool head = request.HttpMethod == "HEAD";
         if (isPost)
         {
-            if (bookmarksRoute.Success)
+            if (commentsPost)
+            {
+                HandleCommentsPost(context, commentsRoute);
+            }
+            else if (bookmarksRoute.Success)
             {
                 HandleBookmarks(context, bookmarksRoute);
             }
@@ -229,6 +243,12 @@ internal sealed partial class StoryServer : IDisposable
         if (path == "/api/stories")
         {
             Respond(context, 200, Json, StoriesJson(), head);
+            return;
+        }
+
+        if (commentsRoute.Success && !commentsPost)
+        {
+            HandleCommentsGet(context, commentsRoute, head);
             return;
         }
 
@@ -786,6 +806,71 @@ internal sealed partial class StoryServer : IDisposable
     }
 
     /// <summary>
+    /// GET /api/comments/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;[?refresh=1]: the cached GitHub comments (never gh unless <c>refresh=1</c>, and then at most once per interval and pull request).
+    /// 404 not-found for a pull request that is not fetched; 502 github-error, 503 gh-unavailable. See docs/design/github-comments.md.
+    /// </summary>
+    private void HandleCommentsGet(HttpListenerContext context, Match match, bool head)
+    {
+        string owner = match.Groups["o"].Value;
+        string repo = match.Groups["r"].Value;
+        string number = match.Groups["n"].Value;
+        string snapshot = Path.Combine(_rawRoot, owner, repo, number);
+        if (!IsRealDirectory(snapshot, _rawRoot))
+        {
+            Respond(context, 404, Json, FileStatus("not-found"), head);
+            return;
+        }
+
+        bool refresh = !head && context.Request.QueryString["refresh"] == "1";
+        CommentsResult result = _comments.Get(owner, repo, number, refresh, () => IsRealDirectory(snapshot, _rawRoot));
+        Respond(context, result.Status, Json, result.Json, head);
+    }
+
+    /// <summary>
+    /// POST /api/comments/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;/preview <c>{op,...}</c> answers <c>{nonce,target,summary,bodyHtmlSafe?,expires}</c>; POST .../op <c>{nonce,op,...}</c> performs it once.
+    /// The body limit is larger than for other POSTs (a comment body is up to 65536 characters).
+    /// </summary>
+    private void HandleCommentsPost(HttpListenerContext context, Match match)
+    {
+        if (!TryReadPostBody(context, MaxCommentBodyBytes, out string body))
+        {
+            return;
+        }
+
+        JsonObject? request = null;
+        try
+        {
+            request = JsonNode.Parse(body, documentOptions: new System.Text.Json.JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject;
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or ArgumentException)
+        {
+            request = null;
+        }
+
+        string owner = match.Groups["o"].Value;
+        string repo = match.Groups["r"].Value;
+        string number = match.Groups["n"].Value;
+        string snapshot = Path.Combine(_rawRoot, owner, repo, number);
+        if (request is null || number.TrimStart('0').Length == 0)
+        {
+            Respond(context, 400, Json, StoryApi.ErrorJson("bad-request"));
+            return;
+        }
+
+        if (!IsRealDirectory(snapshot, _rawRoot))
+        {
+            Respond(context, 404, Json, FileStatus("not-found"));
+            return;
+        }
+
+        bool present() => IsRealDirectory(snapshot, _rawRoot);
+        CommentsResult result = match.Groups["sub"].Value == "/preview"
+            ? _comments.Preview(owner, repo, number, request, present)
+            : _comments.Execute(owner, repo, number, request, present);
+        Respond(context, result.Status, Json, result.Json);
+    }
+
+    /// <summary>
     /// POST /api/bookmarks/&lt;o&gt;/&lt;r&gt;/&lt;n&gt;: <c>{"op":"add","bookmark":{path,side,repo?,sha?,from,to,label,note?,story?}}</c> answers <c>{bookmark,total}</c>;
     /// <c>{"op":"update","id","label"?,"note"?}</c> answers <c>{bookmark}</c> (a null note clears it); <c>{"op":"remove","id"}</c> answers <c>{removed:true,total}</c>.
     /// A bookmark is a line range of a file that resolves as in <c>GET /api/file</c> (touched or cached), so it cannot point at nothing; <c>to</c> is clamped to the last
@@ -1302,6 +1387,9 @@ internal sealed partial class StoryServer : IDisposable
 
     [GeneratedRegex(@"^/api/story/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})/(?<f>[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.json)$")]
     private static partial Regex ApiStoryPath();
+
+    [GeneratedRegex(@"^/api/comments/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})(?<sub>/preview|/op)?$")]
+    private static partial Regex ApiCommentsPath();
 
     [GeneratedRegex(@"^/api/bookmarks/(?<o>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<r>[A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?<n>[0-9]{1,9})$")]
     private static partial Regex ApiBookmarksPath();

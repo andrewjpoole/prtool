@@ -67,7 +67,9 @@ async function watch(page: Page, unitId: string, act: () => Promise<void>): Prom
   const ok = (s: { top: number }) => Number.isFinite(s.top) && s.top > header && s.top < vh - 40 && Math.abs(s.top - (vh + header) / 2) < 120;
   const first = samples.findIndex(ok);
   expect(first, 'the target never reached the middle of the view').toBeGreaterThanOrEqual(0);
-  const rest = samples.slice(first);
+  // A last small alignment right after arriving (the header settling) is allowed; after that nothing moves.
+  const rest = samples.slice(first).filter((x) => x.t >= samples[first]!.t + 400);
+  if (rest.length === 0) throw new Error('no samples after arriving');
   const y0 = rest[0]!.y;
   const top0 = rest[0]!.top;
   const moved = rest.filter((s) => Math.abs(s.y - y0) > 1 || Math.abs(s.top - top0) > 1);

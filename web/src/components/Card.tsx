@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useContext } from 'react';
 import { formatRange } from '../lib/diff';
 import { CLASS_ORDER, changeRank, shownPath } from '../lib/model';
 import type { Change, Unit } from '../lib/types';
@@ -6,6 +6,8 @@ import { useActions } from './context';
 import { DiffView } from './DiffView';
 import { InlineFile } from './InlineFile';
 import { WholeToggle } from './Expand';
+import { OutdatedGroup } from './Comments';
+import { ExpandContext } from './context';
 import { FileBadge } from './Markers';
 import { Markdown } from './Markdown';
 import { MarkButton } from './MarkButton';
@@ -33,6 +35,9 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
   const cls = CLASS_ORDER[rank] ?? 'significant';
   const isHunk = unit.unit === 'hunk';
   const shown = shownPath(unit);
+  const ex = useContext(ExpandContext);
+  // Outdated conversations of a file are listed once, in its first change.
+  const firstOfFile = !ex || ex.units.find((u) => u.unit === 'hunk' && (u.newPath ?? u.path) === (unit.newPath ?? unit.path))?.id === unit.id;
   const selection = change.selection && change.selection.length > 0 ? change.selection : null;
 
   return (
@@ -90,6 +95,7 @@ export const Card = memo(function Card({ cardKey, change, unit, reviewed, expand
               Part of this hunk: {selection.map((r) => `${r.side} ${r.startLine}-${r.endLine}`).join(', ')}
             </p>
           )}
+          {firstOfFile && isHunk && <OutdatedGroup paths={[unit.newPath ?? unit.path, unit.oldPath]} />}
           <DiffView unit={unit} scope={`card:${cardKey}`} />
           <InlineFile unitId={unit.id} />
         </div>

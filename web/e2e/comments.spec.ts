@@ -1,0 +1,240 @@
+import type { Locator, Page, Route } from '@playwright/test';
+import { expect, test } from './fixtures';
+
+// GitHub comments in the viewer. Every /api/comments route is stubbed: this harness has no gh and must never post.
+test.use({ tolerateResourceErrors: true });
+
+const STORY = '/s/example-org/example-repo/42/story.json';
+const BASE = '**/api/comments/example-org/example-repo/42';
+
+interface Unit {
+  id: string;
+  path: string;
+  unit: string;
+  kind: string;
+  new: { start: number; count: number } | null;
+}
+
+const comment = (id: string, over: Record<string, unknown> = {}) => ({ id, databaseId: 1, author: 'reviewer', body: 'Looks fine', createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z', canUpdate: false, canDelete: false, pending: false, reactions: [], ...over });
+const thread = (id: string, path: string, line: number, over: Record<string, unknown> = {}) => ({ id, resolved: false, outdated: false, path, side: 'RIGHT', line, startLine: null, startSide: null, originalLine: line, canResolve: true, canUnresolve: false, comments: [comment(`${id}-c1`)], ...over });
+
+interface Stub {
+  doc: Record<string, unknown>;
+  previews: Record<string, unknown>[];
+  ops: Record<string, unknown>[];
+  gets: string[];
+  failOp: { status: number; error: string; message?: string } | null;
+  onOp: (body: Record<string, unknown>, doc: Record<string, unknown>) => void;
+}
+
+async function stub(page: Page, threads: unknown[], extra: Record<string, unknown> = {}): Promise<Stub> {
+  const s: Stub = {
+    doc: { schemaVersion: '1.0', kind: 'prtool-comments', viewer: { login: 'me' }, fetchedAt: new Date().toISOString(), truncated: false, threads, conversation: [], pendingReview: null, cached: true, refreshed: false, throttled: false, cacheDamaged: false, ...extra },
+    previews: [],
+    ops: [],
+    gets: [],
+    failOp: null,
+    onOp: () => undefined,
+  };
+  await page.route(BASE + '*', async (route: Route) => {
+    s.gets.push(new URL(route.request().url()).search);
+    await route.fulfill({ json: s.doc });
+  });
+  await page.route(`${BASE}/preview`, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    s.previews.push(body);
+    await route.fulfill({ json: { nonce: `n${s.previews.length}`, op: body['op'], target: { repo: 'example-org/example-repo', number: 42, login: 'me' }, summary: `Do ${String(body['op'])}`, expires: '2099-01-01T00:00:00Z' } });
+  });
+  await page.route(`${BASE}/op`, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    s.ops.push(body);
+    if (s.failOp) return route.fulfill({ status: s.failOp.status, json: { error: s.failOp.error, message: s.failOp.message } });
+    s.onOp(body, s.doc);
+    await route.fulfill({ json: { ok: true, op: body['op'], comments: s.doc, refreshError: null } });
+  });
+  return s;
+}
+
+async function hunk(page: Page): Promise<{ u: Unit; line: number }> {
+  const res = await page.request.get('/api/story/example-org/example-repo/42/story.json');
+  const u = ((await res.json()) as { units: Unit[] }).units.find((x) => x.unit === 'hunk' && x.kind === 'modify' && x.new)!;
+  return { u, line: u.new!.start };
+}
+
+const card = (page: Page, u: Unit): Locator => page.locator(`[data-card][data-unit="${u.id}"]`).first();
+const dialog = (page: Page) => page.getByRole('dialog', { name: /^Confirm:/ });
+
+test.describe('reading', () => {
+  test('a thread sits under its line, with a gutter icon; resolved is collapsed; outdated is grouped; suggestions are diffs; markdown is sanitised', async ({ app: page }) => {
+    const { u, line } = await hunk(page);
+    const evil = 'See [ok](https://example.com/x) and [bad](javascript:alert(1)) ![pic](https://example.com/p.png)\n\n```suggestion\nreplacement();\n```';
+    await stub(page, [
+      thread('T1', u.path, line, { comments: [comment('c1', { body: evil, reactions: [{ content: 'HEART', count: 2, viewerReacted: true }] })] }),
+      thread('T2', u.path, line + 1, { resolved: true, comments: [comment('c2', { body: 'Resolved one' })] }),
+      thread('T3', u.path, 999, { outdated: true, line: null, originalLine: 5, comments: [comment('c3', { body: 'Old news' })] }),
+    ]);
+    await page.goto(STORY);
+    const c = card(page, u);
+    const t1 = c.locator('[data-thread="T1"]');
+    await expect(t1).toBeVisible();
+    await expect(t1.getByRole('link', { name: 'ok' })).toHaveAttribute('href', 'https://example.com/x');
+    await expect(t1.locator('a[href^="javascript"]')).toHaveCount(0);
+    await expect(t1.locator('img')).toHaveCount(0);
+    await expect(t1.locator('.cm-suggestion .l-add')).toContainText('replacement();');
+    await expect(t1.getByRole('button', { name: /heart, 2, you reacted/ })).toBeVisible();
+    // The line before the thread carries the icon with a name.
+    await expect(c.getByRole('button', { name: /^Conversation: reviewer/ }).first()).toBeVisible();
+    // Resolved: collapsed to one line, opens on demand.
+    await expect(c.locator('[data-thread="T2"]')).toHaveCount(0);
+    await c.getByRole('button', { name: /Resolved.*Show conversation/ }).click();
+    await expect(c.locator('[data-thread="T2"]')).toBeVisible();
+    // Outdated: in its own group.
+    await expect(c.locator('[data-thread="T3"]')).toBeHidden();
+    await c.getByText('Outdated conversations (1)').click();
+    await expect(c.locator('[data-thread="T3"]')).toBeVisible();
+    // The toggle hides conversations and icons.
+    await page.getByRole('button', { name: 'Comments', exact: true }).click();
+    await expect(c.locator('[data-thread="T1"]')).toHaveCount(0);
+    await expect(c.locator('.cm-glyph')).toHaveCount(0);
+  });
+
+  test('refresh asks gh once, shows how old the data is; opening the page asks only for the cache', async ({ app: page }) => {
+    const { u } = await hunk(page);
+    const s = await stub(page, []);
+    await page.goto(STORY);
+    await expect(card(page, u).locator('pre.diff')).toBeVisible();
+    expect(s.gets.every((q) => q === '')).toBe(true);
+    await page.getByRole('button', { name: 'Refresh comments from GitHub' }).click();
+    await expect.poll(() => s.gets.filter((q) => q === '?refresh=1').length).toBe(1);
+    await expect(page.getByText(/updated (just now|\d+s ago)/)).toBeVisible();
+  });
+});
+
+test.describe('writing: preview, confirm, post', () => {
+  test('a line comment: "+" opens the composer; nothing shows until confirmed; the confirm names repo, PR, login and the exact text', async ({ app: page }) => {
+    const { u, line } = await hunk(page);
+    const s = await stub(page, []);
+    s.onOp = (body, doc) => {
+      (doc['threads'] as unknown[]).push(thread('NEW', u.path, line, { comments: [comment('cn', { author: 'me', body: String(body['body']), canUpdate: true, canDelete: true })] }));
+    };
+    await page.goto(STORY);
+    const c = card(page, u);
+    const row = c.locator('.l', { has: page.locator(`.gut-btn[data-n="${line}"][data-side="head"]`) }).first();
+    await row.hover();
+    await row.getByRole('button', { name: new RegExp(`Add a comment on line ${line}`) }).click();
+    const composer = c.getByRole('group', { name: /New comment on/ });
+    await expect(composer).toBeVisible();
+    // Suggestion button inserts a block prefilled with the line.
+    await composer.getByRole('button', { name: /Insert a suggestion/ }).click();
+    await expect(composer.getByRole('textbox')).toHaveValue(/^```suggestion\n.+\n```$/s);
+    await composer.getByRole('textbox').fill('Please **check** this');
+    await composer.getByRole('tab', { name: 'Preview' }).click();
+    await expect(composer.locator('.cm-preview strong')).toHaveText('check');
+    await composer.getByRole('tab', { name: 'Write' }).click();
+    await composer.getByRole('button', { name: 'Add single comment' }).click();
+    const d = dialog(page);
+    await expect(d).toContainText('example-org/example-repo');
+    await expect(d).toContainText('#42');
+    await expect(d).toContainText('me');
+    await expect(d.locator('pre')).toHaveText('Please **check** this');
+    // Nothing is shown as posted yet, and nothing was sent.
+    expect(s.ops).toHaveLength(0);
+    await expect(c.locator('[data-thread="NEW"]')).toHaveCount(0);
+    // Cancel keeps the text.
+    await d.getByRole('button', { name: 'Cancel' }).click();
+    await expect(composer.getByRole('textbox')).toHaveValue('Please **check** this');
+    await composer.getByRole('button', { name: 'Add single comment' }).click();
+    await dialog(page).getByRole('button', { name: /Confirm and post/ }).click();
+    await expect(c.locator('[data-thread="NEW"]')).toBeVisible();
+    expect(s.ops).toHaveLength(1);
+    expect(s.ops[0]).toMatchObject({ op: 'comment-line', path: u.path, side: 'RIGHT', line, body: 'Please **check** this', nonce: 'n2' });
+    expect(s.ops[0]!['pending']).toBeUndefined();
+  });
+
+  test('a failed write shows the error and nothing as posted; the text is kept', async ({ app: page }) => {
+    const { u, line } = await hunk(page);
+    const s = await stub(page, []);
+    s.failOp = { status: 502, error: 'github-error', message: 'Unprocessable: line not in diff' };
+    await page.goto(STORY);
+    const c = card(page, u);
+    const row = c.locator('.l', { has: page.locator(`.gut-btn[data-n="${line}"][data-side="head"]`) }).first();
+    await row.hover();
+    await row.getByRole('button', { name: /Add a comment on line/ }).click();
+    const composer = c.getByRole('group', { name: /New comment on/ });
+    await composer.getByRole('textbox').fill('Will fail');
+    await composer.getByRole('button', { name: 'Add single comment' }).click();
+    await dialog(page).getByRole('button', { name: /Confirm and post/ }).click();
+    await expect(dialog(page).getByRole('alert')).toContainText('Unprocessable: line not in diff');
+    await expect(dialog(page).getByRole('alert')).toContainText('Nothing was posted');
+    await dialog(page).getByRole('button', { name: 'Close' }).click();
+    await expect(c.locator('[data-thread]')).toHaveCount(0);
+    await expect(composer.getByRole('textbox')).toHaveValue('Will fail');
+  });
+
+  test('edit and delete only on your own comments; delete asks; reply and resolve go through the confirm step', async ({ app: page }) => {
+    const { u, line } = await hunk(page);
+    const s = await stub(page, [
+      thread('T1', u.path, line, { comments: [comment('mine', { author: 'me', body: 'My words', canUpdate: true, canDelete: true }), comment('theirs', { body: 'Their words' })] }),
+    ]);
+    await page.goto(STORY);
+    const t = card(page, u).locator('[data-thread="T1"]');
+    await expect(t.locator('[data-comment="theirs"]').getByRole('button', { name: 'Comment actions' })).toHaveCount(0);
+    const mine = t.locator('[data-comment="mine"]');
+    await mine.getByRole('button', { name: 'Comment actions' }).click();
+    await mine.getByRole('menuitem', { name: 'Edit' }).click();
+    await mine.getByRole('textbox').fill('Edited words');
+    await mine.getByRole('button', { name: 'Update comment' }).click();
+    await dialog(page).getByRole('button', { name: /Confirm and post/ }).click();
+    await expect.poll(() => s.ops.length).toBe(1);
+    expect(s.ops[0]).toMatchObject({ op: 'edit', commentId: 'mine', body: 'Edited words' });
+    // Delete: the dialog shows what goes, and Cancel does nothing.
+    await mine.getByRole('button', { name: 'Comment actions' }).click();
+    await mine.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(dialog(page)).toContainText('Delete comment');
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    expect(s.ops).toHaveLength(1);
+    // Reply.
+    await t.getByRole('button', { name: 'Reply…' }).click();
+    await t.getByRole('textbox', { name: 'Reply' }).fill('Thanks');
+    await t.getByRole('button', { name: 'Reply', exact: true }).click();
+    await dialog(page).getByRole('button', { name: /Confirm and post/ }).click();
+    await expect.poll(() => s.ops.length).toBe(2);
+    expect(s.ops[1]).toMatchObject({ op: 'reply', threadId: 'T1', body: 'Thanks' });
+    // Resolve.
+    await t.getByRole('button', { name: 'Resolve conversation' }).click();
+    await dialog(page).getByRole('button', { name: /Confirm and post/ }).click();
+    await expect.poll(() => s.ops.length).toBe(3);
+    expect(s.ops[2]).toMatchObject({ op: 'resolve', threadId: 'T1' });
+  });
+
+  test('pending review: the bar counts pending comments; Submit review asks for the type and goes through confirm', async ({ app: page }) => {
+    const { u, line } = await hunk(page);
+    const s = await stub(page, [thread('P1', u.path, line, { comments: [comment('pc', { author: 'me', pending: true, body: 'Draft', canUpdate: true, canDelete: true })] })], {
+      pendingReview: { id: 'PRR_1', comments: [{ id: 'pc', threadId: 'P1', path: u.path, side: 'RIGHT', line, startLine: null, body: 'Draft' }] },
+    });
+    await page.goto(STORY);
+    await expect(card(page, u).locator('[data-comment="pc"] .cm-pending')).toHaveText('Pending');
+    const review = page.getByRole('button', { name: /^Review \(1 pending\)/ });
+    await review.click();
+    const d = page.getByRole('dialog', { name: 'Finish your review' });
+    await expect(d).toContainText('1 pending comment');
+    await d.getByRole('radio', { name: /Request changes/ }).check();
+    await d.getByRole('textbox').fill('Please fix');
+    await d.getByRole('button', { name: 'Submit review' }).click();
+    await dialog(page).getByRole('button', { name: /Confirm and post/ }).click();
+    await expect.poll(() => s.ops.length).toBe(1);
+    expect(s.ops[0]).toMatchObject({ op: 'review-submit', event: 'REQUEST_CHANGES', body: 'Please fix' });
+  });
+
+  test('the PR conversation lists comments above the files and has its own composer', async ({ app: page }) => {
+    const s = await stub(page, [], { conversation: [comment('v1', { body: 'Overall good' })] });
+    await page.goto(STORY);
+    const conv = page.locator('.cm-conversation');
+    await expect(conv).toContainText('Overall good');
+    await conv.getByRole('textbox', { name: 'Comment on the pull request' }).fill('Merge when green');
+    await conv.getByRole('button', { name: 'Comment', exact: true }).click();
+    await dialog(page).getByRole('button', { name: /Confirm and post/ }).click();
+    await expect.poll(() => s.ops.length).toBe(1);
+    expect(s.ops[0]).toMatchObject({ op: 'conversation-add', body: 'Merge when green' });
+  });
+});
