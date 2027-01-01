@@ -171,6 +171,12 @@ export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, on
     const textOf = (s: 'LEFT' | 'RIGHT', n: number) => (s === gh ? texts.get(n) : undefined);
     return (n: number): LineAnchor => ({ paths: foreign ? [] : [rangeFile.path], rightPath: gh === 'RIGHT' ? rangeFile.path : null, leftPath: gh === 'LEFT' ? rangeFile.path : null, right: gh === 'RIGHT' ? n : null, left: gh === 'LEFT' ? n : null, textOf });
   }, [cm, info, data, rangeFile]);
+  // Threads of the PR's own file, under the rendered blocks they belong to.
+  const mdComments = useMemo(() => {
+    if (!cm || !info || !rangeFile) return undefined;
+    const foreign = !!rangeFile.repo && rangeFile.repo.toLowerCase() !== `${info.storyRef.owner}/${info.storyRef.repo}`.toLowerCase();
+    return foreign ? undefined : { paths: [rangeFile.path], side: rangeFile.side === 'head' ? ('RIGHT' as const) : ('LEFT' as const) };
+  }, [cm, info, rangeFile]);
   const unavailable = banner?.unavailable;
   useEffect(() => {
     if (failed) unavailable?.();
@@ -232,7 +238,7 @@ export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, on
     return (
       <div className="snippet">
         <MdBar diff={false} />
-        <MdDoc text={text} />
+        <MdDoc text={text} firstLine={f.lines[0]?.n ?? 1} comments={mdComments} />
       </div>
     );
   }

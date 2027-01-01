@@ -204,11 +204,25 @@ export interface DiffStats {
   ws: number;
 }
 
-/** Builds the rendered change view for an old and a new markdown text. */
-export function buildDiff(oldText: string, newText: string, layout: Layout): { root: HTMLElement; stats: DiffStats } {
+/** The lines of a rendered row in the text it was built from: 1-based, inclusive; null where the row has no such side. */
+export interface RowSpan {
+  old: [number, number] | null;
+  new: [number, number] | null;
+}
+
+const spanOf = (b: Block | undefined): [number, number] | null => (b ? [b.from + 1, b.to + 1] : null);
+
+/** The spans of the rows of a rendered change, without building any DOM. */
+export function diffSpans(oldText: string, newText: string): RowSpan[] {
+  return alignBlocks(parseBlocks(oldText), parseBlocks(newText)).map((r) => ({ old: spanOf(r.old), new: spanOf(r.new) }));
+}
+
+/** Builds the rendered change view for an old and a new markdown text. Each row is followed by an empty `.md-slot` (threads of comments are mounted there). */
+export function buildDiff(oldText: string, newText: string, layout: Layout): { root: HTMLElement; stats: DiffStats; spans: RowSpan[] } {
   const rows = alignBlocks(parseBlocks(oldText), parseBlocks(newText));
   const root = el('div', `md-diff md-${layout}`);
   const stats: DiffStats = { added: 0, removed: 0, changed: 0, ws: 0 };
+  const spans: RowSpan[] = [];
   if (layout === 'side') {
     const head = el('div', 'md-row md-heads');
     head.append(el('div', 'md-cell md-head', 'Before'), el('div', 'md-cell md-head', 'After'));
@@ -242,19 +256,27 @@ export function buildDiff(oldText: string, newText: string, layout: Layout): { r
       };
       row.append(side('md-old', b.old, !!r.old, b.status === 'added' ? 'same' : b.status), side('md-new', b.new, !!r.new, b.status === 'removed' ? 'same' : b.status));
     }
-    root.append(row);
+    root.append(row, el('div', 'md-slot'));
+    spans.push({ old: spanOf(r.old), new: spanOf(r.new) });
   }
   if (rows.length === 0) root.append(el('p', 'muted', 'This markdown file is empty.'));
-  return { root, stats };
+  return { root, stats, spans };
 }
 
-/** A whole document, rendered (no changes). */
+/** The line span (1-based, inclusive) of each block of a document, in the order `buildDoc` builds them. */
+export function docSpans(text: string): [number, number][] {
+  return parseBlocks(text).map((b) => [b.from + 1, b.to + 1]);
+}
+
+/** A whole document, rendered (no changes). Each block is in its own `.md-blk`, followed by an empty `.md-slot` for comment threads. */
 export function buildDoc(text: string): HTMLElement {
   const root = el('div', 'md-doc');
   const blocks = parseBlocks(text);
   for (const b of blocks) {
-    if (b.table) root.append(tableDom(allRows(b.table, 'added').map((r) => ({ ...r, status: 'same' as const, old: r.new, cells: r.cells.map(() => 'same' as const) })), 'new'));
-    else root.append(...toNodes(b.html));
+    const w = el('div', 'md-blk');
+    if (b.table) w.append(tableDom(allRows(b.table, 'added').map((r) => ({ ...r, status: 'same' as const, old: r.new, cells: r.cells.map(() => 'same' as const) })), 'new'));
+    else w.append(...toNodes(b.html));
+    root.append(w, el('div', 'md-slot'));
   }
   if (blocks.length === 0) root.append(el('p', 'muted', 'This markdown file is empty.'));
   return root;

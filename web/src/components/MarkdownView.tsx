@@ -1,5 +1,9 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { buildDiff, buildDoc, isMarkdownPath, MAX_RENDER_BYTES, MAX_RENDER_LINES, type DiffStats, type Layout } from '../lib/md/build';
+import { createPortal } from 'react-dom';
+import { buildDiff, buildDoc, docSpans, isMarkdownPath, MAX_RENDER_BYTES, MAX_RENDER_LINES, type DiffStats, type Layout, type RowSpan } from '../lib/md/build';
+import { threadsAt, threadsInFile, type Thread } from '../lib/comments';
+import { assignThreads, shiftSpans } from '../lib/mdComments';
+import { ThreadCard, useComments } from './Comments';
 import { highlightFences } from '../lib/md/fences';
 import { parseHunk } from '../lib/hunk';
 import { KEY_MD_LAYOUT, KEY_MD_VIEW, parseMdLayout, parseMdView, readPref, writePref, type MdLayout, type MdView } from '../lib/prefs';
@@ -61,15 +65,15 @@ export function MdBar({ diff, note, stats }: { diff: boolean; note?: ReactNode; 
           {stats.added} added, {stats.removed} removed, {stats.changed} changed{stats.ws > 0 ? `, ${stats.ws} whitespace only` : ''}
         </span>
       )}
-      {p.view === 'rendered' && diff && <span className="md-hint muted">Switch to Raw to mark lines. Mark reviewed applies to the whole hunk.</span>}
-      {p.view === 'rendered' && !diff && <span className="md-hint muted">Switch to Raw to select and mark lines.</span>}
+      {p.view === 'rendered' && diff && <span className="md-hint muted">Switch to Raw to mark or comment on specific lines. Mark reviewed applies to the whole hunk.</span>}
+      {p.view === 'rendered' && !diff && <span className="md-hint muted">Switch to Raw to select, mark and comment on specific lines.</span>}
       {note && <span className="md-hint muted">{note}</span>}
     </div>
   );
 }
 
 /** Mounts a built DOM tree, then colours its code fences. */
-function Mount({ build, deps, className }: { build: () => { root: HTMLElement; stats?: DiffStats }; deps: unknown[]; className: string }) {
+function Mount({ build, deps, className, onRoot }: { build: () => { root: HTMLElement; stats?: DiffStats }; deps: unknown[]; className: string; onRoot?: (root: HTMLElement | null) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const host = ref.current;
@@ -77,31 +81,101 @@ function Mount({ build, deps, className }: { build: () => { root: HTMLElement; s
     let live = true;
     const { root } = build();
     host.replaceChildren(root);
+    onRoot?.(root);
     highlightFences(root, () => live);
     return () => {
       live = false;
+      onRoot?.(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return <div ref={ref} className={className} />;
 }
 
-/** A whole markdown file, rendered. */
-export function MdDoc({ text }: { text: string }) {
-  return <Mount className="md-rendered" build={() => ({ root: buildDoc(text) })} deps={[text]} />;
+/* ---------- comment threads in the rendered view: portals into the empty `.md-slot` after each block ---------- */
+
+function MdThreads({ root, rows, threads }: { root: HTMLElement | null; rows: readonly RowSpan[]; threads: readonly Thread[] }) {
+  const api = useComments();
+  const placed = useMemo(() => assignThreads(rows, threads), [rows, threads]);
+  const slots = useMemo(() => (root ? Array.from(root.querySelectorAll<HTMLElement>('.md-slot')) : []), [root]);
+  if (!api || !api.show || !root) return null;
+  return (
+    <>
+      {[...placed.byRow].map(([i, list]) => {
+        const slot = slots[i];
+        return slot
+          ? createPortal(
+              <div className="md-threads">
+                {list.map((t) => (
+                  <ThreadCard key={t.id} t={t} />
+                ))}
+              </div>,
+              slot,
+              `slot-${i}`,
+            )
+          : null;
+      })}
+      {placed.unmapped.length > 0 && (
+        <details className="cm-outdated md-unmapped" open>
+          <summary>Comments not shown inline ({placed.unmapped.length})</summary>
+          {placed.unmapped.map((t) => (
+            <ThreadCard key={t.id} t={t} />
+          ))}
+        </details>
+      )}
+    </>
+  );
 }
 
-export function MdDiff({ oldText, newText, layout, onStats }: { oldText: string; newText: string; layout: Layout; onStats?: (s: DiffStats) => void }) {
+/** A whole markdown file, rendered. `comments` names the file's path and side so its threads can be shown under their blocks; `firstLine` is the file line of the text's first line. */
+export function MdDoc({ text, comments, firstLine = 1 }: { text: string; comments?: { paths: readonly string[]; side: 'LEFT' | 'RIGHT' } | undefined; firstLine?: number }) {
+  const api = useComments();
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  const rows = useMemo<RowSpan[]>(() => {
+    const spans = docSpans(text).map((s): [number, number] => [s[0] + firstLine - 1, s[1] + firstLine - 1]);
+    return spans.map((s) => (comments?.side === 'LEFT' ? { old: s, new: null } : { old: null, new: s }));
+  }, [text, firstLine, comments?.side]);
+  const threads = useMemo(() => (api && comments ? threadsInFile(api.index, comments.paths, comments.side) : []), [api, comments]);
   return (
-    <Mount
-      className="md-rendered"
-      build={() => {
-        const r = buildDiff(oldText, newText, layout);
-        onStats?.(r.stats);
-        return r;
-      }}
-      deps={[oldText, newText, layout]}
-    />
+    <>
+      <Mount className="md-rendered" build={() => ({ root: buildDoc(text) })} deps={[text]} onRoot={setRoot} />
+      {comments && <MdThreads root={root} rows={rows} threads={threads} />}
+    </>
+  );
+}
+
+export function MdDiff({ oldText, newText, layout, onStats, unit }: { oldText: string; newText: string; layout: Layout; onStats?: (s: DiffStats) => void; unit?: Unit }) {
+  const api = useComments();
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  const spans = useRef<RowSpan[]>([]);
+  const [rows, setRows] = useState<RowSpan[]>([]);
+  const paths = useMemo(() => (unit ? [unit.newPath ?? unit.path, unit.oldPath].filter((x): x is string => !!x) : []), [unit]);
+  // Threads on lines of this hunk, either side.
+  const threads = useMemo(() => {
+    if (!api || !unit) return [];
+    const out = new Set<Thread>();
+    for (let n = unit.new?.start ?? 0; unit.new && n < unit.new.start + unit.new.count; n++) for (const t of threadsAt(api.index, paths, 'RIGHT', n)) out.add(t);
+    for (let n = unit.old?.start ?? 0; unit.old && n < unit.old.start + unit.old.count; n++) for (const t of threadsAt(api.index, paths, 'LEFT', n)) out.add(t);
+    return [...out];
+  }, [api, unit, paths]);
+  return (
+    <>
+      <Mount
+        className="md-rendered"
+        build={() => {
+          const r = buildDiff(oldText, newText, layout);
+          onStats?.(r.stats);
+          spans.current = r.spans;
+          return r;
+        }}
+        deps={[oldText, newText, layout]}
+        onRoot={(r) => {
+          setRoot(r);
+          setRows(r && unit ? shiftSpans(spans.current, unit.old?.start ?? null, unit.new?.start ?? null) : []);
+        }}
+      />
+      {unit && <MdThreads root={root} rows={rows} threads={threads} />}
+    </>
   );
 }
 
@@ -136,7 +210,7 @@ export function MdHunk({ unit, raw }: { unit: Unit; raw: ReactNode }) {
   return (
     <>
       <MdBar diff stats={stats} />
-      <MdDiff oldText={oldText} newText={newText} layout={p.layout} onStats={setStats} />
+      <MdDiff oldText={oldText} newText={newText} layout={p.layout} onStats={setStats} unit={unit} />
     </>
   );
 }

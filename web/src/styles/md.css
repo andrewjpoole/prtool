@@ -411,3 +411,16 @@
 .md-table tr.md-changed {
   box-shadow: none;
 }
+
+/* Comment threads under a rendered block (mounted into the empty slot after it). */
+.md-slot:empty {
+  display: none;
+}
+
+.md-slot .md-threads {
+  margin: 4px 0 10px 22px;
+}
+
+.md-unmapped {
+  margin-top: 10px;
+}

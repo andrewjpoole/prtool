@@ -181,6 +181,15 @@ export function threadsAt(index: ThreadIndex, paths: readonly (string | null | u
   return out;
 }
 
+/** Current (not outdated) threads of a file on one side. */
+export function threadsInFile(index: ThreadIndex, paths: readonly (string | null | undefined)[], s: 'LEFT' | 'RIGHT'): Thread[] {
+  const out = new Set<Thread>();
+  for (const p of new Set(paths.filter((x): x is string => !!x))) {
+    for (const [k, list] of index.at) if (k.startsWith(`${p}|${s}|`)) for (const t of list) out.add(t);
+  }
+  return [...out];
+}
+
 /** Outdated threads of a file, wherever it is shown. */
 export const outdatedFor = (index: ThreadIndex, paths: readonly (string | null | undefined)[]): readonly Thread[] => [...new Set(paths.filter((x): x is string => !!x))].flatMap((p) => index.outdated.get(p) ?? []);
 

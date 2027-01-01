@@ -142,7 +142,7 @@ test.describe('rendered markdown', () => {
   test('Mark reviewed still works per hunk in Rendered, and Raw says how to mark lines', async ({ app: page }) => {
     await open(page);
     const g = guide(page);
-    await expect(g.locator('.md-hint').first()).toContainText('Switch to Raw to mark lines');
+    await expect(g.locator('.md-hint').first()).toContainText('Switch to Raw to mark or comment on specific lines');
     await expect(g.locator('.gut-btn')).toHaveCount(0);
     await g.getByRole('button', { name: 'Raw' }).first().click();
     await expect(g.locator('.gut-btn').first()).toBeVisible();
