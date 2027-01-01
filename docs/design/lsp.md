@@ -1,6 +1,6 @@
 # LSP: language-server facts for navigation and classification
 
-Status: plan, nothing built. Not regulatory guidance: outputs are review aids.
+Status: plan. Slice 0 (spike and async `/api/lsp` dispatch) is done; nothing else is built. Not regulatory guidance: outputs are review aids.
 
 Exp 5 in `docs/PLAN.md` says "Roslyn on the head checkout". This plan generalises that to the Language Server Protocol so one client serves C# and TypeScript/JavaScript first and other languages later.
 
@@ -24,7 +24,7 @@ Non-goals
 - New project `PrTooling.Lsp` (no dependency on Cli or GitHub; depends on Core). Cli wires it. Reason: the JSON-RPC and process code is testable alone, and an architecture test can pin that it never references `System.Net.Http` (no network from the client).
 - `LspClient`: JSON-RPC 2.0 over stdio (Content-Length framing), UTF-8. One reader loop, a pending-request table, per-request timeout and cancellation (`$/cancelRequest`). Requests used: `initialize`, `initialized`, `textDocument/definition`, `references`, `implementation`, `prepareCallHierarchy`, `callHierarchy/incomingCalls`, `outgoingCalls`, `textDocument/documentSymbol`, `hover` (optional), `shutdown`, `exit`. Server-to-client requests (`workspace/configuration`, `client/registerCapability`, `window/workDoneProgress/create`) get minimal answers; anything else gets MethodNotFound.
 - `LspSession` = one server process per (PR, language). Lifecycle: start on first request, state machine Starting (indexing), Ready, Failed, Stopped. Idle timeout 10 minutes, then `shutdown`/`exit`, kill after 5 s. All sessions stop when `prtool serve` exits. `prtool remove` and `purge` stop the session first, then delete the worktree.
-- Concurrency. `prtool serve` handles requests on one thread and `gh` calls already block up to 45 s. LSP must not ride that thread: a cold C# load can take minutes. Slice 0 adds a small dispatch change: `/api/lsp/*` routes are handled asynchronously (the HttpListener loop already awaits; hand the LSP routes to the thread pool, everything else unchanged). The client serialises its own writes; servers handle concurrent requests, but we cap in-flight requests per session at 4 and queue the rest. The viewer shows "indexing" from a status route and polls; it never holds a request open past 30 s.
+- Concurrency. `prtool serve` handles requests on one thread and `gh` calls already block up to 45 s. LSP must not ride that thread: a cold C# load can take minutes. Slice 0 added that dispatch change (done): after the usual Host, Origin and cookie guards, `/api/lsp/*` requests are handed to the thread pool and everything else stays on the request thread. POST guards will apply as for other POSTs when LSP POST routes arrive (the method check still admits only routes it knows). The client serialises its own writes; servers handle concurrent requests, but we cap in-flight requests per session at 4 and queue the rest. The viewer shows "indexing" from a status route and polls; it never holds a request open past 30 s.
 - Secrets and data: the client passes only file URIs under the worktree. No prtool state, story, review or comment data is sent to a server.
 
 ## Servers
@@ -34,9 +34,9 @@ Non-goals
 | C# | Roslyn language server (`Microsoft.CodeAnalysis.LanguageServer`, the server behind the C# Dev Kit) | csharp-ls, OmniSharp | See below |
 | TS/JS | `typescript-language-server` over `typescript` (`tsserver`) | none needed | Standard, stdio, supports call hierarchy and implementation |
 
-C# choice (to be confirmed by the slice 1 spike, measured on the fixture and one large real solution):
-- Roslyn LS: Microsoft-maintained, tracks the current SDK and C# version, supports call hierarchy, implementations and multi-project solutions. Cost: distributed as a NuGet package (per-RID), the protocol surface moves between releases, and it needs a matching .NET runtime.
-- csharp-ls: small, a .NET global tool, simple to pin (`dotnet tool install --version`), built on Roslyn. Good fallback and a good first spike target because it is the easiest to install. Weaker call hierarchy history; verify.
+C# choice (slice 0 spike done, `docs/experiments/lsp-spike.md`; recommendation csharp-ls 0.28.0, to be confirmed):
+- Roslyn LS: Microsoft-maintained, tracks the current SDK and C# version, supports implementations and multi-project solutions. The spike disproved call hierarchy support (none in 5.0.0-1 or 5.4.0-2) and showed a fixed ~500 ms on `references`. Cost: distributed as a NuGet package (per-RID), the protocol surface moves between releases, and it needs a matching .NET runtime.
+- csharp-ls: small, a .NET global tool, simple to pin (`dotnet tool install --version`), built on Roslyn. Good fallback and a good first spike target because it is the easiest to install. Spike: supports call hierarchy, resolved all 21 sites natively including DI, about twice as fast to cold start (3 s against 6 s on this repo). Releases after 0.28.0 need .NET 11, so 0.28.0 is the newest that runs on SDK 10.
 - OmniSharp: in maintenance; do not choose.
 - Decision rule: spike both on the same 20 call sites (Exp 5's sample); pick Roslyn LS unless csharp-ls is within 20% on resolution and 2x faster to cold start. The client sees only LSP, so the choice is a config value.
 
@@ -159,7 +159,7 @@ Owners: Gimli backend, Legolas web, Samwise tests. Each slice is independently s
 
 | # | Slice | Owner | Exit criteria | Measure |
 |---|---|---|---|---|
-| 0 | Spike: Roslyn LS vs csharp-ls vs tsserver on the fixtures and one large real solution; async route dispatch; timing notes | Gimli | Cold start and per-request p50/p95 recorded in `docs/experiments/`; choice made | Exp 5 sample: resolved call sites of 20, at least 90% including DI; cold start under 3 min for the largest sample |
+| 0 (done) | Spike: Roslyn LS vs csharp-ls vs tsserver on the fixtures and one large real solution; async route dispatch; timing notes. Results: `docs/experiments/lsp-spike.md` (recommends csharp-ls 0.28.0, pending confirmation); `GET /api/lsp/status` stub answers off the request thread | Gimli | Cold start and per-request p50/p95 recorded in `docs/experiments/`; choice made | Exp 5 sample: resolved call sites of 20, at least 90% including DI; cold start under 3 min for the largest sample |
 | 1 | `PrTooling.Lsp` client + fake server + env scrub + worktree via new git shapes + `lsp doctor` + safety.md changes | Gimli, Samwise | Fake-server tests green; worktree created and removed by `remove`/`purge`; allowlist tests; safety.md merged | No change in existing test time; zero secrets in child env |
 | 2 | `/api/lsp` status, prepare (two-step), query definition and references, for one language (C#) | Gimli | Routes covered; indexing, failed and partial states honest | Query p95 under 2 s warm |
 | 3 | Viewer: chip, consent dialog, click popover, results panel, jump using `resolveBookmark`, trail and Back | Legolas, Samwise | Back returns to exact prior line 100% on the sample; keyboard path works | Time to follow a flow across 3 files, against manual search (user timing on 3 flows); Exp 5 success rule |

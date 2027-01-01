@@ -1,0 +1,22 @@
+[
+  {"id":"ts-def-Greeter-use","kind":"definition","file":"src/runner.ts","needle":"private readonly greeter: Greeter","token":"Greeter","expect":["greeting.ts"]},
+  {"id":"ts-def-Container","kind":"definition","file":"src/composition.ts","needle":"new Container()","token":"Container","expect":["container.ts"]},
+  {"id":"ts-def-configure","kind":"definition","file":"src/main.ts","needle":"configure(true)","token":"configure","expect":["composition.ts"]},
+  {"id":"ts-def-greet-call","kind":"definition","file":"src/runner.ts","needle":"this.greeter.greet(name)","token":"greet(name)","expect":["greeting.ts"]},
+  {"id":"ts-refs-Greeter","kind":"references","file":"src/greeting.ts","needle":"export interface Greeter","token":"Greeter","expect":["greeting.ts","runner.ts","composition.ts","main.ts"]},
+  {"id":"ts-refs-greet-method","kind":"references","file":"src/greeting.ts","needle":"greet(name: string): string;","token":"greet","expect":["runner.ts"]},
+  {"id":"ts-refs-resolve","kind":"references","file":"src/container.ts","needle":"resolve<T>(key: string): T","token":"resolve","expect":["composition.ts","main.ts"]},
+  {"id":"ts-refs-run","kind":"references","file":"src/runner.ts","needle":"run(name: string): string","token":"run","expect":["runner.ts"]},
+  {"id":"ts-impl-Greeter-type","kind":"implementation","file":"src/greeting.ts","needle":"export interface Greeter","token":"Greeter","expect":["greeting.ts"],"di":true},
+  {"id":"ts-impl-greet-iface-method","kind":"implementation","file":"src/greeting.ts","needle":"greet(name: string): string;","token":"greet","expect":["greeting.ts"],"di":true},
+  {"id":"ts-impl-greet-via-runner","kind":"implementation","file":"src/runner.ts","needle":"this.greeter.greet(name)","token":"greet(name)","expect":["greeting.ts"],"di":true},
+  {"id":"ts-impl-Clock-type","kind":"implementation","file":"src/greeting.ts","needle":"export interface Clock","token":"Clock","expect":["greeting.ts"],"di":true},
+  {"id":"ts-impl-now-via-casual","kind":"implementation","file":"src/greeting.ts","needle":"this.clock.now()","token":"now","expect":["greeting.ts"],"di":true},
+  {"id":"ts-impl-Greeter-via-resolve","kind":"implementation","file":"src/main.ts","needle":"container.resolve<Greeter>","token":"Greeter","expect":["greeting.ts"],"di":true},
+  {"id":"ts-in-greet-iface","kind":"incoming","file":"src/greeting.ts","needle":"greet(name: string): string;","token":"greet","expect":["runner.ts"]},
+  {"id":"ts-in-run","kind":"incoming","file":"src/runner.ts","needle":"run(name: string): string","token":"run","expect":["runner.ts"]},
+  {"id":"ts-in-configure","kind":"incoming","file":"src/composition.ts","needle":"export function configure","token":"configure","expect":["main.ts"]},
+  {"id":"ts-in-resolve","kind":"incoming","file":"src/container.ts","needle":"resolve<T>(key: string): T","token":"resolve","expect":["composition.ts","main.ts"]},
+  {"id":"ts-in-clock-now","kind":"incoming","file":"src/greeting.ts","needle":"now(): Date;","token":"now","expect":["greeting.ts"]},
+  {"id":"ts-def-SystemClock","kind":"definition","file":"src/composition.ts","needle":"new SystemClock()","token":"SystemClock","expect":["greeting.ts"]}
+]

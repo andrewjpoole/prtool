@@ -122,3 +122,6 @@ prtool.local.json
 /web/test-results/
 /web/playwright-report/
 /fixtures/synthetic/viewer/reviews/
+
+# LSP spike: downloaded language servers (tools/lsp-spike/README.md)
+tools/lsp/

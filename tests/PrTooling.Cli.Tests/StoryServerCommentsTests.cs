@@ -369,3 +369,32 @@ internal static class JsonObjectExtensions
         return json;
     }
 }
+
+public sealed partial class StoryServerTests
+{
+    [Fact]
+    public async Task A_slow_lsp_request_does_not_block_other_routes_and_lsp_requests_keep_the_guards()
+    {
+        string cookie = await LoginAsync();
+        var release = new TaskCompletionSource();
+        _server.LspRequestHook = () => release.Task;
+
+        Task<HttpResponseMessage> slow = GetAsync("/api/lsp/status", cookie);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.False(slow.IsCompleted);
+        HttpResponseMessage stories = await GetAsync("/api/stories", cookie).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, stories.StatusCode);
+
+        release.SetResult();
+        HttpResponseMessage answered = await slow;
+        JsonNode body = await JsonAsync(answered);
+        Assert.False(body["enabled"]!.GetValue<bool>());
+        Assert.Empty(body["servers"]!.AsArray());
+        _server.LspRequestHook = null;
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/api/lsp/status", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("/api/lsp/status", cookie, r => r.Headers.Add("Origin", "http://evil.example"))).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await PostAsync(cookie, "{}", "/api/lsp/status")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync("/api/lsp/other", cookie)).StatusCode);
+    }
+}

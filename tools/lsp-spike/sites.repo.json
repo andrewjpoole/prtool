@@ -1,0 +1,224 @@
+[
+ {
+  "id": "repo-def-GhClient",
+  "kind": "definition",
+  "file": "src/PrTooling.Cli/Fetch/FetchCommand.cs",
+  "needle": "var gh = new GhClient(host.ProcessRunner",
+  "token": "GhClient",
+  "expect": [
+   "GhClient.cs"
+  ]
+ },
+ {
+  "id": "repo-def-Check",
+  "kind": "definition",
+  "file": "src/PrTooling.GitHub/GhClient.cs",
+  "needle": "GhArgumentPolicy.Check(arguments, standardInput)",
+  "token": "Check(arguments",
+  "expect": [
+   "GhArgumentPolicy.cs"
+  ]
+ },
+ {
+  "id": "repo-def-Resolve",
+  "kind": "definition",
+  "file": "src/PrTooling.Cli/Fetch/FetchCommand.cs",
+  "needle": "ExecutableResolver.Resolve(\"gh\", path)",
+  "token": "Resolve",
+  "expect": [
+   "ExecutableResolver.cs"
+  ]
+ },
+ {
+  "id": "repo-def-TryParse",
+  "kind": "definition",
+  "file": "src/PrTooling.Cli/Fetch/FetchCommand.cs",
+  "needle": "PullRequestRef.TryParse(pullRequestValue",
+  "token": "TryParse",
+  "expect": [
+   "PullRequestRef.cs"
+  ]
+ },
+ {
+  "id": "repo-def-Clamp",
+  "kind": "definition",
+  "file": "src/PrTooling.Cli/Stories/StoryServer.cs",
+  "needle": "LineRanges.Clamp(parsed.From",
+  "token": "Clamp",
+  "expect": [
+   "LineRanges.cs"
+  ]
+ },
+ {
+  "id": "repo-refs-GhArgumentPolicy",
+  "kind": "references",
+  "file": "src/PrTooling.GitHub/GhArgumentPolicy.cs",
+  "needle": "public static partial class GhArgumentPolicy",
+  "token": "GhArgumentPolicy",
+  "expect": [
+   "GhClient.cs",
+   "GhArgumentPolicyTests.cs"
+  ]
+ },
+ {
+  "id": "repo-refs-ValidBody",
+  "kind": "references",
+  "file": "src/PrTooling.GitHub/GhWriteShapes.cs",
+  "needle": "public static bool ValidBody",
+  "token": "ValidBody",
+  "expect": [
+   "CommentsService.cs"
+  ]
+ },
+ {
+  "id": "repo-refs-LoadComments",
+  "kind": "references",
+  "file": "src/PrTooling.Cli/Stories/ReviewProgressStore.cs",
+  "needle": "public CommentsState LoadComments",
+  "token": "LoadComments",
+  "expect": [
+   "CommentsService.cs"
+  ]
+ },
+ {
+  "id": "repo-refs-RepositoryName",
+  "kind": "references",
+  "file": "src/PrTooling.GitHub/RepositoryName.cs",
+  "needle": "public sealed partial record RepositoryName",
+  "token": "RepositoryName",
+  "expect": [
+   "GhClient.cs",
+   "PullRequestRef.cs"
+  ]
+ },
+ {
+  "id": "repo-refs-Normalise",
+  "kind": "references",
+  "file": "src/PrTooling.Cli/Comments/CommentsDocument.cs",
+  "needle": "public static JsonObject? Normalise",
+  "token": "Normalise",
+  "expect": [
+   "CommentsService.cs"
+  ]
+ },
+ {
+  "id": "repo-impl-IProcessRunner",
+  "kind": "implementation",
+  "file": "src/PrTooling.GitHub/Processes/IProcessRunner.cs",
+  "needle": "public interface IProcessRunner",
+  "token": "IProcessRunner",
+  "expect": [
+   "ProcessRunner.cs",
+   "FakeProcessRunner.cs",
+   "ConfigTestTree.cs"
+  ],
+  "di": true
+ },
+ {
+  "id": "repo-impl-RunAsync-decl",
+  "kind": "implementation",
+  "file": "src/PrTooling.GitHub/Processes/IProcessRunner.cs",
+  "needle": "Task<ProcessResult> RunAsync(ProcessRequest request",
+  "token": "RunAsync",
+  "expect": [
+   "ProcessRunner.cs"
+  ],
+  "di": true
+ },
+ {
+  "id": "repo-impl-RunAsync-call",
+  "kind": "implementation",
+  "file": "src/PrTooling.GitHub/GhClient.cs",
+  "needle": "_runner.RunAsync(request",
+  "token": "RunAsync",
+  "expect": [
+   "ProcessRunner.cs"
+  ],
+  "di": true
+ },
+ {
+  "id": "repo-impl-IGhStderrRedactor",
+  "kind": "implementation",
+  "file": "src/PrTooling.GitHub/GhStderrRedaction.cs",
+  "needle": "public interface IGhStderrRedactor",
+  "token": "IGhStderrRedactor",
+  "expect": [
+   "GhStderrRedaction.cs",
+   "StderrRedactionTests.cs"
+  ],
+  "di": true
+ },
+ {
+  "id": "repo-impl-Redact-call",
+  "kind": "implementation",
+  "file": "src/PrTooling.GitHub/GhClient.cs",
+  "needle": "_redactor.Redact(result.StandardError)",
+  "token": "Redact",
+  "expect": [
+   "GhStderrRedaction.cs"
+  ],
+  "di": true
+ },
+ {
+  "id": "repo-impl-IProcessRunner-prop",
+  "kind": "implementation",
+  "file": "src/PrTooling.Cli/CliHost.cs",
+  "needle": "IProcessRunner ProcessRunner)",
+  "token": "IProcessRunner",
+  "expect": [
+   "ProcessRunner.cs"
+  ],
+  "di": true
+ },
+ {
+  "id": "repo-impl-IGhStderrRedactor-field",
+  "kind": "implementation",
+  "file": "src/PrTooling.GitHub/GhClient.cs",
+  "needle": "private readonly IGhStderrRedactor _redactor",
+  "token": "IGhStderrRedactor",
+  "expect": [
+   "GhStderrRedaction.cs"
+  ],
+  "di": true
+ },
+ {
+  "id": "repo-in-Check2",
+  "kind": "incoming",
+  "file": "src/PrTooling.GitHub/GhArgumentPolicy.cs",
+  "needle": "public static string? Check(IReadOnlyList<string> arguments, string? standardInput)",
+  "token": "Check",
+  "expect": [
+   "GhClient.cs"
+  ]
+ },
+ {
+  "id": "repo-in-TryFields",
+  "kind": "incoming",
+  "file": "src/PrTooling.Cli/Stories/Bookmarks.cs",
+  "needle": "public static bool TryFields(",
+  "token": "TryFields",
+  "expect": [
+   "StoryServer.cs"
+  ]
+ },
+ {
+  "id": "repo-in-PrRemoval-Run",
+  "kind": "incoming",
+  "file": "src/PrTooling.Cli/Stories/PrRemoval.cs",
+  "needle": "public static Result Run(string rawRoot",
+  "token": "Run",
+  "expect": [
+   "StoryServer.cs"
+  ]
+ },
+ {
+  "id": "repo-in-CommentsService-Get",
+  "kind": "incoming",
+  "file": "src/PrTooling.Cli/Comments/CommentsService.cs",
+  "needle": "public CommentsResult Get(",
+  "token": "Get",
+  "expect": [
+   "StoryServer.cs"
+  ]
+ }
+]

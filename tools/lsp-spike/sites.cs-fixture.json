@@ -1,0 +1,22 @@
+[
+  {"id":"cs-def-IGreeter-use","kind":"definition","file":"App/Runner.cs","needle":"public sealed class Runner(IGreeter greeter)","token":"IGreeter","expect":["Greeting.cs"]},
+  {"id":"cs-def-Container","kind":"definition","file":"App/Composition.cs","needle":"new Container()","token":"Container","expect":["Container.cs"]},
+  {"id":"cs-def-Configure","kind":"definition","file":"App/Program.cs","needle":"Composition.Configure(","token":"Configure","expect":["Composition.cs"]},
+  {"id":"cs-def-Greet-call","kind":"definition","file":"App/Runner.cs","needle":"greeter.Greet(name)","token":"Greet","expect":["Greeting.cs"]},
+  {"id":"cs-refs-IGreeter","kind":"references","file":"Lib/Greeting.cs","needle":"public interface IGreeter","token":"IGreeter","expect":["Greeting.cs","Runner.cs","Composition.cs","Program.cs"]},
+  {"id":"cs-refs-Greet-method","kind":"references","file":"Lib/Greeting.cs","needle":"string Greet(string name);","token":"Greet","expect":["Runner.cs"]},
+  {"id":"cs-refs-Resolve","kind":"references","file":"Lib/Container.cs","needle":"public TService Resolve<TService>()","token":"Resolve","expect":["Composition.cs","Program.cs"]},
+  {"id":"cs-refs-Run","kind":"references","file":"App/Runner.cs","needle":"public string Run(string name)","token":"Run","expect":["Runner.cs"]},
+  {"id":"cs-impl-IGreeter-type","kind":"implementation","file":"Lib/Greeting.cs","needle":"public interface IGreeter","token":"IGreeter","expect":["Greeting.cs"],"di":true},
+  {"id":"cs-impl-Greet-iface-method","kind":"implementation","file":"Lib/Greeting.cs","needle":"string Greet(string name);","token":"Greet","expect":["Greeting.cs"],"di":true},
+  {"id":"cs-impl-Greet-via-Runner","kind":"implementation","file":"App/Runner.cs","needle":"greeter.Greet(name)","token":"Greet","expect":["Greeting.cs"],"di":true},
+  {"id":"cs-impl-IClock-type","kind":"implementation","file":"Lib/Greeting.cs","needle":"public interface IClock","token":"IClock","expect":["Greeting.cs"],"di":true},
+  {"id":"cs-impl-Now-via-CasualGreeter","kind":"implementation","file":"Lib/Greeting.cs","needle":"clock.Now()","token":"Now","expect":["Greeting.cs"],"di":true},
+  {"id":"cs-impl-IGreeter-via-Resolve","kind":"implementation","file":"App/Program.cs","needle":"container.Resolve<IGreeter>()","token":"IGreeter","expect":["Greeting.cs"],"di":true},
+  {"id":"cs-in-Greet-iface","kind":"incoming","file":"Lib/Greeting.cs","needle":"string Greet(string name);","token":"Greet","expect":["Runner.cs"]},
+  {"id":"cs-in-Run","kind":"incoming","file":"App/Runner.cs","needle":"public string Run(string name)","token":"Run","expect":["Runner.cs"]},
+  {"id":"cs-in-Configure","kind":"incoming","file":"App/Composition.cs","needle":"public static Container Configure","token":"Configure","expect":["Program.cs"]},
+  {"id":"cs-in-Resolve","kind":"incoming","file":"Lib/Container.cs","needle":"public TService Resolve<TService>()","token":"Resolve","expect":["Composition.cs","Program.cs"]},
+  {"id":"cs-in-IClock-Now","kind":"incoming","file":"Lib/Greeting.cs","needle":"DateTimeOffset Now();","token":"Now","expect":["Greeting.cs"]},
+  {"id":"cs-def-SystemClock","kind":"definition","file":"App/Composition.cs","needle":"new SystemClock()","token":"SystemClock","expect":["Greeting.cs"]}
+]

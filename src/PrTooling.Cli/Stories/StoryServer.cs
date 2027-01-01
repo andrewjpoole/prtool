@@ -214,6 +214,14 @@ internal sealed partial class StoryServer : IDisposable
         }
 
         bool head = request.HttpMethod == "HEAD";
+        if (path.StartsWith("/api/lsp/", StringComparison.Ordinal))
+        {
+            // Every guard above has passed. Only /api/lsp/* leaves the request thread (a language server can take minutes);
+            // all other routes stay on it, one at a time.
+            _ = Task.Run(() => HandleLspAsync(context, path, head));
+            return;
+        }
+
         if (isPost)
         {
             if (commentsPost)
@@ -286,6 +294,43 @@ internal sealed partial class StoryServer : IDisposable
         }
 
         Respond(context, 404, Text, "not found");
+    }
+
+    /// <summary>Test hook: runs inside an /api/lsp request before it answers (proves such a request does not block other routes).</summary>
+    internal Func<Task>? LspRequestHook { get; set; }
+
+    /// <summary>
+    /// /api/lsp/*, off the request thread. Slice 0: <c>GET /api/lsp/status</c> answers <c>{enabled:false,servers:[]}</c>; everything else is 404
+    /// (no POST route exists yet, so a POST never gets here: the method check in <see cref="Handle"/> answered 405). See docs/design/lsp.md.
+    /// </summary>
+    private async Task HandleLspAsync(HttpListenerContext context, string path, bool head)
+    {
+        try
+        {
+            if (LspRequestHook is { } hook)
+            {
+                await hook().ConfigureAwait(false);
+            }
+
+            if (path == "/api/lsp/status")
+            {
+                Respond(context, 200, Json, new JsonObject { ["enabled"] = false, ["servers"] = new JsonArray() }.ToJsonString(), head);
+                return;
+            }
+
+            Respond(context, 404, Text, "not found");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            try
+            {
+                Respond(context, 500, Json, StoryApi.ErrorJson("internal", message: ex.GetType().Name));
+            }
+            catch (Exception inner) when (inner is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+            {
+                // The client went away.
+            }
+        }
     }
 
     private void HandleApp(HttpListenerContext context, bool head)
