@@ -7,7 +7,6 @@ import type { FileTarget } from '../lib/route';
 import type { TokenLine } from '../lib/tokens';
 import type { StoryRef } from '../lib/types';
 import { BannerContext, ExpandContext } from './context';
-import { inDiff } from '../lib/commentsDiff';
 import { Code } from './DiffView';
 import { MdBar, MdDoc, renderable, useMdPrefs } from './MarkdownView';
 import { isMarkdownPath } from '../lib/md/build';
@@ -170,7 +169,7 @@ export function CodeSnippet({ storyRef, target, highlight, scrollToHighlight, on
     const texts = new Map(data.lines.map((l) => [l.n, l.text] as const));
     const gh = rangeFile.side === 'head' ? 'RIGHT' : 'LEFT';
     const textOf = (s: 'LEFT' | 'RIGHT', n: number) => (s === gh ? texts.get(n) : undefined);
-    return (n: number): LineAnchor => ({ paths: foreign ? [] : [rangeFile.path], rightPath: gh === 'RIGHT' ? rangeFile.path : null, leftPath: gh === 'LEFT' ? rangeFile.path : null, right: gh === 'RIGHT' ? n : null, left: gh === 'LEFT' ? n : null, canAdd: !foreign && inDiff(info.units, rangeFile.path, gh, n), textOf });
+    return (n: number): LineAnchor => ({ paths: foreign ? [] : [rangeFile.path], rightPath: gh === 'RIGHT' ? rangeFile.path : null, leftPath: gh === 'LEFT' ? rangeFile.path : null, right: gh === 'RIGHT' ? n : null, left: gh === 'LEFT' ? n : null, textOf });
   }, [cm, info, data, rangeFile]);
   const unavailable = banner?.unavailable;
   useEffect(() => {

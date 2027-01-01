@@ -18,7 +18,7 @@ import { markersAt, viewKey } from '../lib/markers';
 import { covers, type CodeFile } from '../lib/ranges';
 import { spanOf } from '../lib/expand';
 
-const NO_ANCHOR: LineAnchor = { paths: [], rightPath: null, leftPath: null, right: null, left: null, canAdd: false, textOf: () => undefined };
+const NO_ANCHOR: LineAnchor = { paths: [], rightPath: null, leftPath: null, right: null, left: null, textOf: () => undefined };
 
 function bothSides<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): readonly T[] | undefined {
   return a && b ? [...a, ...b] : (a ?? b);
@@ -97,9 +97,7 @@ const Hunk = memo(function Hunk({ unit, scope, view }: { unit: Unit; scope: stri
     const textOf = (side: 'LEFT' | 'RIGHT', n: number) => (side === 'RIGHT' ? headText : baseText).get(n);
     return lines.map((l): LineAnchor | null => {
       if (l.kind === 'hunk' || l.kind === 'noeol') return null;
-      const rightOk = l.newNo !== null && !!base && l.newNo >= base.newStart && l.newNo < base.newEnd;
-      const leftOk = l.oldNo !== null && !!base && l.oldNo >= base.oldStart && l.oldNo < base.oldEnd;
-      return { paths, rightPath: unit.newPath ?? unit.path, leftPath: unit.oldPath ?? unit.path, right: l.newNo, left: l.oldNo, canAdd: l.newNo !== null ? rightOk : leftOk, textOf };
+      return { paths, rightPath: unit.newPath ?? unit.path, leftPath: unit.oldPath ?? unit.path, right: l.newNo, left: l.oldNo, textOf };
     });
   }, [cm, lines, base, unit.newPath, unit.oldPath, unit.path]);
   const headSel = useLineSelection(headFile, scope, firstHead);

@@ -1,6 +1,6 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { fetchComments, postComments } from '../lib/api';
-import { agoText, indexThreads, mayRefresh, nextDelay, outdatedFor, parseComments, REACTIONS, spanOfThread, splitSuggestions, suggestionBlock, threadsAt, type CommentItem, type CommentsDoc, type LineRange, type Thread, type ThreadIndex } from '../lib/comments';
+import { agoText, indexThreads, mayRefresh, nextDelay, outdatedFor, parseComments, REACTIONS, spanOfThread, splitSuggestions, suggestionBlock, threadsAt, type CommentItem, type CommentsDoc, type Thread, type ThreadIndex } from '../lib/comments';
 import { parseFlag, readPref, writePref } from '../lib/prefs';
 import type { StoryRef } from '../lib/types';
 import { CommentIcon } from './Icons';
@@ -592,27 +592,18 @@ export interface LineAnchor {
   right: number | null;
   left: number | null;
   /** Whether a new comment can go here (the line is in the diff). */
-  canAdd: boolean;
   textOf: (side: 'LEFT' | 'RIGHT', n: number) => string | undefined;
 }
 
 export const NOT_IN_DIFF = 'GitHub only allows comments on lines in the diff.';
 
-/** A fixed-width cell: a comment icon where a conversation is anchored, a "+" on hover or focus where one can be started. */
+/** A fixed-width cell: a read-only comment icon where a conversation is anchored. Commenting starts from the selection toolbar. */
 export const CmCell = memo(function CmCell({ a }: { a: LineAnchor }) {
   const api = useComments();
   if (!api) return <span className="cm-cell" />;
-  const side: 'LEFT' | 'RIGHT' = a.right !== null ? 'RIGHT' : 'LEFT';
-  const n = (side === 'RIGHT' ? a.right : a.left) as number | null;
-  const path = side === 'RIGHT' ? a.rightPath : a.leftPath;
   const threads = [...threadsAt(api.index, a.paths, 'RIGHT', a.right), ...threadsAt(api.index, a.paths, 'LEFT', a.left)];
   const first = threads[0];
   const text = first ? `${first.comments.length} ${first.comments.length === 1 ? 'comment' : 'comments'}${first.resolved ? ' (resolved)' : ''}` : '';
-  // One line. To comment on several lines, select them and use "Comment" in the selection toolbar.
-  const open = () => {
-    if (n === null || !path) return;
-    api.openComposer(targetFor(a, path, { side, from: n, to: n }));
-  };
   return (
     <span className="cm-cell">
       {api.show && first && (
@@ -629,46 +620,9 @@ export const CmCell = memo(function CmCell({ a }: { a: LineAnchor }) {
           <CommentIcon filled />
         </button>
       )}
-      {!first && !a.canAdd && n !== null && (
-        <button
-          type="button"
-          className="cm-add cm-off"
-          tabIndex={-1}
-          aria-disabled="true"
-          aria-label={`Add comment (unavailable): ${NOT_IN_DIFF}`}
-          {...tipProps('Add comment', { text: NOT_IN_DIFF })}
-          onClick={() => api.announce(NOT_IN_DIFF)}
-        >
-          <CommentIcon />
-        </button>
-      )}
-      {!first && a.canAdd && n !== null && path && (
-        <button
-          type="button"
-          className="cm-add"
-          tabIndex={-1}
-          data-n={n}
-          data-side={side}
-          data-path={path}
-          aria-label="Add comment"
-          {...tipProps('Add comment')}
-          onClick={open}
-        >
-          <CommentIcon />
-        </button>
-      )}
     </span>
   );
 });
-
-function targetFor(a: LineAnchor, path: string, r: LineRange): Target {
-  const original: string[] = [];
-  for (let i = r.from; i <= r.to; i++) {
-    const t = a.textOf(r.side, i);
-    if (t !== undefined) original.push(t);
-  }
-  return { paths: a.paths, path, side: r.side, from: r.from, to: r.to, original: original.length === r.to - r.from + 1 ? original : [] };
-}
 
 /** Threads and the open composer that belong right under a line. */
 export function LineRows({ a }: { a: LineAnchor }) {
@@ -700,7 +654,7 @@ const originalOf = (t: Thread, a: LineAnchor): string[] | undefined => {
   return out;
 };
 
-const composerHere = (c: Target, a: LineAnchor): boolean => c.paths.some((p) => a.paths.includes(p)) && (c.side === 'RIGHT' ? a.right === c.to : a.left === c.to) && a.canAdd;
+const composerHere = (c: Target, a: LineAnchor): boolean => c.paths.some((p) => a.paths.includes(p)) && (c.side === 'RIGHT' ? a.right === c.to : a.left === c.to);
 
 function ComposerRow({ t }: { t: Target }) {
   const api = useComments()!;

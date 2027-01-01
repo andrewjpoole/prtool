@@ -75,7 +75,7 @@ async function stubComments(page: Page, path: string, line: number): Promise<voi
 }
 
 test.describe('gutter tooltips', () => {
-  test('story diff card: bookmark, rabbit hole, comment thread and add-comment icons', async ({ app: page }) => {
+  test('story diff card: bookmark, rabbit hole and comment thread icons', async ({ app: page }) => {
     const u = await hunkOf(page, 'tests/Handlers/Feature03Tests.cs').catch(() => undefined);
     const hunk = u ?? (await hunkOf(page));
     const line = hunk.new!.start;
@@ -86,14 +86,12 @@ test.describe('gutter tooltips', () => {
     await expect(c.locator('pre.diff')).toBeVisible();
     await hoverShows(page, c.locator('.bm-glyph').first(), /Guard label/);
     await hoverShows(page, c.locator('.cm-glyph').first(), /reviewer/);
-    const row = c.locator('.l', { has: page.locator(`.gut-btn[data-n="${line}"][data-side="head"]`) }).first();
-    await row.hover();
-    await hoverShows(page, row.locator('.cm-add').first(), /Add comment/);
+    await expect(c.locator('.cm-add')).toHaveCount(0);
     const holes = page.locator('[data-card] .rhm');
     if ((await holes.count()) > 0) await hoverShows(page, holes.first(), /stop \d|rabbit holes? start here/i);
   });
 
-  test('file page: bookmark and add-comment icons', async ({ app: page }) => {
+  test('file page: bookmark and rabbit hole icons', async ({ app: page }) => {
     await seed(page, [bm('src/Widgets/Widget.cs', 3, 'example-org/example-repo', SHA, 'File label')]);
     await page.goto(FILE);
     await expect(page.locator('pre.snippet-code')).toBeVisible();

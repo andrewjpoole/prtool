@@ -22,8 +22,7 @@
   -webkit-user-select: none;
 }
 
-.cm-glyph,
-.cm-add {
+.cm-glyph {
   position: absolute;
   inset: 0;
   display: flex;
@@ -39,43 +38,6 @@
 
 .cm-glyph {
   color: var(--comment-mark);
-}
-
-.cm-add {
-  color: var(--comment-mark);
-  background: none;
-  inset: 3px 4px;
-  opacity: 0;
-}
-
-.l:hover .cm-add {
-  opacity: 0.5;
-}
-
-.l .cm-add:hover,
-.l .cm-add:focus-visible {
-  opacity: 1;
-}
-
-/* No hover on touch: the "+" stays faintly visible. */
-@media (hover: none) {
-  .cm-add {
-    opacity: 0.45;
-  }
-}
-
-.cm-add.cm-off {
-  color: var(--mut);
-  cursor: not-allowed;
-}
-
-.l:hover .cm-add.cm-off {
-  opacity: 0.35;
-}
-
-.l .cm-add.cm-off:hover,
-.l .cm-add.cm-off:focus-visible {
-  opacity: 0.8;
 }
 
 .cm-sel-btn[aria-disabled='true'] {

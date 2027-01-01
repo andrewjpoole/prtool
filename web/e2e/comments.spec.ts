@@ -64,6 +64,12 @@ async function hunk(page: Page): Promise<{ u: Unit; line: number }> {
   return { u, line: u.new!.start };
 }
 
+/** Select one line in a card by its number (click), then Comment in the selection toolbar. */
+async function commentOnLine(c: Locator, side: 'head' | 'base', n: number): Promise<void> {
+  await c.locator(`.gut-btn[data-n="${n}"][data-side="${side}"]`).first().click();
+  await c.getByRole('group', { name: 'Selected lines' }).getByRole('button', { name: `Comment on line ${n}` }).click();
+}
+
 const card = (page: Page, u: Unit): Locator => page.locator(`[data-card][data-unit="${u.id}"]`).first();
 
 test.describe('reading', () => {
@@ -121,9 +127,7 @@ test.describe('writing: preview, confirm, post', () => {
     };
     await page.goto(STORY);
     const c = card(page, u);
-    const row = c.locator('.l', { has: page.locator(`.gut-btn[data-n="${line}"][data-side="head"]`) }).first();
-    await row.hover();
-    await row.getByRole('button', { name: new RegExp(`Add comment`) }).click();
+    await commentOnLine(c, 'head', line);
     const composer = c.getByRole('group', { name: /New comment on/ });
     await expect(composer).toBeVisible();
     // Suggestion button inserts a block prefilled with the line.
@@ -154,9 +158,7 @@ test.describe('writing: preview, confirm, post', () => {
     s.failOp = { status: 502, error: 'github-error', message: 'Unprocessable: line not in diff' };
     await page.goto(STORY);
     const c = card(page, u);
-    const row = c.locator('.l', { has: page.locator(`.gut-btn[data-n="${line}"][data-side="head"]`) }).first();
-    await row.hover();
-    await row.getByRole('button', { name: 'Add comment' }).click();
+    await commentOnLine(c, 'head', line);
     const composer = c.getByRole('group', { name: /New comment on/ });
     await composer.getByRole('textbox').fill('Will fail');
     await composer.getByRole('button', { name: 'Add single comment' }).click();
@@ -257,9 +259,7 @@ test.describe('commenting on lines and ranges', () => {
     const s = await stub(page, []);
     await page.goto(STORY);
     const c = card(page, u);
-    const row = c.locator('.l.l-del', { has: page.locator(`.gut-btn[data-n="${old}"][data-side="base"]`) }).first();
-    await row.hover();
-    await row.getByRole('button', { name: new RegExp(`Add comment`) }).click();
+    await commentOnLine(c, 'base', old);
     const composer = c.getByRole('group', { name: /New comment on/ });
     await expect(composer).toContainText(`old line ${old}`);
     await composer.getByRole('textbox').fill('Why remove this?');
@@ -268,7 +268,7 @@ test.describe('commenting on lines and ranges', () => {
     expect(s.ops[0]).toMatchObject({ op: 'comment-line', path: u.path, side: 'LEFT', line: old });
   });
 
-  test('select a range, then Comment in the selection toolbar; the bubble is one line only', async ({ app: page }) => {
+  test('select a range, then Comment in the selection toolbar; there is no add-comment bubble in the gutter', async ({ app: page }) => {
     const { u, line } = await hunk(page);
     const s = await stub(page, []);
     await page.goto(STORY);
@@ -283,16 +283,12 @@ test.describe('commenting on lines and ranges', () => {
     await composer.getByRole('button', { name: 'Start a review' }).click();
     await expect.poll(() => s.ops.length).toBe(1);
     expect(s.ops[0]).toMatchObject({ op: 'comment-line', path: u.path, side: 'RIGHT', startLine: line, line: line + 1, pending: true });
-    // The bubble on a line is a single-line comment: shift-click does not extend it.
+    // The gutter has no add-comment affordance: only the selection toolbar starts a comment.
     await page.reload();
-    const a = c.locator('.l', { has: page.locator(`.gut-btn[data-n="${line}"][data-side="head"]`) }).first();
-    await a.hover();
-    await a.locator('.cm-add').click({ modifiers: ['Shift'] });
-    await expect(c.getByRole('group', { name: /New comment on/ })).toContainText(`line ${line}`);
-    await expect(c.getByRole('group', { name: /New comment on/ })).not.toContainText('lines');
+    await expect(page.locator('.cm-add')).toHaveCount(0);
   });
 
-  test('lines GitHub cannot take a comment on show a disabled "+" with the reason, in revealed whole-file lines and in the selection toolbar', async ({ app: page }) => {
+  test('lines GitHub cannot take a comment on: the selection toolbar button is disabled with the reason; the gutter has no add bubble', async ({ app: page }) => {
     const { u, line } = await hunk(page);
     await stub(page, []);
     await page.route('**/api/file/**', (r) => r.fulfill({ json: { path: u.path, side: 'head', repo: null, sha: null, totalLines: 400, from: 1, to: 400, truncated: false, lines: Array.from({ length: 400 }, (_, i) => ({ n: i + 1, text: `line ${i + 1}` })) } }));
@@ -301,20 +297,16 @@ test.describe('commenting on lines and ranges', () => {
     await c.getByRole('button', { name: 'Show whole file' }).click();
     const far = c.locator('.l', { has: page.locator('.gut-btn[data-n="400"][data-side="head"]') }).first();
     await far.scrollIntoViewIfNeeded();
-    const off = far.locator('.cm-add.cm-off');
-    await expect(off).toHaveAttribute('aria-disabled', 'true');
-    await expect(off).toHaveAttribute('data-gtip-text', 'GitHub only allows comments on lines in the diff.');
-    await off.click({ force: true });
-    await expect(page.getByRole('status').filter({ hasText: 'GitHub only allows comments on lines in the diff.' })).toBeAttached();
-    // The same for a selection outside the diff.
+    await expect(far.locator('.cm-add, .cm-cell button')).toHaveCount(0);
     await c.locator('.gut-btn[data-n="400"][data-side="head"]').click();
-    await expect(c.getByRole('button', { name: 'Comment on line 400', exact: true })).toHaveAttribute('aria-disabled', 'true');
-    // Inside the hunk the "+" is a real button, focusable, and faintly visible on hover.
-    const inside = c.locator('.l', { has: page.locator(`.gut-btn[data-n="${line}"][data-side="head"]`) }).first();
-    await inside.hover();
-    await expect(inside.locator('.cm-add').first()).not.toHaveCSS('opacity', '0');
-    await inside.locator('.cm-add').first().hover();
-    await expect(inside.locator('.cm-add').first()).toHaveCSS('opacity', '1');
+    const btn = c.getByRole('button', { name: 'Comment on line 400', exact: true });
+    await expect(btn).toHaveAttribute('aria-disabled', 'true');
+    await expect(btn).toHaveAttribute('title', 'GitHub only allows comments on lines in the diff.');
+    await btn.click({ force: true });
+    await expect(page.getByRole('status').filter({ hasText: 'GitHub only allows comments on lines in the diff.' })).toBeAttached();
+    // Inside the hunk the same toolbar button is enabled.
+    await c.locator(`.gut-btn[data-n="${line}"][data-side="head"]`).first().click();
+    await expect(c.getByRole('button', { name: `Comment on line ${line}`, exact: true })).not.toHaveAttribute('aria-disabled', 'true');
   });
 });
 });

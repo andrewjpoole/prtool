@@ -33,12 +33,12 @@ Writes go viewer -> `prtool serve` -> `gh`. This is the first time `gh` writes a
 ## UX (Legolas)
 
 - Thread cards inline under the diff line they anchor to, in the story view and the file page; resolved threads collapse (as GitHub); outdated threads grouped.
-- speech-bubble "Add comment" affordance in the gutter (one line; for several lines, select them and use "Comment" in the selection toolbar) opens the GitHub-style composer: Write/Preview tabs, markdown rendered with the existing sanitised renderer, "Add single comment" vs "Start a review" / "Add review comment", suggestion button inserting a suggestion block prefilled with the selected lines.
-- Review bar (like GitHub's "Finish your review"): pending count, Submit review dialog with event choice, confirm step.
+- Commenting starts only from the line-selection toolbar (the same selection used for range review and bookmarks): select one or more lines (click, shift-click, Enter), then "Comment on line(s) X-Y". It maps to the side and line of the selection (old side for removed lines) and is disabled with "GitHub only allows comments on lines in the diff." outside every hunk. There is no add control in the gutter. It opens the GitHub-style composer: Write/Preview tabs, markdown rendered with the existing sanitised renderer, "Add single comment" vs "Start a review" / "Add review comment", suggestion button inserting a suggestion block prefilled with the selected lines.
+- Review bar (like GitHub's "Finish your review"): pending count, Submit review dialog with event choice. Posting needs no second confirm (preview and op run back to back); only delete asks inline.
 - Conversation tab/section above the files with PR-level comments and a composer.
 - Edit/delete in a "..." menu on the user's own comments only; delete asks to confirm. Reactions as the GitHub emoji picker row.
 - Refresh button plus silent timer refresh with a small "updated 30s ago" hint; never replaces text in an open editor.
-- Gutter icon for lines with threads (a comment icon, same fixed-width gutter cell approach as bookmarks and holes), toggled with the existing marker controls.
+- Gutter icon for lines with threads (a read-only filled comment bubble with the shared gutter tooltip; clicking it moves focus to the thread; same fixed-width gutter cell approach as bookmarks and holes, same fixed-width gutter cell approach as bookmarks and holes), toggled with the existing marker controls.
 - Everything keyboard-operable and announced via aria-live; no inline script/style (CSP unchanged).
 
 ## Out of scope for v1
