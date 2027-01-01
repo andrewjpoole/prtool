@@ -203,7 +203,12 @@ export function Review({ story, storyRef, route }: { story: StoryPayload; storyR
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);
-    return () => ro.disconnect();
+    // A window resize re-wraps the header at once: follow it in the same frame, not one frame later.
+    window.addEventListener('resize', set);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', set);
+    };
   }, []);
 
   /* ---------- marking ---------- */
