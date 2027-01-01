@@ -2,7 +2,7 @@ namespace PrTooling.GitHub.Tests;
 
 /// <summary>
 /// Adversarial companion to <see cref="GhContextReadTests"/>: spellings an attacker (or a confused agent) might use to
-/// get something other than the two exempt shapes through, and proof that the old allowlist rules still bind next to
+/// get something other than the two exempt shapes through, and proof that the general api rules still bind next to
 /// them. Every Rejected case must be refused, with no process started.
 /// </summary>
 public sealed class GhContextReadBypassTests
@@ -328,13 +328,10 @@ public sealed class GhContextReadBypassTests
 
     [Theory]
     [MemberData(nameof(Rejected))]
-    public void Every_bypass_attempt_is_refused_for_a_repository_that_is_not_allowlisted(string[] arguments) =>
+    public async Task A_bypass_attempt_is_refused_by_the_policy_and_starts_no_process(string[] arguments)
+    {
         Assert.NotNull(Check(arguments));
 
-    [Theory]
-    [MemberData(nameof(Rejected))]
-    public async Task A_bypass_attempt_starts_no_process(string[] arguments)
-    {
         var runner = FakeProcessRunner.Returning();
         GhClient client = TestValues.Client(runner);
 
@@ -345,9 +342,9 @@ public sealed class GhContextReadBypassTests
     }
 
     [Fact]
-    public void The_same_header_variants_are_refused_for_the_allowlisted_repository_too()
+    public void The_same_header_variants_are_refused_for_an_ordinary_repository_too()
     {
-        // The exemption is not a second way in for a header, a flag or a method on the repository that IS allowed.
+        // The exemption is not a second way in for a header, a flag or a method on an ordinary repository.
         string endpoint = $"repos/{Allowed}/pulls/7/files?per_page=100";
         Assert.NotNull(Check("api", endpoint, "--method", "GET", "-H", ContentsHeader));
         Assert.NotNull(Check("api", endpoint, "--method", "GET", "-H", "X-Foo: bar"));
@@ -363,10 +360,10 @@ public sealed class GhContextReadBypassTests
     }
 
     [Fact]
-    public void An_exempt_looking_list_with_a_non_exempt_endpoint_does_not_fall_back_to_the_old_allowlist_path()
+    public void An_exempt_looking_list_with_a_non_exempt_endpoint_does_not_fall_back_to_the_general_api_path()
     {
         // HasShape routes any 6-argument api list with '-H' at index 4 to the exempt check ONLY. Before that routing the same
-        // lists went through CheckApi, which refused every -H. Both must still refuse, including for the allowlisted repo.
+        // lists went through CheckApi, which refused every -H. Both must still refuse, including for an ordinary repo.
         Assert.NotNull(Check("api", $"repos/{Allowed}/pulls/7", "--method", "GET", "-H", "Accept: x"));
         Assert.NotNull(Check("api", $"repos/{Allowed}", "--method", "GET", "-H", "Accept: x"));
         Assert.NotNull(Check("api", $"repos/{Allowed}/pulls/7/files", "--method", "GET", "-H", "Accept: x"));
@@ -479,7 +476,7 @@ public sealed class GhContextReadBypassTests
     [InlineData("a\0b")]
     [InlineData("a\nb")]
     [InlineData("a\u202eb")]
-    public async Task A_hostile_path_is_refused_by_the_typed_call_for_a_repository_that_is_not_allowlisted(string path)
+    public async Task A_hostile_path_is_refused_by_the_typed_call(string path)
     {
         var runner = FakeProcessRunner.Returning("{}");
         GhClient client = TestValues.Client(runner);
@@ -521,7 +518,7 @@ public sealed class GhContextReadBypassTests
     public void The_exempt_shapes_are_exactly_two_so_no_other_six_argument_api_list_is_reachable()
     {
         // Property check over a small grid: of every 6-argument list built from plausible pieces, only the two exact
-        // shapes (any repository) pass the policy for a repository that is not on the allowlist.
+        // shapes (any repository) pass the policy for any repository outside the general rules.
         string[] endpoints = [Contents()[1], Head()[1], $"repos/{Other}/pulls/1", $"repos/{Other}/contents/a", "user"];
         string[] methods = ["GET", "POST"];
         string[] headers = [ContentsHeader, ShaHeader, "X-Foo: bar", "Accept: */*"];

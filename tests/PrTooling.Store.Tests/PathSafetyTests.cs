@@ -23,22 +23,16 @@ public sealed class PathSafetyTests
 
     [Theory]
     [MemberData(nameof(RejectedRelativePaths))]
-    public void SafeDirectory_refuses_the_path_on_read(string relative)
+    public void SafeDirectory_refuses_the_path_on_read_and_on_write(string relative)
     {
         using var temp = new TempDir();
         SafeDirectory directory = SafeDirectory.Open(temp.Path);
-        SnapshotException ex = Assert.Throws<SnapshotException>(() => directory.ReadFile(relative, 1024));
-        Assert.Contains("snapshot path must be relative", ex.Message, StringComparison.Ordinal);
-    }
 
-    [Theory]
-    [MemberData(nameof(RejectedRelativePaths))]
-    public void SafeDirectory_refuses_the_path_on_write(string relative)
-    {
-        using var temp = new TempDir();
-        SafeDirectory directory = SafeDirectory.Open(temp.Path);
-        SnapshotException ex = Assert.Throws<SnapshotException>(() => directory.CreateFile(relative, "x"u8));
-        Assert.Contains("snapshot path must be relative", ex.Message, StringComparison.Ordinal);
+        SnapshotException onRead = Assert.Throws<SnapshotException>(() => directory.ReadFile(relative, 1024));
+        Assert.Contains("snapshot path must be relative", onRead.Message, StringComparison.Ordinal);
+
+        SnapshotException onWrite = Assert.Throws<SnapshotException>(() => directory.CreateFile(relative, "x"u8));
+        Assert.Contains("snapshot path must be relative", onWrite.Message, StringComparison.Ordinal);
         Assert.Empty(Directory.EnumerateFileSystemEntries(temp.Path));
     }
 
@@ -47,17 +41,14 @@ public sealed class PathSafetyTests
 
     [Theory]
     [MemberData(nameof(RejectedRepoPaths))]
-    public void The_author_reader_refuses_the_path_without_touching_the_filesystem(string path)
+    public void The_author_reader_and_the_writer_both_refuse_the_repo_path(string path)
     {
-        using var temp = new TempDir();
-        IAuthorVisibleSnapshotReader reader = AuthorVisibleSnapshot.Open(SnapshotWriter.Write(temp.Raw, Synthetic.Input()).SnapshotDirectory);
-        Assert.Throws<ArgumentException>(() => reader.TryReadFile(Side.Head, path));
-    }
+        using (var readTemp = new TempDir())
+        {
+            IAuthorVisibleSnapshotReader reader = AuthorVisibleSnapshot.Open(SnapshotWriter.Write(readTemp.Raw, Synthetic.Input()).SnapshotDirectory);
+            Assert.Throws<ArgumentException>(() => reader.TryReadFile(Side.Head, path));
+        }
 
-    [Theory]
-    [MemberData(nameof(RejectedRepoPaths))]
-    public void The_writer_refuses_a_touched_file_with_the_path(string path)
-    {
         using var temp = new TempDir();
         SnapshotInput input = Synthetic.Input(files: [new TouchedFile(Side.Head, path, "x"u8.ToArray())]);
         SnapshotException ex = Assert.Throws<SnapshotException>(() => SnapshotWriter.Write(temp.Raw, input));

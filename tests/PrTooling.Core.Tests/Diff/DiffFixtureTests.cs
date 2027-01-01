@@ -73,7 +73,14 @@ public sealed class DiffFixtureTests
 
     [Theory]
     [MemberData(nameof(Fixtures))]
-    public void Fixture_parses_to_the_expected_file_entries(string fixture)
+    public void Fixture_parses_to_the_expected_entries_units_and_refs(string fixture) => Validator.CaseChecks.RunAll(
+        $"fixture '{fixture}'",
+        ("expected file entries", () => ParsesToTheExpectedFileEntries(fixture)),
+        ("line units equal the plus and minus lines", () => LineUnitsEqualThePlusAndMinusLines(fixture)),
+        ("file units are exactly the entries without line units", () => FileUnitsAreExactlyTheEntriesWithoutLineUnits(fixture)),
+        ("refs have the v1 shape and are unique", () => RefsHaveTheV1ShapeAndAreUnique(fixture)));
+
+    private static void ParsesToTheExpectedFileEntries(string fixture)
     {
         DiffParseResult result = DiffParser.Parse(DiffTestData.Fixture(fixture));
 
@@ -81,9 +88,7 @@ public sealed class DiffFixtureTests
         Assert.Equal(Expected[fixture], result.Diff!.Files.Select(f => (f.OldPath, f.NewPath, f.Status, f.LineUnitCount)));
     }
 
-    [Theory]
-    [MemberData(nameof(Fixtures))]
-    public void Line_units_equal_the_plus_and_minus_lines(string fixture)
+    private static void LineUnitsEqualThePlusAndMinusLines(string fixture)
     {
         byte[] bytes = DiffTestData.Fixture(fixture);
         ParsedDiff diff = DiffParser.Parse(bytes).Diff!;
@@ -91,9 +96,7 @@ public sealed class DiffFixtureTests
         Assert.Equal(DiffTestData.CountPlusMinusLines(bytes), diff.LineUnits.Count);
     }
 
-    [Theory]
-    [MemberData(nameof(Fixtures))]
-    public void File_units_are_exactly_the_entries_without_line_units(string fixture)
+    private static void FileUnitsAreExactlyTheEntriesWithoutLineUnits(string fixture)
     {
         ParsedDiff diff = DiffParser.Parse(DiffTestData.Fixture(fixture)).Diff!;
 
@@ -102,9 +105,7 @@ public sealed class DiffFixtureTests
             diff.FileUnits);
     }
 
-    [Theory]
-    [MemberData(nameof(Fixtures))]
-    public void Refs_have_the_v1_shape_and_are_unique(string fixture)
+    private static void RefsHaveTheV1ShapeAndAreUnique(string fixture)
     {
         ParsedDiff diff = DiffParser.Parse(DiffTestData.Fixture(fixture)).Diff!;
         string[] refs = diff.Files.Select(f => f.FileRef).Concat(diff.Files.SelectMany(f => f.Hunks).Select(h => h.Ref)).ToArray();

@@ -1,9 +1,8 @@
 namespace PrTooling.GitHub.Tests;
 
 /// <summary>
-/// The user-approved exception to the repository allowlist (T-CR-3): exactly two gh shapes may name ANY repository, and
-/// nothing else may. Every other variant of those shapes, and every other call on a repository that is not on the
-/// allowlist, stays refused.
+/// The user-approved read exception (T-CR-3): exactly two gh shapes may name ANY repository with a header, and
+/// nothing else may. Every other variant of those shapes stays refused.
 /// </summary>
 public sealed class GhContextReadTests
 {
@@ -169,12 +168,10 @@ public sealed class GhContextReadTests
 
     [Theory]
     [MemberData(nameof(Rejected))]
-    public void Every_other_variant_is_refused(string[] arguments) => Assert.NotNull(Check(arguments));
-
-    [Theory]
-    [MemberData(nameof(Rejected))]
-    public async Task A_refused_variant_starts_no_process(string[] arguments)
+    public async Task A_refused_variant_is_refused_by_the_policy_and_starts_no_process(string[] arguments)
     {
+        Assert.NotNull(Check(arguments));
+
         var runner = FakeProcessRunner.Returning();
         GhClient client = TestValues.Client(runner);
 
@@ -196,14 +193,14 @@ public sealed class GhContextReadTests
     }
 
     [Fact]
-    public void The_old_shapes_for_an_allowlisted_repository_are_unchanged()
+    public void The_general_api_shapes_are_unchanged()
     {
         Assert.Null(Check("api", "repos/example-org/example-repo/contents/a.cs?ref=main", "--method", "GET"));
         Assert.Null(Check("api", "repos/example-org/example-repo/pulls/7/files?per_page=100", "--method", "GET", "--paginate"));
     }
 
     [Fact]
-    public async Task Typed_calls_build_the_exact_argument_lists_and_may_read_a_repository_that_is_not_allowlisted()
+    public async Task Typed_calls_build_the_exact_argument_lists_and_may_read_any_repository()
     {
         var runner = FakeProcessRunner.Returning("{}");
         GhClient client = TestValues.Client(runner);

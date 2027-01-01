@@ -1,6 +1,6 @@
 namespace PrTooling.GitHub.Tests;
 
-/// <summary>WI-05 (a): the read-only allowlist (threat model T-CR-3).</summary>
+/// <summary>WI-05 (a): the read-only command policy (threat model T-CR-3).</summary>
 public sealed class GhArgumentPolicyTests
 {
     public static TheoryData<string[]> AllowedCommands { get; } = new(
@@ -94,19 +94,29 @@ public sealed class GhArgumentPolicyTests
 
     [Theory]
     [MemberData(nameof(AllowedCommands))]
-    public void Read_only_commands_on_an_allowlisted_repository_pass(string[] arguments)
+    public void Read_only_commands_on_any_valid_repository_pass(string[] arguments)
     {
         Assert.Null(GhArgumentPolicy.Check(arguments));
     }
 
     [Theory]
     [MemberData(nameof(ForbiddenCommands))]
-    public void Forbidden_verbs_flags_hosts_and_repositories_are_refused(string[] arguments)
+    public async Task Forbidden_verbs_flags_hosts_and_repositories_are_refused_by_the_policy_and_by_the_client_before_any_process_starts(string[] arguments)
     {
+        // Policy layer: a reason, on one line.
         string? reason = GhArgumentPolicy.Check(arguments);
 
         Assert.NotNull(reason);
         Assert.DoesNotContain('\n', reason);
+
+        // Client layer: the same command never reaches the process runner.
+        var runner = FakeProcessRunner.Returning();
+        GhClient client = TestValues.Client(runner);
+
+        GhException ex = await Assert.ThrowsAsync<GhException>(() => client.InvokeAsync(arguments, TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+
+        Assert.Equal(GhFailureKind.Refused, ex.Kind);
+        Assert.Empty(runner.Requests);
     }
 
     [Theory]

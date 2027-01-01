@@ -29,25 +29,27 @@ public sealed class PathPatternVectorTests
 
     [Theory]
     [MemberData(nameof(Indexes))]
-    public void RepoPath_gives_the_ecma_result(int index)
+    public void Every_consumer_of_the_path_rule_gives_the_ecma_result(int index) => Validator.CaseChecks.RunAll(
+        $"vector #{index} ({Vectors.Value[index].Note})",
+        ("RepoPath", () => RepoPathGivesTheEcmaResult(index)),
+        ("dotnet copy anchored with \\z", () => DotnetCopyGivesTheEcmaResult(index)),
+        ("diff parser", () => DiffParserGivesTheEcmaResult(index)));
+
+    private static void RepoPathGivesTheEcmaResult(int index)
     {
         (string input, bool valid, string note) = Vectors.Value[index];
 
         Assert.True(valid == RepoPath.IsValid(input), $"{note}: expected {valid}");
     }
 
-    [Theory]
-    [MemberData(nameof(Indexes))]
-    public void Dotnet_copy_of_the_pattern_anchored_with_z_gives_the_ecma_result(int index)
+    private static void DotnetCopyGivesTheEcmaResult(int index)
     {
         (string input, bool valid, string note) = Vectors.Value[index];
 
         Assert.True(valid == DotnetPort().IsMatch(input), $"{note}: expected {valid}");
     }
 
-    [Theory]
-    [MemberData(nameof(Indexes))]
-    public void Diff_parser_gives_the_ecma_result(int index)
+    private static void DiffParserGivesTheEcmaResult(int index)
     {
         // WI-04 (iii): the parser's path rule is RepoPath. Each vector is written C-quoted, as git
         // writes a path with special characters, on a mode-change entry that is otherwise valid.

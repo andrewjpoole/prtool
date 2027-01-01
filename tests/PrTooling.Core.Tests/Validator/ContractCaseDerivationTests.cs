@@ -108,11 +108,19 @@ public sealed class ContractCaseDerivationTests
 
     private delegate byte[] Edit(byte[] input);
 
-    public static TheoryData<string> CaseNames => new(Cases.Keys.Order(StringComparer.Ordinal));
+    /// <summary>Pins a derived case to its base document and the README's codes; a no-op for cases that are not derived.</summary>
+    internal static void CheckDerivation(string name)
+    {
+        if (!Cases.ContainsKey(name))
+        {
+            return;
+        }
 
-    [Theory]
-    [MemberData(nameof(CaseNames))]
-    public void Case_is_its_base_document_with_one_stated_edit(string name)
+        CheckIsItsBaseDocumentWithOneStatedEdit(name);
+        CheckExpectsTheCodesTheReadmeGives(name);
+    }
+
+    private static void CheckIsItsBaseDocumentWithOneStatedEdit(string name)
     {
         Derivation d = Cases[name];
         ValidatorCase c = ValidatorCorpus.Load(name);
@@ -125,9 +133,7 @@ public sealed class ContractCaseDerivationTests
         Assert.Equal(d.Diff is null ? baseDiff : d.Diff(baseDiff), File.ReadAllBytes(c.DiffPath));
     }
 
-    [Theory]
-    [MemberData(nameof(CaseNames))]
-    public void Case_expects_the_codes_the_readme_gives(string name)
+    private static void CheckExpectsTheCodesTheReadmeGives(string name)
     {
         Derivation d = Cases[name];
         ValidatorCase c = ValidatorCorpus.Load(name);
@@ -145,6 +151,13 @@ public sealed class ContractCaseDerivationTests
                 || name.Contains("two-root-values", StringComparison.Ordinal) || name.Contains("empty-input", StringComparison.Ordinal)
                 || name.Contains("invalid-utf8", StringComparison.Ordinal));
         Assert.Equal(malformed, c.Malformed);
+    }
+
+    [Fact]
+    public void Every_pinned_derivation_is_a_corpus_case()
+    {
+        // The derivation checks run per corpus case (ValidatorCorpusTests.Case_passes_every_corpus_check); a pin whose case is gone would never run.
+        Assert.All(Cases.Keys, k => Assert.Contains(k, ValidatorCorpus.CaseNames));
     }
 
     [Fact]

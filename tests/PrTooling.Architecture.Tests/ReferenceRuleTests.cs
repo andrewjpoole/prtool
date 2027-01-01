@@ -44,56 +44,38 @@ public sealed class ReferenceRuleTests
         Assert.All(m0, p => Assert.True(RepoLayout.SrcProjects.ContainsKey(p), $"{p} is missing from src/"));
     }
 
+    /// <summary>One row per project (the row names the project). Every ADR-0001 §4 rule is checked and every breach is reported.</summary>
     [Theory]
     [MemberData(nameof(RuleProjects))]
-    public void Direct_project_references_are_on_the_allowlist(string project)
+    public void Project_obeys_the_dependency_rules(string project)
     {
         string path = RequireProject(project);
         DependencyRule rule = DependencyRules.All[project];
-        if (rule.AllowedDirect is null)
+        List<string> breaches = [];
+
+        if (rule.AllowedDirect is not null)
         {
-            return;
+            string[] directProjects = RepoLayout.ProjectReferences(path).Where(r => !rule.AllowedDirect.Contains(r)).Order(StringComparer.Ordinal).ToArray();
+            string[] directAssemblies = LoadedAssemblies.SolutionReferences(project).Where(r => !rule.AllowedDirect.Contains(r)).Order(StringComparer.Ordinal).ToArray();
+            AddBreach(breaches, $"{project} must not reference {string.Join(", ", directProjects)} (direct project references, ADR-0001 §4).", directProjects);
+            AddBreach(breaches, $"{project} assembly references {string.Join(", ", directAssemblies)} (direct assembly references, ADR-0001 §4).", directAssemblies);
         }
 
-        string[] violations = RepoLayout.ProjectReferences(path)
-            .Where(r => !rule.AllowedDirect.Contains(r))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-
-        Assert.True(violations.Length == 0, $"{project} must not reference {string.Join(", ", violations)} (ADR-0001 §4).");
-    }
-
-    [Theory]
-    [MemberData(nameof(RuleProjects))]
-    public void Direct_assembly_references_are_on_the_allowlist(string project)
-    {
-        RequireProject(project);
-        DependencyRule rule = DependencyRules.All[project];
-        if (rule.AllowedDirect is null)
-        {
-            return;
-        }
-
-        string[] violations = LoadedAssemblies.SolutionReferences(project)
-            .Where(r => !rule.AllowedDirect.Contains(r))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-
-        Assert.True(violations.Length == 0, $"{project} assembly references {string.Join(", ", violations)} (ADR-0001 §4).");
-    }
-
-    [Theory]
-    [MemberData(nameof(RuleProjects))]
-    public void Leak_guards_hold_over_transitive_references(string project)
-    {
-        RequireProject(project);
-        IReadOnlySet<string> forbidden = DependencyRules.All[project].ForbiddenTransitive;
-
+        IReadOnlySet<string> forbidden = rule.ForbiddenTransitive;
         string[] viaProjects = RepoLayout.TransitiveProjectReferences(project).Where(forbidden.Contains).Order(StringComparer.Ordinal).ToArray();
         string[] viaAssemblies = LoadedAssemblies.TransitiveSolutionReferences(project).Where(forbidden.Contains).Order(StringComparer.Ordinal).ToArray();
+        AddBreach(breaches, $"{project} reaches {string.Join(", ", viaProjects)} through project references (ADR-0001 §4 leak guard).", viaProjects);
+        AddBreach(breaches, $"{project} reaches {string.Join(", ", viaAssemblies)} through assembly references (ADR-0001 §4 leak guard).", viaAssemblies);
 
-        Assert.True(viaProjects.Length == 0, $"{project} reaches {string.Join(", ", viaProjects)} through project references (ADR-0001 §4 leak guard).");
-        Assert.True(viaAssemblies.Length == 0, $"{project} reaches {string.Join(", ", viaAssemblies)} through assembly references (ADR-0001 §4 leak guard).");
+        Assert.True(breaches.Count == 0, string.Join("\n", breaches));
+    }
+
+    private static void AddBreach(List<string> breaches, string message, string[] offenders)
+    {
+        if (offenders.Length > 0)
+        {
+            breaches.Add(message);
+        }
     }
 
     [Fact]

@@ -19,7 +19,7 @@ public sealed class LockFileProjectGraphTests
         string lockFile = Path.Combine(Path.GetDirectoryName(projectPath)!, "packages.lock.json");
         if (!File.Exists(lockFile))
         {
-            return; // PackageManagementTests.Every_project_has_a_lock_file reports this.
+            return; // PackageManagementTests.Project_has_central_versions_only_and_a_lock_file reports this.
         }
 
         List<string> drift = Drift(projectPath, File.ReadAllText(lockFile));

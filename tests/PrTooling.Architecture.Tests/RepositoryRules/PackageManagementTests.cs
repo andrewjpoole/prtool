@@ -10,7 +10,7 @@ public sealed class PackageManagementTests
 
     [Theory]
     [MemberData(nameof(AllProjects))]
-    public void No_package_versions_in_project_files(string projectPath)
+    public void Project_has_central_versions_only_and_a_lock_file(string projectPath)
     {
         string[] offenders = RepoLayout.Elements(projectPath, "PackageReference")
             .Where(e => e.Attribute("Version") is not null || e.Attribute("VersionOverride") is not null
@@ -19,12 +19,7 @@ public sealed class PackageManagementTests
             .ToArray();
 
         Assert.True(offenders.Length == 0, $"{Path.GetFileName(projectPath)} sets package versions: {string.Join(", ", offenders)}. Use Directory.Packages.props.");
-    }
 
-    [Theory]
-    [MemberData(nameof(AllProjects))]
-    public void Every_project_has_a_lock_file(string projectPath)
-    {
         string lockFile = Path.Combine(Path.GetDirectoryName(projectPath)!, "packages.lock.json");
 
         Assert.True(File.Exists(lockFile), $"{Path.GetFileName(projectPath)} has no packages.lock.json.");

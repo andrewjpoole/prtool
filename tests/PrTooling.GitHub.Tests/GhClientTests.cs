@@ -8,19 +8,6 @@ public sealed class GhClientTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [MemberData(nameof(GhArgumentPolicyTests.ForbiddenCommands), MemberType = typeof(GhArgumentPolicyTests))]
-    public async Task Forbidden_commands_are_refused_before_any_process_starts(string[] arguments)
-    {
-        var runner = FakeProcessRunner.Returning();
-        GhClient client = TestValues.Client(runner);
-
-        GhException ex = await Assert.ThrowsAsync<GhException>(() => client.InvokeAsync(arguments, TimeSpan.FromSeconds(5), Ct));
-
-        Assert.Equal(GhFailureKind.Refused, ex.Kind);
-        Assert.Empty(runner.Requests);
-    }
-
     [Fact]
     public async Task Typed_calls_build_exact_argument_lists_with_an_absolute_gh_path()
     {

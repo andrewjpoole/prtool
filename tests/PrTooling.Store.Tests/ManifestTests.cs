@@ -191,17 +191,14 @@ public sealed class ManifestTests
         Assert.Equal(Encoding.UTF8.GetString(File.ReadAllBytes(golden)), Encoding.UTF8.GetString(written));
     }
 
-    public static TheoryData<string, string, bool> PatternVectors()
+    private static List<(string Rule, string Value, bool Valid)> LoadPatternVectors()
     {
-        var data = new TheoryData<string, string, bool>();
         using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(VectorDirectory, "pattern-vectors.json")));
-        foreach (JsonElement v in document.RootElement.EnumerateArray())
-        {
-            data.Add(v.GetProperty("rule").GetString()!, VectorValue(v), v.GetProperty("valid").GetBoolean());
-        }
-
-        return data;
+        return [.. document.RootElement.EnumerateArray().Select(v => (v.GetProperty("rule").GetString()!, VectorValue(v), v.GetProperty("valid").GetBoolean()))];
     }
+
+    /// <summary>One row per schema rule; the test checks every vector of the rule and names each one that disagrees.</summary>
+    public static TheoryData<string> PatternRules() => new(LoadPatternVectors().Select(v => v.Rule).Distinct(StringComparer.Ordinal));
 
     /// <summary>
     /// A vector's value: either "value", or "repeat" {prefix, unit, count} for long boundary values
@@ -222,26 +219,35 @@ public sealed class ManifestTests
     }
 
     [Theory]
-    [MemberData(nameof(PatternVectors))]
-    public void The_dotnet_port_of_each_schema_pattern_agrees_with_the_vectors(string rule, string value, bool valid)
+    [MemberData(nameof(PatternRules))]
+    public void The_dotnet_port_of_each_schema_pattern_agrees_with_the_vectors(string rule)
     {
-        bool actual = rule switch
-        {
-            "owner" => ValueRules.Owner().IsMatch(value),
-            "repo" => ValueRules.Repo().IsMatch(value) && value is not "." and not "..",
-            "sha" => ValueRules.Sha().IsMatch(value),
-            "sha256" => ValueRules.Sha256().IsMatch(value),
-            "toolVersion" => ValueRules.ToolVersion().IsMatch(value),
-            "reason" => ValueRules.Reason().IsMatch(value),
-            "gitVersion" => ValueRules.GitVersion().IsMatch(value),
-            "gitArgument" => ValueRules.IsGitArgument(value),
-            "repoPath" => ValueRules.IsPath(value),
-            "storedPath" => ValueRules.IsStoredPath(value),
-            "timestamp" => ValueRules.Timestamp().IsMatch(value),
-            _ => throw new InvalidOperationException($"unknown rule {rule}: add it to the map (fail closed)"),
-        };
-        Assert.Equal(valid, actual);
+        var vectors = LoadPatternVectors().Where(v => v.Rule == rule).ToList();
+        Assert.NotEmpty(vectors);
+        string[] disagreements =
+        [
+            .. vectors
+                .Where(v => PortResult(rule, v.Value) != v.Valid)
+                .Select(v => $"{JsonSerializer.Serialize(v.Value.Length > 80 ? v.Value[..80] + "...(" + v.Value.Length + " chars)" : v.Value)}: vector says valid={v.Valid}")
+        ];
+        Assert.True(disagreements.Length == 0, $"The .NET port of '{rule}' disagrees with {disagreements.Length} of {vectors.Count} vectors:\n{string.Join("\n", disagreements)}");
     }
+
+    private static bool PortResult(string rule, string value) => rule switch
+    {
+        "owner" => ValueRules.Owner().IsMatch(value),
+        "repo" => ValueRules.Repo().IsMatch(value) && value is not "." and not "..",
+        "sha" => ValueRules.Sha().IsMatch(value),
+        "sha256" => ValueRules.Sha256().IsMatch(value),
+        "toolVersion" => ValueRules.ToolVersion().IsMatch(value),
+        "reason" => ValueRules.Reason().IsMatch(value),
+        "gitVersion" => ValueRules.GitVersion().IsMatch(value),
+        "gitArgument" => ValueRules.IsGitArgument(value),
+        "repoPath" => ValueRules.IsPath(value),
+        "storedPath" => ValueRules.IsStoredPath(value),
+        "timestamp" => ValueRules.Timestamp().IsMatch(value),
+        _ => throw new InvalidOperationException($"unknown rule {rule}: add it to the map (fail closed)"),
+    };
 
     [Theory]
     [InlineData("snapshot-manifest.v1.schema.json", "manifest-gh.valid.json")]

@@ -27,6 +27,18 @@ public sealed partial class ValidatorCorpusTests
 
     public static TheoryData<string> CaseNames => new(ValidatorCorpus.CaseNames);
 
+    /// <summary>One test per corpus case; a failure names each check that broke (see <see cref="CaseChecks"/>).</summary>
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public void Case_passes_every_corpus_check(string name) => CaseChecks.RunAll(
+        name,
+        ("well formed", () => CheckWellFormed(name)),
+        ("malformed flag matches the document bytes", () => CheckMalformedFlagMatchesTheDocumentBytes(name)),
+        ("placeholder identifiers only", () => CheckUsesOnlyPlaceholderIdentifiers(name)),
+        ("validator reports the expected violations", () => CheckValidatorReportsTheExpectedViolations(name)),
+        ("duplicate members where the name says", () => DuplicateMemberCorpusTests.CheckDuplicateMembersAppearWhereTheCaseNameSays(name)),
+        ("derivation and expected codes", () => ContractCaseDerivationTests.CheckDerivation(name)));
+
     [Fact]
     public void Documented_codes_are_found_in_the_schema_readme()
     {
@@ -97,9 +109,7 @@ public sealed partial class ValidatorCorpusTests
         AssertSameJsonIgnoringSchema(Path.Combine(examples, "reviewstate.example.json"), reviewState.DocumentPath);
     }
 
-    [Theory]
-    [MemberData(nameof(CaseNames))]
-    public void Case_is_well_formed(string name)
+    private static void CheckWellFormed(string name)
     {
         ValidatorCase c = ValidatorCorpus.Load(name);
 
@@ -140,9 +150,7 @@ public sealed partial class ValidatorCorpusTests
         }
     }
 
-    [Theory]
-    [MemberData(nameof(CaseNames))]
-    public void Malformed_flag_matches_the_document_bytes(string name)
+    private static void CheckMalformedFlagMatchesTheDocumentBytes(string name)
     {
         // WI-10 acceptance (d), README §9.5: the §9.2 well-formedness definition is applied to the raw file bytes,
         // never to File.ReadAllText, which replaces invalid UTF-8 and strips a BOM and so would hide the fault.
@@ -179,9 +187,7 @@ public sealed partial class ValidatorCorpusTests
         Assert.True(accepted == (problems.Count == 0), $"{description}: problems [{string.Join("; ", problems)}]");
     }
 
-    [Theory]
-    [MemberData(nameof(CaseNames))]
-    public void Case_uses_only_placeholder_identifiers(string name)
+    private static void CheckUsesOnlyPlaceholderIdentifiers(string name)
     {
         // WI-10 acceptance (b), public-repository rule: every case is synthetic. This is a tripwire, not proof:
         // a real prRef or pr:// link pasted into a case fails here.
@@ -208,9 +214,7 @@ public sealed partial class ValidatorCorpusTests
         }
     }
 
-    [Theory]
-    [MemberData(nameof(CaseNames))]
-    public void Validator_reports_the_expected_violations(string name)
+    private static void CheckValidatorReportsTheExpectedViolations(string name)
     {
         // WI-10 acceptance (c) and WI-04 acceptance (a): every case is green. Inputs per case (README §9.5):
         // the raw document bytes, diff.patch bytes, the snapshot.json prRef (optional) and the files/<side>/<path> lookup.

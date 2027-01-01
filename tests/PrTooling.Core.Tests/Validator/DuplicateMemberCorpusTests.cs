@@ -12,11 +12,7 @@ public sealed class DuplicateMemberCorpusTests
 {
     private const string Marker = "-duplicate-member-";
 
-    public static TheoryData<string> CaseNames => new(ValidatorCorpus.CaseNames);
-
-    [Theory]
-    [MemberData(nameof(CaseNames))]
-    public void Duplicate_members_appear_exactly_where_the_case_name_says(string name)
+    internal static void CheckDuplicateMembersAppearWhereTheCaseNameSays(string name)
     {
         ValidatorCase c = ValidatorCorpus.Load(name);
         if (c.Malformed)
