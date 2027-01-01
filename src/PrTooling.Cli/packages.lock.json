@@ -185,6 +185,12 @@
           "PrTooling.Core": "[0.1.0, )"
         }
       },
+      "prtooling.lsp": {
+        "type": "Project",
+        "dependencies": {
+          "PrTooling.Core": "[0.1.0, )"
+        }
+      },
       "prtooling.store": {
         "type": "Project",
         "dependencies": {

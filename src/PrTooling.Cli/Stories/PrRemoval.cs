@@ -4,7 +4,7 @@ namespace PrTooling.Cli.Stories;
 
 /// <summary>
 /// Deletes everything the viewer holds for one PR: the snapshot (<c>fixtures/raw/o/r/n</c>, with its context partition and the lock file
-/// beside it), the stories (<c>stories/o/r/n</c>) and the review progress (<c>reviews/o/r/n</c>). The owner, repo and number are validated by
+/// beside it), the stories (<c>stories/o/r/n</c>), the review progress (<c>reviews/o/r/n</c>) and, when a work root is given, the code-navigation worktree (<c>.prtool/work/o/r/n</c>). The owner, repo and number are validated by
 /// the caller's route patterns; the roots are the server's own.
 /// <para>
 /// A root must be spelled as its own canonical path (a link at the root or at any parent refuses). Each target is then reached by directory
@@ -110,17 +110,18 @@ internal static class PrRemoval
         }
     }
 
-    public static Result Run(string rawRoot, string storiesRoot, string reviewsRoot, string owner, string repo, string number)
+    public static Result Run(string rawRoot, string storiesRoot, string reviewsRoot, string owner, string repo, string number, string? workRoot = null)
     {
         using var snapshot = new Chain(rawRoot, owner, repo, number);
         using var stories = new Chain(storiesRoot, owner, repo, number);
         using var reviews = new Chain(reviewsRoot, owner, repo, number);
-        if (!snapshot.TryOpen() || !stories.TryOpen() || !reviews.TryOpen())
+        using var work = workRoot is null ? null : new Chain(workRoot, owner, repo, number);
+        if (!snapshot.TryOpen() || !stories.TryOpen() || !reviews.TryOpen() || (work is not null && !work.TryOpen()))
         {
             return new Result(Outcome.Refused);
         }
 
-        if (!snapshot.Exists && !stories.Exists && !reviews.Exists)
+        if (!snapshot.Exists && !stories.Exists && !reviews.Exists && work?.Exists != true)
         {
             return new Result(Outcome.NothingThere);
         }
@@ -143,6 +144,12 @@ internal static class PrRemoval
             }
 
             if (reviews.Exists && Delete(reviews, countSuffix: string.Empty) < 0)
+            {
+                return new Result(Outcome.Failed);
+            }
+
+            // The code-navigation worktree (.prtool/work/o/r/n, docs/design/lsp.md): the caller has stopped any language server first.
+            if (work?.Exists == true && Delete(work, countSuffix: string.Empty) < 0)
             {
                 return new Result(Outcome.Failed);
             }

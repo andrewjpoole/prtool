@@ -294,6 +294,7 @@
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.21.0, )",
           "PrTooling.Core": "[0.1.0, )",
           "PrTooling.GitHub": "[0.1.0, )",
+          "PrTooling.Lsp": "[0.1.0, )",
           "PrTooling.Store": "[0.1.0, )",
           "PrTooling.Store.Evaluation": "[0.1.0, )",
           "System.CommandLine": "[2.0.16, )"
@@ -303,6 +304,12 @@
         "type": "Project"
       },
       "prtooling.github": {
+        "type": "Project",
+        "dependencies": {
+          "PrTooling.Core": "[0.1.0, )"
+        }
+      },
+      "prtooling.lsp": {
         "type": "Project",
         "dependencies": {
           "PrTooling.Core": "[0.1.0, )"

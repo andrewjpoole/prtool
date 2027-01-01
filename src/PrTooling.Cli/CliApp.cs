@@ -42,6 +42,7 @@ internal static class CliApp
         root.Subcommands.Add(Stories.ServeCommand.Create(host));
         root.Subcommands.Add(Files.FilesCommand.Create(host, getEnvironmentVariable));
         root.Subcommands.Add(Stories.RabbitHoleCommand.Create(host));
+        root.Subcommands.Add(Lsp.LspCommand.Create(host, getEnvironmentVariable));
         ParseResult parseResult = root.Parse(args);
 
         // On a parse error, invocation prints the error and usage; never read an invalid value (it throws).

@@ -3,6 +3,7 @@
     <Project Path="src/PrTooling.Cli/PrTooling.Cli.csproj" />
     <Project Path="src/PrTooling.Core/PrTooling.Core.csproj" />
     <Project Path="src/PrTooling.GitHub/PrTooling.GitHub.csproj" />
+    <Project Path="src/PrTooling.Lsp/PrTooling.Lsp.csproj" />
     <Project Path="src/PrTooling.Store.Evaluation/PrTooling.Store.Evaluation.csproj" />
     <Project Path="src/PrTooling.Store/PrTooling.Store.csproj" />
   </Folder>
@@ -11,6 +12,8 @@
     <Project Path="tests/PrTooling.Cli.Tests/PrTooling.Cli.Tests.csproj" />
     <Project Path="tests/PrTooling.Core.Tests/PrTooling.Core.Tests.csproj" />
     <Project Path="tests/PrTooling.GitHub.Tests/PrTooling.GitHub.Tests.csproj" />
+    <Project Path="tests/PrTooling.Lsp.FakeServer/PrTooling.Lsp.FakeServer.csproj" />
+    <Project Path="tests/PrTooling.Lsp.Tests/PrTooling.Lsp.Tests.csproj" />
     <Project Path="tests/PrTooling.Store.Tests/PrTooling.Store.Tests.csproj" />
   </Folder>
 </Solution>

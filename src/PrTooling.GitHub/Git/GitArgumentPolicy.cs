@@ -24,6 +24,22 @@ public static class GitArgumentPolicy
     public static string[] FetchArguments(GitSession s) =>
         [.. Prefix(s, true), "fetch", "--depth=1", "--filter=blob:none", s.Url, s.BaseSha, s.HeadSha];
 
+    /// <summary>The unfiltered fetch of the head commit (depth 1, with its blobs) into a worktree session's own repository.</summary>
+    public static string[] FetchHeadWithBlobsArguments(GitSession s) =>
+        [.. Prefix(s, true), "fetch", "--depth=1", s.Url, s.HeadSha];
+
+    /// <summary>
+    /// The checkout of the head into the session's work tree: detached, forced, no hooks, symlinks written as plain files, no fsmonitor,
+    /// no line-ending conversion. The caller also runs it with no global or system git configuration (no filter or LFS driver can apply).
+    /// </summary>
+    public static string[] CheckoutHeadArguments(GitSession s) =>
+    [
+        "-c", "core.hooksPath=" + s.HooksDirectory, "--git-dir=" + s.RepositoryDirectory, "--work-tree=" + (s.WorkTreeDirectory ?? string.Empty),
+        "-c", "core.bare=false", "-c", "core.symlinks=false", "-c", "core.fsmonitor=false", "-c", "core.autocrlf=false", "-c", "core.protectNTFS=true",
+        "-c", "advice.detachedHead=false",
+        "checkout", "--detach", "--force", "--quiet", s.HeadSha,
+    ];
+
     public static string[] DiffArguments(GitSession s) =>
         [.. Prefix(s, true), .. DiffRecipe, s.BaseSha, s.HeadSha];
 
@@ -67,6 +83,11 @@ public static class GitArgumentPolicy
             return null;
         }
 
+        if (session.WorkTreeDirectory is not null && arguments.SequenceEqual(CheckoutHeadArguments(session), StringComparer.Ordinal))
+        {
+            return null;
+        }
+
         string[] prefix = Prefix(session, true);
         if (arguments.Count <= prefix.Length || !arguments.Take(prefix.Length).SequenceEqual(prefix, StringComparer.Ordinal))
         {
@@ -76,6 +97,9 @@ public static class GitArgumentPolicy
         IReadOnlyList<string> rest = [.. arguments.Skip(prefix.Length)];
         return rest[0] switch
         {
+            "fetch" when session.WorkTreeDirectory is not null => rest.SequenceEqual(FetchHeadWithBlobsArguments(session).Skip(prefix.Length), StringComparer.Ordinal)
+                ? null
+                : "git fetch for a worktree must be exactly: --depth=1 <allowlisted url> <head sha>",
             "fetch" => rest.SequenceEqual(FetchArguments(session).Skip(prefix.Length), StringComparer.Ordinal)
                 ? null
                 : "git fetch must be exactly: --depth=1 --filter=blob:none <allowlisted url> <merge base sha> <head sha>",

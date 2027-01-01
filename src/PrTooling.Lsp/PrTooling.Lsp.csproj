@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Language-server client (docs/design/lsp.md). JSON-RPC over stdio only: no network types, no dependency on the GitHub, Store or Cli projects.
+    Starts a language server process with a scrubbed environment; never sends edits.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\PrTooling.Core\PrTooling.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PrTooling.Lsp.Tests" />
+  </ItemGroup>
+</Project>

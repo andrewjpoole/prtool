@@ -68,6 +68,9 @@ internal sealed partial class StoryServer : IDisposable
     private readonly string _rawRoot;
     private readonly string _webRoot;
     private readonly ReviewProgressStore _progress;
+
+    /// <summary>Where code-navigation worktrees live: <c>.prtool/work</c> beside <c>reviews/</c> (gitignored, removed with the PR and by purge).</summary>
+    private string WorkRoot => Path.Combine(Path.GetDirectoryName(_reviewsRoot)!, ".prtool", "work");
     private readonly CommentsService _comments;
     private readonly byte[] _token;
     private readonly HttpListener _listener = new();
@@ -709,7 +712,7 @@ internal sealed partial class StoryServer : IDisposable
             return;
         }
 
-        PrRemoval.Result result = _progress.Exclusive(() => PrRemoval.Run(_rawRoot, _storiesRoot, _reviewsRoot, owner, repo, number));
+        PrRemoval.Result result = _progress.Exclusive(() => PrRemoval.Run(_rawRoot, _storiesRoot, _reviewsRoot, owner, repo, number, WorkRoot));
         switch (result.Outcome)
         {
             case PrRemoval.Outcome.Removed:

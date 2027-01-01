@@ -34,6 +34,7 @@ public interface IProcessRunner
 /// Text written to the child's stdin as UTF-8 (then stdin is closed); null sends nothing. Used for gh write calls
 /// (<c>--input -</c>), so user text never appears on a command line. Never logged.
 /// </param>
+/// <param name="WorkingDirectory">The child's working directory (absolute), or null for the parent's. Used for restore inside a worktree.</param>
 public sealed record ProcessRequest(
     string FileName,
     IReadOnlyList<string> Arguments,
@@ -41,7 +42,8 @@ public sealed record ProcessRequest(
     TimeSpan Timeout,
     int MaxOutputBytes,
     IReadOnlyCollection<string>? InheritedAllowlist = null,
-    string? StandardInput = null);
+    string? StandardInput = null,
+    string? WorkingDirectory = null);
 
 /// <summary>How a process run ended.</summary>
 public enum ProcessOutcome

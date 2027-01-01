@@ -9,7 +9,7 @@ Which C# language server should slice 1 build on (Roslyn LS or csharp-ls), does 
 ## Method
 
 - Harness: `tools/lsp-spike/spike.mjs` (throwaway; see its README). It speaks LSP over stdio, opens files with `didOpen`, and queries `definition`, `references`, `implementation` and `callHierarchy` (`prepareCallHierarchy` then `incomingCalls`).
-- Cold start: process spawn until the first correct answer for call site 1 (polled once a second). It does not include `dotnet restore`: both C# targets were already restored, because network use was limited to installing the servers. Restore time is still unmeasured.
+- Cold start: process spawn until the first correct answer for call site 1 (polled once a second). It does not include `dotnet restore`: both C# targets were already restored, because network use was limited to installing the servers. Restore time was measured in slice 1 (below).
 - Latency: each site is queried in pass 1 (first touch) and pass 2 (warm); p50 and p95 are over all sites of a pass, in ms.
 - "Resolved" means the answer has no error and contains every expected file (for example an implementation query on an interface must return the implementing files). DI cases are interface-to-implementation queries, including ones made from a call through an interface field and from a `Resolve<IGreeter>()` call.
 - Environment for every server: PATH only, empty temporary HOME and TMPDIR, `DOTNET_ROOT`, `DOTNET_CLI_TELEMETRY_OPTOUT`, `DOTNET_ROLL_FORWARD=Major`, `NUGET_PACKAGES` set to the existing package cache. No tokens.
@@ -60,3 +60,15 @@ By the plan's rule: resolution is not worse (csharp-ls 21/21 native against Rosl
 Risks of that choice, for slice 1: csharp-ls releases after 0.28.0 need .NET 11, so pinning 0.28.0 means staying behind until the repository moves to SDK 11, and it is a smaller project than the Roslyn LS. If either matters, Roslyn LS with callers built from references and document symbols is the fallback, at the costs above. Confirm this recommendation before slice 1 builds on it.
 
 typescript-language-server 5.1.3 over typescript 5.9.3 meets the bar on the fixture.
+
+## Restore timing (slice 1)
+
+Measured with `prtool lsp prepare --accept-risk --restore` (the real slice 1 path: dedicated bare repository, depth-1 fetch of the head with blobs, checkout, then restore with the cleaned environment: empty HOME/TMPDIR and a fresh NuGet or npm cache inside the session directory, so nothing is warm). Same machine as above, Debug build of prtool, home broadband.
+
+| Target | Step | Wall clock |
+|---|---|---|
+| This repository's own head (`1aa5a32`, public, 1529 files) | fetch + checkout | 1.3 s |
+| Same | `dotnet restore PrTooling.slnx`, empty NuGet cache (whole solution, all test projects) | 5.3 s |
+| TypeScript: `package.json` + lockfile of the pinned servers (2 packages), empty npm cache | `npm ci --ignore-scripts` | 1.0 s |
+
+The TypeScript fixture in `fixtures/synthetic/lsp/ts` has no dependencies and no `package-lock.json`, so it has nothing to restore; the row above is a real lockfile with two packages, so it shows the floor (registry round trips), not a large frontend. The C# figure is one sample from a fresh cache (packages come from nuget.org); a solution with many more packages will take longer, and the restore has a 10 minute cap. Treat these as indicative of order of magnitude only.

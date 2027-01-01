@@ -14,6 +14,7 @@ internal static class DependencyRules
 {
     public const string Core = "PrTooling.Core";
     public const string GitHub = "PrTooling.GitHub";
+    public const string Lsp = "PrTooling.Lsp";
     public const string Store = "PrTooling.Store";
     public const string StoreEvaluation = "PrTooling.Store.Evaluation";
     public const string Cli = "PrTooling.Cli";
@@ -32,6 +33,7 @@ internal static class DependencyRules
     {
         Rule(Core, allowed: []),
         Rule(GitHub, allowed: [Core]),
+        Rule(Lsp, allowed: [Core], forbiddenTransitive: [GitHub, Store, StoreEvaluation, Cli]),
         Rule(Store, allowed: [Core], forbiddenTransitive: [StoreEvaluation]),
         Rule(StoreEvaluation, allowed: [Core, Store]),
         new DependencyRule(Cli, AllowedDirect: null, ForbiddenTransitive: Set()),

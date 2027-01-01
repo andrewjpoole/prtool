@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PrTooling.Lsp\PrTooling.Lsp.csproj" />
+  </ItemGroup>
+
+  <!-- The canned LSP server the tests start as a child process. Built and copied beside the tests by a target, not a ProjectReference: the
+       architecture rules (and lock files) only allow test projects to reference src/ projects. -->
+  <PropertyGroup>
+    <FakeServerProject>$(MSBuildThisFileDirectory)..\PrTooling.Lsp.FakeServer\PrTooling.Lsp.FakeServer.csproj</FakeServerProject>
+  </PropertyGroup>
+  <Target Name="BuildFakeLspServer" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="$(FakeServerProject)" Targets="Restore" Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="$(FakeServerProject)" Targets="Build" Properties="Configuration=$(Configuration);OutDir=$(MSBuildThisFileDirectory)obj\fakeserver\$(Configuration)\" />
+  </Target>
+  <Target Name="CopyFakeLspServer" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <FakeServerFile Include="$(MSBuildThisFileDirectory)obj\fakeserver\$(Configuration)\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(FakeServerFile)" DestinationFiles="@(FakeServerFile->'$(OutDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

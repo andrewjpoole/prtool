@@ -34,6 +34,21 @@ Enforcement is off for the PoC: the session is a normal one with `gh` available.
 
 The model never sees comment text through prtool, and none of this is regulatory guidance.
 
+## Code navigation (LSP)
+
+`prtool lsp prepare` (and, in later slices, the viewer) can check out one PR's head and run a language server and build tooling on it (`docs/design/lsp.md`). Off by default; nothing here runs without you accepting this warning: "Code navigation runs build tooling from this PR on your machine. The PR's code can run commands, read files your user can read and use your network. Only enable it for PRs you trust." The code path needs a `WorktreeConsent`; the CLI gives one only for `--accept-risk`.
+
+- **What runs.** `dotnet restore` or `npm ci --ignore-scripts` inside the checkout, then the language server (csharp-ls 0.28.0, typescript-language-server 5.1.3, optionally Roslyn LS). MSBuild, NuGet and analyzers load code and targets from the PR, so restore and server start execute the PR's code. Source generators and analyzers run when the server loads the solution.
+- **Scrubbed.** Children start from an empty environment: a minimal PATH, and HOME, TMPDIR and XDG directories that are new and empty under `.prtool/work/.../session`, NuGet and npm caches inside it, telemetry off. No `GH_*`, `GITHUB_*`, `AZURE_*`, `AWS_*`, token, key, password or SSH-agent variable is passed or accepted. Your git configuration is not read by the checkout.
+- **Not protected.** There is no sandbox. The PR's code runs as you, so a hostile PR can still read anything your account can read (files, keychain items reachable without a prompt, cloud credentials in your home directory) and use the network, and restore needs the network. The scrub and the throwaway directory reduce accidents and casual attacks, not a determined one. For PRs from outside your trust boundary use a container or VM, or do not enable it.
+- **Pinned servers.** Each server is launched by an explicit absolute path (never PATH lookup) after its files match the SHA-256 in `PrTooling.Lsp`; a mismatch refuses to start. `prtool lsp doctor` checks this and prints install commands as text. prtool never downloads or installs a server.
+- **Network.** Only three things use it: the existing `gh`/git reads, the depth-1 `git fetch` of the head's file contents (one PR, on request), and the restore step. The language client has no network types.
+- **Git shapes.** Two new exact git argument lists, for a worktree session only: `fetch --depth=1 <https://github.com/o/r.git> <headSha>` (the head is the session's own; no other URL, ref or option), and `checkout --detach --force --quiet <headSha>` with the fixed `--work-tree`, `core.bare=false`, `core.symlinks=false`, `core.fsmonitor=false`, `core.autocrlf=false`, `core.protectNTFS=true` options. Everything else (other paths, branches, submodules, worktree add, reset, config) is refused, and tests cover each bypass.
+- **Where and cleanup.** `.prtool/work/<o>/<r>/<n>/<headSha>/` with 0700 directories, gitignored and unreadable to the author agents by the existing deny rules. Removing a PR in the viewer deletes it with no-follow handles (a link inside is removed as a link); `prtool purge` deletes all of `.prtool`.
+- **Output is untrusted text.** Server results are bounded (message size, 500 results) and never sent to a model by prtool. Stderr kept for diagnostics is cut and stripped of control characters.
+
+Not regulatory guidance; these are engineering controls for a review tool.
+
 ## Redaction
 
 Dropped for the PoC, and the library is removed. If needed later it would be rebuilt as a filter inside `prtool fetch`. The earlier threat model, ADRs and redaction spec are in git history, for example `git log --diff-filter=D -- docs/security/threat-model.md`.

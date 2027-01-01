@@ -1,6 +1,6 @@
 # LSP: language-server facts for navigation and classification
 
-Status: plan. Slice 0 (spike and async `/api/lsp` dispatch) is done; nothing else is built. Not regulatory guidance: outputs are review aids.
+Status: plan. Slices 0 (spike and async `/api/lsp` dispatch) and 1 (client, worktree, doctor; no routes or viewer yet) are done. Not regulatory guidance: outputs are review aids.
 
 Exp 5 in `docs/PLAN.md` says "Roslyn on the head checkout". This plan generalises that to the Language Server Protocol so one client serves C# and TypeScript/JavaScript first and other languages later.
 
@@ -125,7 +125,7 @@ Controls
 
 Residual risk (stated plainly): the env scrub and a worktree do not stop the PR's code from reading files the user can read or from using the network during restore. Without a sandbox or container, a hostile PR can exfiltrate anything your account can read. Mitigations reduce accident and casual attacks, not a determined one. For PRs from outside your trust boundary, use a container/VM or do not enable it.
 
-`docs/safety.md` changes (proposed, apply with slice 1):
+`docs/safety.md` changes (applied in slice 1; "Code navigation (LSP)" there is the authority):
 - New section "Code navigation (LSP)": the honest description above, the warning text, the isolation table, and the two new exceptions: "prtool may run a language server and build tooling on a local checkout" and "`git fetch` of file contents for one PR on request".
 - "Hygiene": `.prtool/work/` is gitignored and removed by `purge`.
 - "Context files": note that LSP results may point into files that are not cached; the viewer shows them only from the worktree and never sends them to the model.
@@ -160,7 +160,7 @@ Owners: Gimli backend, Legolas web, Samwise tests. Each slice is independently s
 | # | Slice | Owner | Exit criteria | Measure |
 |---|---|---|---|---|
 | 0 (done) | Spike: Roslyn LS vs csharp-ls vs tsserver on the fixtures and one large real solution; async route dispatch; timing notes. Results: `docs/experiments/lsp-spike.md` (recommends csharp-ls 0.28.0, pending confirmation); `GET /api/lsp/status` stub answers off the request thread | Gimli | Cold start and per-request p50/p95 recorded in `docs/experiments/`; choice made | Exp 5 sample: resolved call sites of 20, at least 90% including DI; cold start under 3 min for the largest sample |
-| 1 | `PrTooling.Lsp` client + fake server + env scrub + worktree via new git shapes + `lsp doctor` + safety.md changes | Gimli, Samwise | Fake-server tests green; worktree created and removed by `remove`/`purge`; allowlist tests; safety.md merged | No change in existing test time; zero secrets in child env |
+| 1 (done) | `PrTooling.Lsp` client + fake server + env scrub + worktree via new git shapes + `lsp doctor` + safety.md changes | Gimli, Samwise | Fake-server tests green; worktree created and removed by `remove`/`purge`; allowlist tests; safety.md merged | No change in existing test time; zero secrets in child env |
 | 2 | `/api/lsp` status, prepare (two-step), query definition and references, for one language (C#) | Gimli | Routes covered; indexing, failed and partial states honest | Query p95 under 2 s warm |
 | 3 | Viewer: chip, consent dialog, click popover, results panel, jump using `resolveBookmark`, trail and Back | Legolas, Samwise | Back returns to exact prior line 100% on the sample; keyboard path works | Time to follow a flow across 3 files, against manual search (user timing on 3 flows); Exp 5 success rule |
 | 4 | Callers and implementations (DI), TypeScript server | Gimli, Legolas | DI implementations found on the fixture; TS fixture green | Exp 5 at least 90% of 20 call sites |
@@ -192,3 +192,12 @@ Proposed edits to `docs/PLAN.md` (not made):
 5. Head-only navigation for now; no base checkout.
 6. JavaScript repos installed with `npm ci --ignore-scripts` may give degraded results. Best effort for the PoC.
 7. The `Category=Lsp` tests run in CI, as their own job in parallel with the existing jobs so the pipeline's wall-clock time does not grow. Skip rather than fail if a server cannot be installed in CI.
+
+## Slice 1 as built (deviations and findings)
+
+- Project `src/PrTooling.Lsp` depends on Core only (architecture rule; no network types, a test checks the assembly references). The client, strict Content-Length framing, request timeouts with `$/cancelRequest`, crash detection, idle shutdown, UTF-16 position checks, `ProbeReadyAsync`, the environment builder and the pinned server registry live there. Worktree, restore and `prtool lsp doctor|prepare` are in `PrTooling.Cli` because they use the git and process wrappers.
+- Deviation: the worktree is not a `git worktree add` on the blobless cache. Each head gets its own bare repository next to its checkout, `.prtool/work/<o>/<r>/<n>/<headSha>/{repo.git,head,session}`, filled by `git fetch --depth=1 <allowlisted url> <headSha>` (with blobs; the only call that downloads file contents) and `git checkout --detach --force` with `--work-tree`. Cleanup is one directory delete (`PrRemoval` with no-follow handles, or purge). Cost: the head is downloaded again (a depth-1 fetch, 1.3 s with checkout on this repository).
+- Checkout runs with `GIT_CONFIG_GLOBAL`/`GIT_CONFIG_SYSTEM` pointed at the null device, so no user filter, LFS driver or hook applies; `core.symlinks=false` writes symlinks as plain text files; submodules are not initialised.
+- Consent is a type: `WorktreeManager.CreateAsync` needs a `WorktreeConsent`; the only constructor path is `WorktreeConsent.Accepted()`, which the command calls after `--accept-risk`. Slice 2 must call it only after the viewer's consent step.
+- Assumption disproved: none of the plan's. Found: restore with an empty NuGet cache is cheap on this repository (5.3 s); the larger cost is the server loading the solution (cold start in the spike).
+- Roslyn LS stays an optional registry entry (not required by `lsp doctor`); pins cover only the osx-arm64 build.

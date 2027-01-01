@@ -93,6 +93,14 @@ public sealed partial class GitClient
     public Task FetchAsync(GitSession session, CancellationToken cancellationToken) =>
         RunAsync(GitArgumentPolicy.FetchArguments(session), session, noLazyFetch: true, cancellationToken);
 
+    /// <summary>Worktree sessions only: fetches the head commit with its blobs (depth 1), the one call that downloads file contents.</summary>
+    public Task FetchHeadWithBlobsAsync(GitSession session, CancellationToken cancellationToken) =>
+        RunAsync(GitArgumentPolicy.FetchHeadWithBlobsArguments(session), session, noLazyFetch: true, cancellationToken);
+
+    /// <summary>Worktree sessions only: checks the fetched head out into the work tree, with no global or system git configuration.</summary>
+    public Task CheckoutHeadAsync(GitSession session, CancellationToken cancellationToken) =>
+        RunAsync(GitArgumentPolicy.CheckoutHeadArguments(session), session, noLazyFetch: true, cancellationToken, isolateConfiguration: true);
+
     /// <summary>
     /// The fixed-recipe diff between the two SHAs. It is the one call that may fetch the blobs the
     /// diff needs from the same allowlisted URL, so it does not set GIT_NO_LAZY_FETCH.
@@ -109,9 +117,9 @@ public sealed partial class GitClient
         return result.ExitCode == 0 ? result.StandardOutput : null;
     }
 
-    private async Task<string> RunAsync(IReadOnlyList<string> arguments, GitSession? session, bool noLazyFetch, CancellationToken cancellationToken)
+    private async Task<string> RunAsync(IReadOnlyList<string> arguments, GitSession? session, bool noLazyFetch, CancellationToken cancellationToken, bool isolateConfiguration = false)
     {
-        ProcessResult result = await InvokeAsync(arguments, session, noLazyFetch, cancellationToken).ConfigureAwait(false);
+        ProcessResult result = await InvokeAsync(arguments, session, noLazyFetch, cancellationToken, isolateConfiguration).ConfigureAwait(false);
         if (result.ExitCode != 0)
         {
             string detail = _redactor.Redact(result.StandardError);
@@ -124,7 +132,7 @@ public sealed partial class GitClient
         return result.StandardOutput;
     }
 
-    private async Task<ProcessResult> InvokeAsync(IReadOnlyList<string> arguments, GitSession? session, bool noLazyFetch, CancellationToken cancellationToken)
+    private async Task<ProcessResult> InvokeAsync(IReadOnlyList<string> arguments, GitSession? session, bool noLazyFetch, CancellationToken cancellationToken, bool isolateConfiguration = false)
     {
         using Activity? activity = GitHubTelemetry.Source.StartActivity("git.invoke", ActivityKind.Client);
         long started = Stopwatch.GetTimestamp();
@@ -149,6 +157,14 @@ public sealed partial class GitClient
         if (noLazyFetch)
         {
             environment["GIT_NO_LAZY_FETCH"] = "1";
+        }
+
+        if (isolateConfiguration)
+        {
+            // No user or system configuration: a filter or LFS driver defined there cannot run on the PR's files.
+            environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+            environment["GIT_CONFIG_SYSTEM"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+            environment["GIT_CONFIG_NOSYSTEM"] = "1";
         }
 
         var request = new ProcessRequest(_options.ExecutablePath, [.. arguments], environment, _options.Timeout, _options.MaxOutputBytes, InheritedEnvironment);
@@ -180,7 +196,7 @@ public sealed partial class GitClient
 
         foreach (string a in arguments)
         {
-            if (a is "init" or "fetch" or "diff" or "cat-file")
+            if (a is "init" or "fetch" or "diff" or "cat-file" or "checkout")
             {
                 return a;
             }

@@ -41,4 +41,4 @@ A story comes from running the author prompt in `prompts/retro-author.md` with y
 
 ## Status
 
-Experiment 1 (story grouping) has passed. Next is Experiment 2, change classification. Call-graph navigation and narrated debugger walkthroughs are planned.
+Experiment 1 (story grouping) has passed. Next is Experiment 2, change classification. Call-graph navigation is planned (`prtool lsp doctor` and `prtool lsp prepare` exist; there is no viewer support yet; see `docs/design/lsp.md` and the LSP section of `docs/safety.md`), as are narrated debugger walkthroughs.
