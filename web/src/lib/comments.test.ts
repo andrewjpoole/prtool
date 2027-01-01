@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agoText, extendRange, indexThreads, mayRefresh, nextDelay, outdatedFor, parseComments, splitSuggestions, spanOfThread, suggestionBlock, threadsAt, type Thread } from './comments';
+import { agoText, indexThreads, mayRefresh, nextDelay, outdatedFor, parseComments, splitSuggestions, spanOfThread, suggestionBlock, threadsAt, type Thread } from './comments';
 
 const c = (id: string, extra: Record<string, unknown> = {}) => ({ id, databaseId: 1, author: 'me', body: 'hi', createdAt: '', updatedAt: '', canUpdate: true, canDelete: true, pending: false, reactions: [], ...extra });
 const t = (id: string, over: Record<string, unknown> = {}) => ({ id, resolved: false, outdated: false, path: 'src/a.cs', side: 'RIGHT', line: 3, startLine: null, startSide: null, originalLine: 3, canResolve: true, canUnresolve: false, comments: [c('c1')], ...over });
@@ -35,17 +35,6 @@ describe('anchoring threads to lines', () => {
     expect(outdatedFor(idx, ['src/a.cs']).map((x) => x.id)).toEqual(['o']);
     expect(outdatedFor(idx, ['other.cs'])).toEqual([]);
     expect(spanOfThread(d.threads.find((x) => x.id === 'o') as Thread)).toBeNull();
-  });
-});
-
-describe('extendRange', () => {
-  it('a plain click is one line; shift-click or drag extends on the same side in either direction', () => {
-    expect(extendRange(null, { side: 'RIGHT', n: 5 }, false)).toEqual({ side: 'RIGHT', from: 5, to: 5 });
-    expect(extendRange({ side: 'RIGHT', n: 5 }, { side: 'RIGHT', n: 9 }, true)).toEqual({ side: 'RIGHT', from: 5, to: 9 });
-    expect(extendRange({ side: 'RIGHT', n: 9 }, { side: 'RIGHT', n: 5 }, true)).toEqual({ side: 'RIGHT', from: 5, to: 9 });
-  });
-  it('another side starts afresh', () => {
-    expect(extendRange({ side: 'LEFT', n: 5 }, { side: 'RIGHT', n: 9 }, true)).toEqual({ side: 'RIGHT', from: 9, to: 9 });
   });
 });
 

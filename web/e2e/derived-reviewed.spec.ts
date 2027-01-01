@@ -130,3 +130,33 @@ test('removing one of the ranges un-derives it, and the hunk button marks it aga
   // A hand mark was not derived from lines, so un-marking it leaves the remaining line marks alone.
   expect(ranges.held()).toBeGreaterThan(0);
 });
+
+test('one range over the visible new-side lines of a hunk with removed lines flips it; the file header follows in the Files view', async ({ app: page }) => {
+  const res = await page.request.get('/api/story/example-org/example-repo/42/story.json');
+  const units = ((await res.json()) as { units: U[] }).units.filter((x) => x.unit === 'hunk' && x.kind === 'modify' && spans(x.text).base.length > 0);
+  const u = units.find((x) => units.filter((v) => v.path === x.path).length === 1) ?? units[0]!;
+  // First and last line that has a new-side number (added or context).
+  const m = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(u.text)!;
+  let n = Number(m[1]);
+  const nums: number[] = [];
+  for (const l of u.text.replace(/\n$/, '').split('\n').slice(1)) {
+    if (l.startsWith('-') || l.startsWith('\\')) continue;
+    nums.push(n++);
+  }
+  await stubRanges(page);
+  await page.goto('/s/example-org/example-repo/42/story.json?view=files');
+  const section = page.locator('section.file', { has: page.locator(`[data-card][data-unit="${u.id}"]`) });
+  await expect(section.locator('.file-head .mark')).toHaveText('Mark file reviewed');
+  const c = section.locator(`[data-card][data-unit="${u.id}"]`).first();
+  // Only the new-side lines are selected: the removed lines are in between and are not in the selection.
+  await c.locator(`.gut-btn[data-n="${nums[0]}"][data-side="head"]`).first().click();
+  await c.locator(`.gut-btn[data-n="${nums[nums.length - 1]}"][data-side="head"]`).first().click({ modifiers: ['Shift'] });
+  await c.getByRole('group', { name: 'Selected lines' }).getByRole('button', { name: /^Mark .* reviewed$/ }).click();
+  if (units.filter((v) => v.path === u.path).length === 1) await expect(section.locator('.file-head .mark')).toHaveText(/Unmark file/);
+  await expect(markBtn(c)).toHaveText(/Unmark/);
+  // Un-marking the file clears those ranges.
+  if (units.filter((v) => v.path === u.path).length === 1) {
+    await section.locator('.file-head .mark').click();
+    await expect(markBtn(c)).toHaveText('Mark reviewed');
+  }
+});

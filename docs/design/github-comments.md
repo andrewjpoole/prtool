@@ -33,7 +33,7 @@ Writes go viewer -> `prtool serve` -> `gh`. This is the first time `gh` writes a
 ## UX (Legolas)
 
 - Thread cards inline under the diff line they anchor to, in the story view and the file page; resolved threads collapse (as GitHub); outdated threads grouped.
-- "+" affordance on hover in the gutter (click, or click-drag/shift-click for a range) opens the GitHub-style composer: Write/Preview tabs, markdown rendered with the existing sanitised renderer, "Add single comment" vs "Start a review" / "Add review comment", suggestion button inserting a suggestion block prefilled with the selected lines.
+- speech-bubble "Add comment" affordance in the gutter (one line; for several lines, select them and use "Comment" in the selection toolbar) opens the GitHub-style composer: Write/Preview tabs, markdown rendered with the existing sanitised renderer, "Add single comment" vs "Start a review" / "Add review comment", suggestion button inserting a suggestion block prefilled with the selected lines.
 - Review bar (like GitHub's "Finish your review"): pending count, Submit review dialog with event choice, confirm step.
 - Conversation tab/section above the files with PR-level comments and a composer.
 - Edit/delete in a "..." menu on the user's own comments only; delete asks to confirm. Reactions as the GitHub emoji picker row.

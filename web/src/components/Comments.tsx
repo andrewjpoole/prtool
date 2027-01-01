@@ -1,6 +1,6 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { fetchComments, postComments } from '../lib/api';
-import { agoText, extendRange, indexThreads, mayRefresh, nextDelay, outdatedFor, parseComments, REACTIONS, spanOfThread, splitSuggestions, suggestionBlock, threadsAt, type CommentItem, type CommentsDoc, type LineRange, type Thread, type ThreadIndex } from '../lib/comments';
+import { agoText, indexThreads, mayRefresh, nextDelay, outdatedFor, parseComments, REACTIONS, spanOfThread, splitSuggestions, suggestionBlock, threadsAt, type CommentItem, type CommentsDoc, type LineRange, type Thread, type ThreadIndex } from '../lib/comments';
 import { parseFlag, readPref, writePref } from '../lib/prefs';
 import type { StoryRef } from '../lib/types';
 import { CommentIcon } from './Icons';
@@ -598,8 +598,6 @@ export interface LineAnchor {
 
 export const NOT_IN_DIFF = 'GitHub only allows comments on lines in the diff.';
 
-const dragStart: { current: { side: 'LEFT' | 'RIGHT'; n: number; path: string } | null } = { current: null };
-
 /** A fixed-width cell: a comment icon where a conversation is anchored, a "+" on hover or focus where one can be started. */
 export const CmCell = memo(function CmCell({ a }: { a: LineAnchor }) {
   const api = useComments();
@@ -610,10 +608,10 @@ export const CmCell = memo(function CmCell({ a }: { a: LineAnchor }) {
   const threads = [...threadsAt(api.index, a.paths, 'RIGHT', a.right), ...threadsAt(api.index, a.paths, 'LEFT', a.left)];
   const first = threads[0];
   const text = first ? `${first.comments.length} ${first.comments.length === 1 ? 'comment' : 'comments'}${first.resolved ? ' (resolved)' : ''}` : '';
-  const open = (e: React.MouseEvent<HTMLElement>) => {
+  // One line. To comment on several lines, select them and use "Comment" in the selection toolbar.
+  const open = () => {
     if (n === null || !path) return;
-    const range = extendRange(api.composer && api.composer.side === side ? { side, n: api.composer.from } : null, { side, n }, e.shiftKey);
-    api.openComposer(targetFor(a, path, range));
+    api.openComposer(targetFor(a, path, { side, from: n, to: n }));
   };
   return (
     <span className="cm-cell">
@@ -653,18 +651,8 @@ export const CmCell = memo(function CmCell({ a }: { a: LineAnchor }) {
           data-side={side}
           data-path={path}
           aria-label="Add comment"
-          {...tipProps('Add comment', { hint: 'Shift-click or drag to include more lines' })}
-          onMouseDown={(e) => {
-            if (e.button === 0) dragStart.current = { side, n, path };
-          }}
+          {...tipProps('Add comment')}
           onClick={open}
-          onMouseUp={() => {
-            // The pointer was pressed on another "+" of the same file and side and released on this one: that is a range.
-            const st = dragStart.current;
-            dragStart.current = null;
-            if (!st || st.side !== side || st.path !== path || st.n === n) return;
-            api.openComposer(targetFor(a, st.path, extendRange({ side: st.side, n: st.n }, { side, n }, true)));
-          }}
         >
           <CommentIcon />
         </button>

@@ -198,12 +198,6 @@ export interface LineRange {
   to: number;
 }
 
-/** A click on "+" starts a range; shift-click or a drag to another line on the same side extends it (either direction). Another side starts afresh. */
-export function extendRange(start: { side: 'LEFT' | 'RIGHT'; n: number } | null, to: { side: 'LEFT' | 'RIGHT'; n: number }, extend: boolean): LineRange {
-  if (!extend || !start || start.side !== to.side) return { side: to.side, from: to.n, to: to.n };
-  return { side: to.side, from: Math.min(start.n, to.n), to: Math.max(start.n, to.n) };
-}
-
 /* ---------- suggestions ---------- */
 
 export type BodyPart = { kind: 'text'; text: string } | { kind: 'suggestion'; lines: string[] };

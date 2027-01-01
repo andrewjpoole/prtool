@@ -268,7 +268,7 @@ test.describe('commenting on lines and ranges', () => {
     expect(s.ops[0]).toMatchObject({ op: 'comment-line', path: u.path, side: 'LEFT', line: old });
   });
 
-  test('select a range, then Comment in the selection toolbar; a drag on the "+" does the same', async ({ app: page }) => {
+  test('select a range, then Comment in the selection toolbar; the bubble is one line only', async ({ app: page }) => {
     const { u, line } = await hunk(page);
     const s = await stub(page, []);
     await page.goto(STORY);
@@ -283,19 +283,13 @@ test.describe('commenting on lines and ranges', () => {
     await composer.getByRole('button', { name: 'Start a review' }).click();
     await expect.poll(() => s.ops.length).toBe(1);
     expect(s.ops[0]).toMatchObject({ op: 'comment-line', path: u.path, side: 'RIGHT', startLine: line, line: line + 1, pending: true });
-    // Drag from one "+" to the next.
+    // The bubble on a line is a single-line comment: shift-click does not extend it.
     await page.reload();
     const a = c.locator('.l', { has: page.locator(`.gut-btn[data-n="${line}"][data-side="head"]`) }).first();
-    const b = c.locator('.l', { has: page.locator(`.gut-btn[data-n="${line + 1}"][data-side="head"]`) }).first();
     await a.hover();
-    const from = await a.locator('.cm-add').boundingBox();
-    await page.mouse.move(from!.x + 5, from!.y + 5);
-    await page.mouse.down();
-    await b.hover();
-    const to = await b.locator('.cm-add').boundingBox();
-    await page.mouse.move(to!.x + 5, to!.y + 5);
-    await page.mouse.up();
-    await expect(c.getByRole('group', { name: /New comment on/ })).toContainText(`lines ${line}-${line + 1}`);
+    await a.locator('.cm-add').click({ modifiers: ['Shift'] });
+    await expect(c.getByRole('group', { name: /New comment on/ })).toContainText(`line ${line}`);
+    await expect(c.getByRole('group', { name: /New comment on/ })).not.toContainText('lines');
   });
 
   test('lines GitHub cannot take a comment on show a disabled "+" with the reason, in revealed whole-file lines and in the selection toolbar', async ({ app: page }) => {

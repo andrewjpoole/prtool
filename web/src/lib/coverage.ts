@@ -1,25 +1,27 @@
 import { parseHunk } from './hunk';
-import { fullyCovers, normalise, type CodeFile, type Span } from './ranges';
+import { covers, type CodeFile, type Span } from './ranges';
 import type { Unit } from './types';
 
-/* A hunk counts as reviewed by lines when every line it changes is inside marked line ranges.
-   "Every line" means the changed lines: added lines on the new (head) side, removed lines on the old (base) side.
-   Context lines are not counted: they are not part of the change, and they exist on both sides. */
+/* A hunk counts as reviewed by lines when every line it changes is covered by marked line ranges.
+   Context lines are not required (they are not part of the change, and a range over them is fine).
+   An added line is covered by a head-side range; a removed line by a base-side range. A line also counts when the range of the other
+   side runs across it: a removed line has no new-side number, so a selection from the first to the last visible line of the hunk on the
+   new side passes over it, and that covers it (its nearest numbered neighbours above and below are both covered; at the edge of the
+   hunk the one neighbour that exists). The same holds for an added line under a base-side range. */
 
-export interface Changed {
-  head: Span[];
-  base: Span[];
+export interface Shown {
+  kind: 'add' | 'del' | 'ctx';
+  oldNo: number | null;
+  newNo: number | null;
 }
 
-/** The added (head) and removed (base) line numbers of a hunk, as merged spans. */
-export function changedSpans(text: string): Changed {
-  const head: Span[] = [];
-  const base: Span[] = [];
-  for (const l of parseHunk(text)) {
-    if (l.kind === 'add' && l.newNo !== null) head.push([l.newNo, l.newNo]);
-    else if (l.kind === 'del' && l.oldNo !== null) base.push([l.oldNo, l.oldNo]);
-  }
-  return { head: normalise(head), base: normalise(base) };
+/** The lines of a hunk that have a number (its header and "no newline" marks are left out). */
+export type Changed = Shown[];
+
+export function shownLines(text: string): Changed {
+  const out: Changed = [];
+  for (const l of parseHunk(text)) if (l.kind === 'add' || l.kind === 'del' || l.kind === 'ctx') out.push({ kind: l.kind, oldNo: l.oldNo, newNo: l.newNo });
+  return out;
 }
 
 /** The range-mark identity of a hunk's two sides (the same files the diff view marks lines in). */
@@ -31,16 +33,33 @@ export function unitFiles(u: Pick<Unit, 'path' | 'oldPath' | 'newPath'>): { head
 }
 
 /** True when the hunk changes at least one line and every changed line is covered. */
-export function isCovered(ch: Changed, headSpans: readonly Span[], baseSpans: readonly Span[]): boolean {
-  if (ch.head.length === 0 && ch.base.length === 0) return false;
-  return ch.head.every(([a, b]) => fullyCovers(headSpans, a, b)) && ch.base.every(([a, b]) => fullyCovers(baseSpans, a, b));
+export function isCovered(lines: Changed, headSpans: readonly Span[], baseSpans: readonly Span[]): boolean {
+  if (!lines.some((l) => l.kind !== 'ctx')) return false;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!;
+    if (l.kind === 'ctx') continue;
+    const add = l.kind === 'add';
+    if (covers(add ? headSpans : baseSpans, (add ? l.newNo : l.oldNo) ?? -1)) continue;
+    // Across: the other side's range runs over this line.
+    const other = add ? baseSpans : headSpans;
+    const no = (x: Shown) => (add ? x.oldNo : x.newNo);
+    let prev: number | null = null;
+    for (let j = i - 1; j >= 0 && prev === null; j--) prev = no(lines[j]!);
+    let next: number | null = null;
+    for (let j = i + 1; j < lines.length && next === null; j++) next = no(lines[j]!);
+    if (prev === null && next === null) return false;
+    if ((prev !== null && !covers(other, prev)) || (next !== null && !covers(other, next))) return false;
+  }
+  return true;
 }
 
-/** Marks that clear a hunk's lines: one unmark per side, from its first to its last changed line. */
-export function clearOps(ch: Changed): { side: 'head' | 'base'; from: number; to: number }[] {
+/** Marks that clear a hunk's lines: one unmark per side, from its first to its last numbered line. */
+export function clearOps(lines: Changed): { side: 'head' | 'base'; from: number; to: number }[] {
   const out: { side: 'head' | 'base'; from: number; to: number }[] = [];
-  if (ch.head.length > 0) out.push({ side: 'head', from: ch.head[0]![0], to: ch.head[ch.head.length - 1]![1] });
-  if (ch.base.length > 0) out.push({ side: 'base', from: ch.base[0]![0], to: ch.base[ch.base.length - 1]![1] });
+  const heads = lines.flatMap((l) => (l.newNo === null ? [] : [l.newNo]));
+  const bases = lines.flatMap((l) => (l.oldNo === null ? [] : [l.oldNo]));
+  if (heads.length > 0) out.push({ side: 'head', from: Math.min(...heads), to: Math.max(...heads) });
+  if (bases.length > 0) out.push({ side: 'base', from: Math.min(...bases), to: Math.max(...bases) });
   return out;
 }
 
@@ -56,9 +75,9 @@ export function coveredUnits(units: readonly Unit[], changed: ReadonlyMap<string
   return out;
 }
 
-/** Changed lines of every hunk unit, computed once per story. */
+/** The lines of every hunk unit, computed once per story. */
 export function changedOf(units: readonly Unit[]): Map<string, Changed> {
   const m = new Map<string, Changed>();
-  for (const u of units) if (u.unit === 'hunk') m.set(u.id, changedSpans(u.text));
+  for (const u of units) if (u.unit === 'hunk') m.set(u.id, shownLines(u.text));
   return m;
 }
